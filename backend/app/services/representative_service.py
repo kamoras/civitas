@@ -51,7 +51,6 @@ from app.services.senator_service import (
     _USELESS_SPONSOR,
     _clean_pac_sponsor,
     _compute_initials,
-    _fixup_donor_type,
 )
 
 
@@ -158,7 +157,7 @@ def build_rep_response(rep: Representative, _db: Session = None) -> Representati
                 {
                     "name": d.name,
                     "total": d.total,
-                    "type": _fixup_donor_type(d.name, d.type, rep.name),
+                    "type": d.type,
                     "industry": d.industry or "OTHER",
                     "pacSponsor": _clean_pac_sponsor(d.pac_sponsor, d.name),
                     "pacIndustry": d.pac_industry if d.pac_industry and d.pac_industry.lower().strip() not in _USELESS_SPONSOR else None,

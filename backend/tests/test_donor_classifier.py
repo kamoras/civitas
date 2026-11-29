@@ -30,7 +30,7 @@ from app.pipeline.analyze.donor_classifier_ai import (
 _KNOWN_ENTITY_TYPES = [
     ("PAC", "PAC"),
     ("ORG", "Org/Employees"),
-    ("IND", "Org/Employees"),
+    ("IND", "Individual"),
     ("CCM", "CandidateAffiliated"),
     ("CAN", "Self-Funded"),
     ("PTY", "Party/Ideological"),
@@ -361,6 +361,27 @@ class TestClassifyRemainingViaNn:
         )
         assert stored.source == "nn"
         assert stored.confidence == 0.75
+
+
+    def test_a_type_knn_cannot_settle_is_undetermined_and_not_stored(self, db_session):
+        """kNN answers OTHER when no neighbour clears its floor. That is no
+        donor type: the donor is undetermined (until 2026-11 the validator
+        turned it into Org/Employees), and no type is learned, so the next
+        run tries again. The industry kNN did find is still stored."""
+        from app.pipeline.analyze.donor_classifier_ai import _classify_remaining_via_nn
+
+        with patch(
+            "app.pipeline.analyze.donor_classifier_ai.classify_batch_nn",
+            side_effect=[{"Acme Corp": "MANUFACTURING"}, {"Acme Corp": "OTHER"}],
+        ):
+            results = _classify_remaining_via_nn([{"name": "Acme Corp", "amount": 5000}], db_session)
+
+        assert results["ACME CORP"] == {"type": "Undetermined", "industry": "MANUFACTURING"}
+        stored = {
+            row.entity_type: row.value
+            for row in db_session.query(LearnedClassification).filter_by(entity_name="ACME CORP")
+        }
+        assert stored == {"industry": "MANUFACTURING"}
 
 
 class TestOtherPlaceholderDoesNotBlockKnn:

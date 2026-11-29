@@ -76,10 +76,12 @@ def test_the_bulk_file_and_the_employer_totals():
 
 def test_the_sampled_receipts_alone():
     """No bulk file and no employer totals: the sampled committee receipts
-    and the individual receipts grouped by employer."""
+    and the individual receipts grouped by employer. A committee's type is
+    its registration's, and a type nothing settles is undetermined."""
     meta = {
         "C9": {"type": "N", "connectedOrg": "WIDGET INC", "industry": "MANUFACTURING"},
         "CJ": {"designation": "J"},
+        "CP": {"type": "Y"},  # a party committee, whatever its name reads as
     }
     pac_receipts = [
         {"contributor_name": "WIDGET PAC", "entity_type": "PAC", "contributor_id": "C9",
@@ -96,6 +98,11 @@ def test_the_sampled_receipts_alone():
         {"contributor_name": "WINRED", "contribution_receipt_amount": 7000},  # a skip entity
         {"contributor_name": "LOAN BANK", "line_number": "13A", "contribution_receipt_amount": 9000},  # a loan
         {"contributor_name": "SMITH, JANE", "contribution_receipt_amount": 2500},  # the candidate, by name
+        {"contributor_name": "STATE VICTORY PAC", "entity_type": "PTY", "contributor_id": "CP",
+         "contribution_receipt_amount": 450},
+        {"contributor_name": "MYSTERY HOLDINGS", "contribution_receipt_amount": 400},  # no tier can tell
+        {"contributor_name": "UNREGISTERED GROUP", "entity_type": "PAC", "contributor_id": "CX",
+         "contribution_receipt_amount": 350},  # a committee with no registration on file
     ]
     individual = [
         {"contributor_employer": "Google Inc", "contribution_receipt_amount": 2800},
@@ -116,4 +123,7 @@ def test_the_sampled_receipts_alone():
         ("Smith, Jane", 2500, "Self-Funded", "TECH", False, None, None),
         ("Big Bank", 700, "Org/Employees", "FINANCE", False, None, None),
         ("Named By Committee PAC", 600, "PAC", "TECH", False, None, None),
+        ("State Victory PAC", 450, "Party/Ideological", "TECH", True, "Y", None),
+        ("Mystery Holdings", 400, "Undetermined", "TECH", False, None, None),
+        ("Unregistered Group", 350, "Undetermined", "TECH", True, None, None),
     ]

@@ -86,28 +86,6 @@ def _compute_initials(name: str) -> str:
     return ""
 
 
-def _fixup_donor_type(donor_name: str, donor_type: str, senator_name: str) -> str:
-    """Read-time safety net for donor types.
-
-    Lightweight string-only checks that avoid loading the embedding model.
-    Full semantic classification happens at pipeline write time; this only
-    catches obvious cases where a company name was persisted as "PAC".
-    """
-    if donor_type != "PAC":
-        return donor_type
-
-    name_upper = donor_name.upper()
-    if any(sig in name_upper for sig in ("PAC", "COMMITTEE", "FUND", "LEAGUE", "CAUCUS")):
-        return donor_type
-
-    if senator_name:
-        last = senator_name.split()[-1].upper()
-        if last in name_upper:
-            return "CandidateAffiliated"
-
-    return "Org/Employees"
-
-
 def _filter_promises(campaign_promises: list) -> list[CampaignPromiseSchema]:
     """Filter and correct campaign promise quality issues in persisted data.
 
@@ -274,7 +252,7 @@ def build_senator_response(senator: Senator, db: Session) -> SenatorSchema:
                 DonorSchema(
                     name=d.name,
                     total=d.total,
-                    type=_fixup_donor_type(d.name, d.type, senator.name),
+                    type=d.type,
                     industry=d.industry or "OTHER",
                     pac_sponsor=_clean_pac_sponsor(d.pac_sponsor, d.name),
                     pac_industry=(

@@ -77,6 +77,7 @@ from app.pipeline.analyze.nn_classifier import (
     normalize_donor_type,
     DONOR_TYPE_PROTOTYPES,
     KNN_SOURCE,
+    UNDETERMINED_DONOR_TYPE,
 )
 from app.pipeline.transform.industry_classifier import (
     classify_industries_batch_scored,
@@ -121,7 +122,7 @@ FEC_ENTITY_TYPE_MAP = {
     "CAN": "Self-Funded",
     "PAC": "PAC",
     "ORG": "Org/Employees",
-    "IND": "Org/Employees",
+    "IND": "Individual",
     "PTY": "Party/Ideological",
 }
 
@@ -853,9 +854,11 @@ def _classify_remaining_via_nn(
     # clients as organizations), against 379 references mixed like the
     # learning store: the plurality is right on 76%, identically at every
     # floor from 0.25 to 0.75 (the nearest reference's cosine has p10 0.81).
-    # Unlike industry, a stricter rule doesn't help: a type kNN can't settle
-    # falls back to Org/Employees, a guess, and requiring 4 of 5 to agree
-    # cut the right answers from 76% to 57%.
+    # Unlike industry, a stricter rule doesn't help: requiring 4 of 5 to
+    # agree cut the right answers from 76% to 57%. A type kNN can't settle
+    # (no neighbour clears its floor: it answers OTHER, which is no donor
+    # type) is recorded as undetermined and not stored, so the next run
+    # tries again; until 2026-11 it reached the page as Org/Employees.
     type_results = classify_batch_nn(
         query_names, db_session, entity_type="donor_type",
         prototype_descriptions=DONOR_TYPE_PROTOTYPES, k=5,
@@ -867,11 +870,14 @@ def _classify_remaining_via_nn(
         name = donor["name"]
         name_upper = name.upper().strip()
         industry = industry_results.get(name, "OTHER")
-        dtype = normalize_donor_type(type_results.get(name, "Org/Employees"))
+        knn_type = normalize_donor_type(type_results.get(name, "OTHER"))
+        settled = knn_type not in ("OTHER", "")
 
-        all_results[name_upper] = {"type": dtype, "industry": industry}
+        all_results[name_upper] = {
+            "type": knn_type if settled else UNDETERMINED_DONOR_TYPE, "industry": industry,
+        }
 
-        _store_donor_learning(db_session, name_upper, dtype, industry, KNN_SOURCE)
+        _store_donor_learning(db_session, name_upper, knn_type if settled else None, industry, KNN_SOURCE)
 
     logger.info("kNN classification complete: %d donors classified", len(all_results))
 

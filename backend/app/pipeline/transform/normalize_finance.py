@@ -34,6 +34,7 @@ from app.pipeline.analyze.donor_classifier_ai import (
     is_skip_entity,
     skip_entities_batch,
 )
+from app.pipeline.analyze.nn_classifier import UNDETERMINED_DONOR_TYPE
 
 logger = logging.getLogger(__name__)
 
@@ -284,6 +285,10 @@ def committee_donor_name(meta: dict | None, committee_id: str) -> str:
     return meta.get("connectedOrg") or meta.get("name") or committee_id
 
 
+# The donor types a committee can have.
+_COMMITTEE_TYPES = ("PAC", "SuperPAC", "Party/Ideological")
+
+
 def committee_donor_type(meta: dict | None) -> str:
     """A giving committee's donor type from its FEC registration (tier 1): a
     party, candidate, joint-fundraising or leadership committee is
@@ -371,13 +376,14 @@ def _receipt_classification(
     name: str, name_upper: str, candidate_name: str, ai_classifications: dict, db_session,
 ) -> tuple[str, str, bool]:
     """(donor type, industry, skip) for a receipt's contributor: the AI
-    classification, else the skip check and the embedding-based fallback."""
+    classification, else the skip check and the embedding-based fallback.
+    A type neither settles is undetermined, never a default."""
     ai_class = ai_classifications.get(name_upper)
     if ai_class:
         if ai_class.get("skip"):
             return "SKIP", "OTHER", True
         return (
-            ai_class.get("type", "Org/Employees"),
+            ai_class.get("type") or UNDETERMINED_DONOR_TYPE,
             ai_class.get("industry", "OTHER"),
             False,
         )
@@ -385,7 +391,7 @@ def _receipt_classification(
         return "SKIP", "OTHER", True
     dtype = classify_donor_type_semantic(
         name, candidate_name=candidate_name
-    ) or "Org/Employees"
+    ) or UNDETERMINED_DONOR_TYPE
     industry, _ = classify_with_learning(name, db_session)
     return dtype, industry, False
 
@@ -459,6 +465,14 @@ def _add_committee_receipts(
             # was headlining a senator's "gun industry" donor-vote match.
             if existing.get("type") not in ("Self-Funded", "CandidateAffiliated", "SKIP"):
                 existing["industry"] = committee_industry(meta, lambda: existing.get("industry") or "OTHER")
+                # Its type too: the registration says what kind of committee
+                # it is. Without one, a committee is still no organization's
+                # employees, so only a committee type read from its name
+                # stands.
+                if meta:
+                    existing["type"] = committee_donor_type(meta)
+                elif existing.get("type") not in _COMMITTEE_TYPES:
+                    existing["type"] = UNDETERMINED_DONOR_TYPE
         donor_map[name_upper] = existing
 
 

@@ -59,6 +59,13 @@ _MAX_INV_FREQ_WEIGHT = 5.0
 # produced. Writers tag kNN results with it; _load_references excludes it.
 KNN_SOURCE = "nn"
 
+# A donor whose type no tier could establish: the FEC's records don't state
+# it and the classifiers abstain. Recorded and shown as undetermined, never
+# defaulted to a type (Org/Employees was the default until 2026-11, a guess
+# the page then presented as fact). Never stored in the learning store, so
+# the next run tries again.
+UNDETERMINED_DONOR_TYPE = "Undetermined"
+
 # Canonical donor type names — kNN and learning store may use mixed case
 DONOR_TYPE_CANONICAL: dict[str, str] = {
     "PAC": "PAC",
@@ -75,6 +82,9 @@ DONOR_TYPE_CANONICAL: dict[str, str] = {
     "CandidateAffiliated": "CandidateAffiliated",
     "Party/Ideological": "Party/Ideological",
     "Self-Funded": "Self-Funded",
+    "Individual": "Individual",
+    "INDIVIDUAL": "Individual",
+    UNDETERMINED_DONOR_TYPE: UNDETERMINED_DONOR_TYPE,
 }
 
 DONOR_TYPE_PROTOTYPES: dict[str, str] = {
