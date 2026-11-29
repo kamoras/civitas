@@ -496,6 +496,32 @@ class TestOtherPlaceholderDoesNotBlockKnn:
         assert rows["industry"].confidence < 1.0
 
 
+async def test_an_employer_is_employees_and_an_individual_contributor_an_individual(db_session):
+    """The type comes from what the FEC record says the name is: an
+    employer field names an organization whose employees gave, and an IND
+    contributor is a person. Both are kept by the learning store's
+    clean-up, which deletes values that are no donor type."""
+    from app.pipeline.analyze.nn_classifier import normalize_learning_store
+
+    donors = [
+        {"name": "Airbnb", "amount": 5000, "employer": True},
+        {"name": "DOE, JOHN", "amount": 900, "fec_receipt": {"entity_type": "IND"}},
+    ]
+    with patch(
+        "app.pipeline.analyze.donor_classifier_ai.classify_industries_batch_scored",
+        return_value={"Airbnb": ("TECH", 0.8), "DOE, JOHN": ("FINANCE", 0.8)},
+    ), patch("app.pipeline.analyze.donor_classifier_ai.is_skip_entity", return_value=False):
+        results = await classify_donors_hybrid(donors, db_session=db_session)
+    assert (results["AIRBNB"]["type"], results["DOE, JOHN"]["type"]) == ("Org/Employees", "Individual")
+
+    normalize_learning_store(db_session)
+    stored = {
+        r.entity_name: r.value
+        for r in db_session.query(LearnedClassification).filter_by(entity_type="donor_type")
+    }
+    assert stored == {"AIRBNB": "Org/Employees", "DOE, JOHN": "Individual"}
+
+
 @pytest.mark.slow
 class TestSkipNamesBatch:
     """No prior coverage existed for these batch skip-detection functions
@@ -572,3 +598,4 @@ def test_an_open_payment_processor_gate_runs_the_model_at_its_fitted_threshold(m
         assert dc.is_skip_entity("ACME CORP") is False
         monkeypatch.setattr(dc, "_skip_memo", {})
         assert dc.skip_entities_batch(["ACTBLUE", "PAYCO", "ACME CORP"]) == {"ACTBLUE", "PAYCO"}
+

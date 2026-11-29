@@ -74,7 +74,6 @@ from app.pipeline.analyze.nn_classifier import (
     classify_batch_nn,
     normalize_learning_store,
     cross_validate_donor_types,
-    normalize_donor_type,
     DONOR_TYPE_PROTOTYPES,
     KNN_SOURCE,
     UNDETERMINED_DONOR_TYPE,
@@ -678,7 +677,7 @@ def _classify_donors_hybrid_sync(
 
         learned = known_from_db.get(name_upper, {})
         if "donor_type" in learned and "industry" in learned:
-            donor_type = normalize_donor_type(learned["donor_type"])
+            donor_type = learned["donor_type"]
             industry = learned["industry"]
             source_type = "learned"
             tier_stats["learned"] += 1
@@ -702,8 +701,12 @@ def _classify_donors_hybrid_sync(
                             industry, "embedding_correction",
                         )
         else:
-            # Tier 1: FEC structured metadata (highest confidence)
-            fec_type = classify_donor_type_from_fec(fec_receipt) if fec_receipt else None
+            # Tier 1: FEC structured metadata (highest confidence): the
+            # field an employer was named in, or the contributor's entity type.
+            if donor.get("employer"):
+                fec_type = "Org/Employees"
+            else:
+                fec_type = classify_donor_type_from_fec(fec_receipt) if fec_receipt else None
             if fec_type:
                 donor_type = fec_type
                 source_type = "fec"
@@ -870,7 +873,7 @@ def _classify_remaining_via_nn(
         name = donor["name"]
         name_upper = name.upper().strip()
         industry = industry_results.get(name, "OTHER")
-        knn_type = normalize_donor_type(type_results.get(name, "OTHER"))
+        knn_type = type_results.get(name, "OTHER")
         settled = knn_type not in ("OTHER", "")
 
         all_results[name_upper] = {

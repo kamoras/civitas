@@ -41,13 +41,13 @@ def test_fetch_sponsored_cosponsors_is_a_registered_step():
 class TestBuildDonorEntries:
     """_build_donor_entries flattens FEC receipts for classify_donors_hybrid.
 
-    Every entry needs `fec_receipt` attached so Tier 1 (FEC entity_type) can
-    resolve it — otherwise a bare company name like "Airbnb" falls through
-    to the semantic embedding tier, which has no reliable signal for it
-    (see test_donor_classifier.py's IND -> Org/Employees mapping).
+    Tier 1 types every entry: a contributor by its receipt's FEC
+    entity_type, an employer by the field it was named in. Without either,
+    a bare company name like "Airbnb" falls through to the semantic
+    embedding tier, which has no reliable signal for it.
     """
 
-    def test_employer_receipts_carry_fec_receipt(self):
+    def test_an_employer_is_typed_by_the_employer_field_not_its_employees_receipt(self):
         senators = [{"id": "sen-1"}]
         fec_data = {
             "sen-1": {
@@ -63,7 +63,15 @@ class TestBuildDonorEntries:
         entries = _build_donor_entries(senators, fec_data)
         assert len(entries) == 1
         assert entries[0]["name"] == "Airbnb"
-        assert entries[0]["fec_receipt"]["entity_type"] == "IND"
+        assert entries[0]["employer"] is True
+        assert "fec_receipt" not in entries[0]
+
+    def test_the_employer_totals_are_employers_too(self):
+        fec_data = {"sen-1": {"detail": {"employers": [
+            {"employer": "Airbnb", "total": 9000}, {"employer": "NULL", "total": 100},
+        ]}}}
+        entries = _build_donor_entries([{"id": "sen-1"}], fec_data)
+        assert [(e["name"], e["employer"]) for e in entries] == [("Airbnb", True)]
 
     def test_pac_receipts_carry_fec_receipt(self):
         senators = [{"id": "sen-1"}]
