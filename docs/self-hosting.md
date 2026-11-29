@@ -97,6 +97,10 @@ it. Sampled every 30 minutes on 2026-11-26, a nightly run and a day's
 traffic, production peaked at 3.7 GB for the backend's two workers, 2.1 GB
 for the pipeline, 1.6 GB for llama-server and 573 MB for the frontend; the
 limits (5G, 4G, 2G, 768M) leave about a third above each of those.
+RSS overstates the backend and pipeline: each SQLite connection maps up to
+256 MB of the database file, RSS counts those pages once per connection,
+and they are one shared, reclaimable copy of the file. `Private_Dirty` in
+`/proc/<pid>/smaps_rollup` is the memory a process holds alone.
 
 ### arm64 and amd64
 
