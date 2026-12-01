@@ -75,6 +75,16 @@ visits_engine = create_engine(
 )
 
 
+# Page cache per connection, in MB. The API process keeps up to 15 pooled
+# connections per worker, each with its own cache. Measured 2026-11-29 by replaying 6,000 production requests against
+# a copy of the data volume: at 32 MB a worker's private memory settled at
+# 1,379 MB, at 2 MB at 1,089 MB, with the same replay time (398-401 s);
+# reads past the cache come from the memory-mapped file below. The pipeline
+# process keeps 32 MB: its long queries were not measured.
+API_SQLITE_CACHE_MB = 2
+SQLITE_CACHE_MB = 32
+
+
 def _set_sqlite_pragmas(dbapi_conn, _connection_record):
     """Apply WAL mode and performance PRAGMAs to every new pool connection.
 
@@ -87,7 +97,8 @@ def _set_sqlite_pragmas(dbapi_conn, _connection_record):
     cursor = dbapi_conn.cursor()
     cursor.execute("PRAGMA journal_mode=WAL")
     cursor.execute("PRAGMA synchronous=NORMAL")
-    cursor.execute("PRAGMA cache_size=-32000")
+    cache_mb = API_SQLITE_CACHE_MB if settings.PROCESS_ROLE == "api" else SQLITE_CACHE_MB
+    cursor.execute(f"PRAGMA cache_size=-{cache_mb * 1000}")  # negative: KiB, not pages
     cursor.execute("PRAGMA mmap_size=268435456")
     cursor.execute("PRAGMA temp_store=MEMORY")
     cursor.close()
