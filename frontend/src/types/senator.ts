@@ -120,7 +120,9 @@ export interface Donor {
     | "Org/Employees"
     | "Party/Ideological"
     | "CandidateAffiliated"
-    | "Self-Funded";
+    | "Self-Funded"
+    // Neither the FEC's records nor the classifiers could say.
+    | "Undetermined";
   industry: string;
   pacSponsor: string | null;
   pacIndustry: string | null;
