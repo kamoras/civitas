@@ -32,4 +32,4 @@ statsmodels==0.15.0
 time-machine==3.6.0
 tzdata==2026.6
 wrapt==2.5.2
-xarray==2026.9.0
+xarray==2026.12.0
