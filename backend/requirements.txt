@@ -70,7 +70,7 @@ pytest==9.2.0
 pytest-cov==7.1.0
 pytest-asyncio==1.4.0
 pytest-xdist==3.8.0
-python-dotenv==1.2.3
+python-dotenv==1.2.4
 python-multipart==0.0.32
 PyYAML==6.0.3
 referencing==0.37.0
