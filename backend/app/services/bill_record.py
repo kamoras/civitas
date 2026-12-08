@@ -28,7 +28,7 @@ from app.bill_ids import canonical_bill_id as canonical_bill_id
 from app.models import ExploreDocument, RepSponsoredBill, RollCall, RollCallPosition, Representative, Senator, SponsoredBill
 from app.config import settings
 from app.database import off_loop
-from app.pipeline.cache import api_cache_get, api_cache_set_async, api_cache_set_many_async
+from app.pipeline.cache import api_cache_set_async, api_cache_set_many_async
 from app.pipeline.fetch.congress import (
     BILL_RECORD_BACKSTOP_HOURS, CONGRESS_API_BASE, _bill_record_get, bill_page_keys,
     congress_first_year, congress_gov_bill_url, congress_of_date,
