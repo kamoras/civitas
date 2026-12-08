@@ -1745,7 +1745,11 @@ request count is run time. Two rules keep it from spiking (2026-10):
   `BILL_RECORD_BACKSTOP_HOURS` (30 days) while the refresh has run within
   `PIPELINE_CACHE_TTL_HOURS`; otherwise the plain TTL applies
   (`congress._bill_record_get`). With one TTL for all of them, about 20,000
-  of these were refetched every third or fourth night.
+  of these were refetched every third or fourth night. A reader's bill page
+  caches its five parts the same way (`bill-record-*`,
+  `congress.bill_page_keys`), and a past Congress's for the backstop: at a
+  plain 6 hours, 294 of 16,328 cached bills were fresh (2026-12-08) and a
+  visit waited 4-10 s on each Congress.gov request again.
 - **Per-entity fetches expire by key** (`api_cache_get(..., spread=True)`:
   member and bill records, FEC candidates, committees and receipts, GovInfo
   packages): each key expires at its own point in the last third of its
