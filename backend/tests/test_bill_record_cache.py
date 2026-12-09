@@ -126,6 +126,59 @@ class TestBillRecordFreshness:
         assert congress._bill_record_get(db_session, TEST_CONGRESS, ACTIONS_KEY) is None
 
 
+class TestBillPageFreshness:
+    """A reader's bill page (services/bill_record.py) follows the same rule."""
+
+    LATER = T0 + timedelta(days=10)
+
+    def _page(self, db, freeze_utcnow, congress_number=TEST_CONGRESS):
+        from app.services import bill_record
+
+        calls = []
+
+        async def _answer(client, url):
+            calls.append(url)
+            return {"bill": {"number": "7"}, "summaries": [], "actions": [], "cosponsors": [], "textVersions": []}
+
+        bill_record._congress_get = _answer
+        asyncio.run(bill_record.fetch_bill_record(None, db, congress_number, "HR.7"))
+        return calls
+
+    @pytest.fixture(autouse=True)
+    def _restore(self, monkeypatch):
+        from app.services import bill_record
+        monkeypatch.setattr(bill_record, "_congress_get", bill_record._congress_get)
+
+    def test_the_parts_are_the_ones_the_page_fetches(self):
+        from app.services import bill_record
+        assert tuple(bill_record._PARTS) == congress.BILL_PAGE_PARTS
+
+    def test_kept_past_its_ttl_while_the_update_list_covers_it(self, db_session, freeze_utcnow):
+        freeze_utcnow(T0)
+        assert len(self._page(db_session, freeze_utcnow)) == 5
+        freeze_utcnow(self.LATER)
+        _marker(db_session, self.LATER - timedelta(hours=1), T0 - timedelta(days=1))
+        assert self._page(db_session, freeze_utcnow) == []
+
+    def test_read_again_once_the_update_list_names_the_bill(self, db_session, freeze_utcnow):
+        freeze_utcnow(T0)
+        self._page(db_session, freeze_utcnow)
+        freeze_utcnow(T0 + timedelta(hours=1))
+        _marker(db_session, T0 + timedelta(minutes=30), T0 - timedelta(days=1))
+        bill_refresh.mark_bill_records_stale(
+            db_session, {"HR.7": {"congress": TEST_CONGRESS, "type": "HR", "number": "7"}},
+        )
+        assert len(self._page(db_session, freeze_utcnow)) == 5
+
+    def test_a_past_congress_bill_is_kept_to_the_backstop(self, db_session, freeze_utcnow):
+        freeze_utcnow(T0)
+        self._page(db_session, freeze_utcnow, TEST_CONGRESS - 1)
+        freeze_utcnow(self.LATER)
+        assert self._page(db_session, freeze_utcnow, TEST_CONGRESS - 1) == []
+        freeze_utcnow(T0 + timedelta(hours=congress.BILL_RECORD_BACKSTOP_HOURS + 1))
+        assert len(self._page(db_session, freeze_utcnow, TEST_CONGRESS - 1)) == 5
+
+
 class TestActionsFetchFailure:
     def _fail(self, monkeypatch):
         async def _none(client, url):

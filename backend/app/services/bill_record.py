@@ -28,8 +28,11 @@ from app.bill_ids import canonical_bill_id as canonical_bill_id
 from app.models import ExploreDocument, RepSponsoredBill, RollCall, RollCallPosition, Representative, Senator, SponsoredBill
 from app.config import settings
 from app.database import off_loop
-from app.pipeline.cache import api_cache_get, api_cache_set_async, api_cache_set_many_async
-from app.pipeline.fetch.congress import CONGRESS_API_BASE, congress_first_year, congress_gov_bill_url, congress_of_date
+from app.pipeline.cache import api_cache_set_async, api_cache_set_many_async
+from app.pipeline.fetch.congress import (
+    BILL_RECORD_BACKSTOP_HOURS, CONGRESS_API_BASE, _bill_record_get, bill_page_keys,
+    congress_first_year, congress_gov_bill_url, congress_of_date,
+)
 from app.pipeline.fetch.daily_digest import heading_bill_ids
 from app.pipeline.fetch import floor_logs
 from app.pipeline.fetch.bill_display_titles import cached_display_titles, titles_key
@@ -45,7 +48,13 @@ from app.services.roll_call_shape import candidate_of, shape
 # Congress.gov bill types (app/bill_ids.py, the one definition).
 _TYPE_PATH = BILL_TYPES
 _CACHE_TIER = "congress"
-# A bill's record changes a few times a day at most while it moves.
+# A current-Congress bill's record changes a few times a day at most while it
+# moves. Read through congress._bill_record_get, it is kept past this until
+# the hourly bill refresh reports the bill changed (up to
+# BILL_RECORD_BACKSTOP_HOURS); this is the plain TTL when the refresh hasn't
+# run. At 6 hours alone, 294 of the 16,328 bills cached on 2026-12-08 were
+# fresh, so nearly every visit waited on Congress.gov again (4-10 s a
+# request, measured from production that day).
 _CACHE_HOURS = 6
 _PARTS = {
     "bill": "",
@@ -144,12 +153,14 @@ async def fetch_bill_record(
     started = time.monotonic()
     type_path, number = parse_bill_id(bill_id)
     out: dict = {"unavailable": [], "not_found": False}
-    keys = {part: f"bill-record-{part}-{congress}-{type_path}-{number}" for part in _PARTS}
+    keys = bill_page_keys(congress, type_path, number)
+    # A past Congress's bills no longer move.
+    max_age = _CACHE_HOURS if congress >= settings.CURRENT_CONGRESS else BILL_RECORD_BACKSTOP_HOURS
     # One thread hop for every part's cache read, and whether a sitting
     # member's sponsored bill is this one: off the event loop.
     cached, known = await off_loop(
         db, lambda session: (
-            {part: api_cache_get(session, _CACHE_TIER, key, max_age_hours=_CACHE_HOURS) for part, key in keys.items()},
+            {part: _bill_record_get(session, congress, key, max_age) for part, key in keys.items()},
             bool(_stored_bill(session, congress, bill_id)),
         ),
     )
