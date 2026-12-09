@@ -17,7 +17,7 @@ from app.pipeline import congress_activity as ca
 from app.pipeline.analyze import early_signal as es
 from app.pipeline.fetch.congress import parse_senate_vote_xml
 from app.services import congress_service
-from app.services.bill_record import bill_votes, vote_detail
+from app.services.bill_record import bill_votes, roll_call_summaries, vote_detail
 from app.services.record_cards import vote_card
 from app.services.roll_call_shape import shape
 from tests.congress_activity_helpers import FIX, _fake_get
@@ -138,6 +138,10 @@ class TestHouseRecords:
         day = congress_service.day_report(db_session, date.fromisoformat(rc.date))
         listed = {v["number"]: v for v in day["chambers"]["house"]["votes"]}
         assert listed[2]["tally"] == detail["tally"] and listed[1]["kind"] == "quorum"
+        # Counted by the database (a member page's vote list), the same.
+        ref = f"house-{rc.congress}-{rc.session}-{rc.number}"
+        summary = roll_call_summaries(db_session, [ref])[ref]
+        assert (summary["candidates"], summary["parties"]) == (detail["candidates"], detail["parties"])
 
     def test_a_ballot_no_one_won_is_not_an_election(self):
         # The Clerk's result names the leader of a ballot no one won: here
