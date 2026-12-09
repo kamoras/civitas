@@ -55,8 +55,9 @@ for _n in ("uvicorn", "uvicorn.error", "uvicorn.access", "fastapi", "app"):
     logging.getLogger(_n).setLevel(_level)
 # httpx logs every request URL at INFO — including api_key query params,
 # which must not end up in docker logs. Keep third-party HTTP loggers at
-# WARNING regardless of the app log level.
-for _n in ("httpx", "httpcore"):
+# WARNING regardless of the app log level. httpx2 is httpx's successor under
+# its own logger names; huggingface_hub (2.x) and mcp make requests with it.
+for _n in ("httpx", "httpcore", "httpx2", "httpcore2"):
     logging.getLogger(_n).setLevel(logging.WARNING)
 
 
