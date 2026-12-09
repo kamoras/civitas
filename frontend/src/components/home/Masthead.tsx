@@ -52,14 +52,17 @@ export default function Masthead({
     <section className="mx-auto max-w-7xl px-4 pt-8 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0 max-w-2xl">
-          <h1 className={TYPE.title}>Who holds power, who pays for it, how they vote.</h1>
-          {/* What the site holds itself to, as one plain line: the rotated,
+          <h1 className={TYPE.title}>The U.S. government, on the public record.</h1>
+          {/* What the site is, then what it holds itself to (2026-12: "Who
+              holds power, who pays for it, how they vote" never said it was
+              about the U.S. government). The rotated,
               bordered stamp that carried it was a novelty prop, removed in
               #1061 and kept out. What the record is and how it is built is
               on About: the first screen is for the record itself. */}
           <p className="mt-3 text-body leading-relaxed text-ink-lo">
-            No party money. No PAC money. No ads, no accounts. Open source, self-hosted, run by
-            volunteers.
+            Congress, the President and the Supreme Court: who holds power, who funds their
+            campaigns and how they vote, from official sources. No party or PAC money, no ads, no
+            accounts; open source and run by volunteers.
           </p>
           {extra.length > 0 && (
             <p className="mt-2 flex flex-wrap gap-x-4 text-small">
