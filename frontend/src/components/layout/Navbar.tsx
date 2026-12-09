@@ -409,7 +409,7 @@ export default function Navbar({
         aside={
           <div className="flex items-center gap-4">
             <YourStatePicker />
-            <ThemeToggle className="min-h-6 text-small" />
+            <ThemeToggle iconOnly className="min-h-6 min-w-6" />
           </div>
         }
       />
