@@ -16,6 +16,7 @@ import { BSKY_PROFILE_URL } from "@/lib/site";
 import HeaderClearance from "./HeaderClearance";
 import RecordsBand, { RunStatusSquare } from "./RecordsBand";
 import SiteSearch from "@/components/search/SiteSearch";
+import { BlueskyIcon } from "@/components/shared/icons";
 import ThemeToggle from "./ThemeToggle";
 import YourStatePicker from "./YourStatePicker";
 
@@ -408,7 +409,7 @@ export default function Navbar({
         aside={
           <div className="flex items-center gap-4">
             <YourStatePicker />
-            <ThemeToggle className="min-h-6 text-small" />
+            <ThemeToggle iconOnly className="min-h-6 min-w-6" />
           </div>
         }
       />
@@ -456,7 +457,7 @@ export default function Navbar({
 
           {/*
           One row from 56rem (896 px at the default text size), compact
-          below xl (tighter gap, normal tracking, no [BSKY], which the footer
+          below xl (tighter gap, normal tracking, no Bluesky icon, which the footer
           carries anyway) and full from xl. It was two rows, one per width,
           which each section's pages would have given two copies of every
           id. The widths and margins are in the comment above useRowFits.
@@ -497,12 +498,11 @@ export default function Navbar({
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Civitas on Bluesky (opens in new tab)"
-              title="Follow Civitas on Bluesky"
-              className="hidden xl:inline text-ink-lo hover:text-phos font-mono text-small transition-colors"
+              className="hidden xl:inline-flex min-h-6 min-w-6 items-center justify-center text-ink-lo hover:text-phos transition-colors"
             >
-              [BSKY]
+              <BlueskyIcon />
             </a>
-            <SiteSearch className="min-h-6 text-small" />
+            <SiteSearch className="min-h-6 min-w-6" />
           </div>
 
           {/* Mobile hamburger. A 44x44 target (WCAG 2.5.8 asks 24, 2.5.5 44)
@@ -511,7 +511,7 @@ export default function Navbar({
               move. It was the 36x20 word alone, in the hardest thumb zone. */}
           {/* The MENU layout's search, beside MENU: the same dialog. */}
           <div className={`${menuOnly} -my-3 flex items-center`}>
-            <SiteSearch className="min-h-11 min-w-11 justify-center px-2 text-small" />
+            <SiteSearch className="min-h-11 min-w-11" />
             <button
               ref={toggleRef}
               className={`-mr-2 inline-flex min-h-11 min-w-11 items-center justify-center px-2 text-ink-lo hover:text-ink-hi font-mono text-small transition-colors`}
@@ -629,11 +629,11 @@ export default function Navbar({
               href={BSKY_PROFILE_URL}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label="Civitas on Bluesky (opens in new tab)"
               onClick={closeMenu}
-              className="mt-2 inline-flex min-h-11 items-center text-ink-lo hover:text-phos font-mono text-small transition-colors"
+              className="mt-2 inline-flex min-h-11 items-center gap-2 text-ink-lo hover:text-phos text-small transition-colors"
             >
-              [BSKY]
+              <BlueskyIcon />
+              Follow on Bluesky<span className="sr-only"> (opens in new tab)</span>
             </a>
           </div>
         )}

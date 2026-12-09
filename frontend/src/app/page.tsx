@@ -3,7 +3,7 @@ import Footer from "@/components/layout/Footer";
 import Masthead from "@/components/home/Masthead";
 import FrontPage from "@/components/home/FrontPage";
 import ElectionNight from "@/components/home/ElectionNight";
-import HomeTasks from "@/components/home/HomeTasks";
+import RegistrationClosing from "@/components/home/RegistrationClosing";
 import JsonLd from "@/components/seo/JsonLd";
 import { HOME_DESCRIPTION, HOME_TITLE, pageMetadata } from "@/lib/site";
 import { siteJsonLd } from "@/lib/seo";
@@ -40,13 +40,12 @@ export default async function Home() {
             until the count settles): the count is the news then. */}
         <ElectionNight />
         <Masthead electionPhase={summary?.phase.phase ?? null} />
-        {/* The three tasks a visitor comes for first, with registration
-            closing soon as one line: under the record they began 3.4 phone
-            screens down (iPhone SE, 2026-10-21). Then the record, as a front
-            page (a lead story, a second tier, then Congress, Agencies and
-            the news). Where it all comes from is on /about/data; the header
-            menu is the one list of the site's pages. */}
-        <HomeTasks />
+        {/* Registration closing soon, when it is, then the record, as a
+            front page (a lead story, a second tier, then Congress, Agencies
+            and the news). Where it all comes from is on /about/data; the
+            header menu is the one list of the site's pages, and its state
+            picker the one way to say where you are. */}
+        <RegistrationClosing />
         <FrontPage />
       </main>
       <Footer />

@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchIcon } from "@/components/shared/icons";
 import { useEffect, useId, useRef, useState } from "react";
 import SearchCombobox from "./SearchCombobox";
 import { trapTab } from "@/lib/focusedDialog";
@@ -62,9 +63,10 @@ export default function SiteSearch({ className = "" }: { className?: string }) {
         href="/search"
         onClick={show}
         aria-haspopup="dialog"
-        className={`inline-flex items-center font-mono text-ink-lo transition-colors hover:text-ink-hi motion-reduce:transition-none ${className}`}
+        className={`inline-flex items-center justify-center text-ink-lo transition-colors hover:text-ink-hi motion-reduce:transition-none ${className}`}
       >
-        Search
+        <SearchIcon />
+        <span className="sr-only">Search</span>
       </a>
       <dialog
         ref={dialogRef}
