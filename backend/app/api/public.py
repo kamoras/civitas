@@ -62,7 +62,7 @@ from app.database import get_db, off_loop
 from app import district_lean
 from app.district_lean import lean_for as computed_lean_for
 from app.member_ids import resolve_member_id
-from app.models import Agency, ExploreDocument, Justice, Nomination, President, Representative, RollCall, RollCallPosition, ScoreSnapshot, Senator
+from app.models import Agency, ExploreDocument, Justice, Nomination, President, Representative, RollCall, ScoreSnapshot, Senator
 from app.pipeline.analyze.population_reference import CONSTITUENT_REFERENCE, FUNDING_REFERENCE, LES_REFERENCE
 from app.pipeline.analyze.score_calculator import (
     _member_ideal_points,
@@ -118,7 +118,7 @@ from app.services.explore_keys import public_key
 from app.services.nomination_links import nominee_names
 from app.services.justice_service import get_all_justices, get_justice, get_justice_leaderboard
 from app.services.president_service import get_all_presidents, get_president
-from app.services.roll_call_shape import shapes
+from app.services.roll_call_shape import position_counts, shapes
 from app.services.congress_service import roll_call_congresses
 from app.services.member_positions import member_positions
 from app.peer_comparison import peer_comparison
@@ -1340,9 +1340,7 @@ def list_roll_calls(
     total_pages, page = _paged(total, page, per_page)
     rows = (query.order_by(RollCall.date.desc(), RollCall.session.desc(), RollCall.number.desc())
             .offset((page - 1) * per_page).limit(per_page).all())
-    positions: dict[int, list[RollCallPosition]] = {}
-    for p in db.query(RollCallPosition).filter(RollCallPosition.roll_call_id.in_([r.id for r in rows])):
-        positions.setdefault(p.roll_call_id, []).append(p)
+    positions = position_counts(db, [r.id for r in rows])
     shaped = shapes(db, rows, positions)
     entries = [_tallied({
         "chamber": r.chamber, "congress": r.congress, "session": r.session, "number": r.number, "date": r.date,

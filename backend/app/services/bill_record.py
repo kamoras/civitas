@@ -43,7 +43,7 @@ from app.services import bill_boxes, bill_journey
 from app.services.congress_service import amendment_fields, bill_coverage, bill_days, bill_label
 from app.services.explore_keys import public_key
 from app.services.nomination_links import nomination_votes
-from app.services.roll_call_shape import candidate_of, shape
+from app.services.roll_call_shape import candidate_of, position_counts, shape
 
 # Congress.gov bill types (app/bill_ids.py, the one definition).
 _TYPE_PATH = BILL_TYPES
@@ -357,17 +357,19 @@ def _bucket(position: str) -> str:
 def party_breakdown(positions: list[RollCallPosition]) -> list[dict]:
     """Per party: yeas, nays, present, not voting, counted from positions,
     and in an election of the Speaker each candidate's votes
-    (`candidates`, {name: votes}, present only then)."""
+    (`candidates`, {name: votes}, present only then). A row may stand for
+    several members (`n`, from position_counts)."""
     parties: dict[str, dict] = {}
     for p in positions:
         row = parties.setdefault(p.party or "?", {"party": p.party or "?", "yea": 0, "nay": 0, "present": 0,
                                                  "notVoting": 0, "candidates": {}})
         bucket = _bucket(p.position)
+        n = getattr(p, "n", 1)
         if bucket == "candidate":
             name = candidate_of(p.position)
-            row["candidates"][name] = row["candidates"].get(name, 0) + 1
+            row["candidates"][name] = row["candidates"].get(name, 0) + n
         else:
-            row[bucket] += 1
+            row[bucket] += n
     for row in parties.values():
         if not row["candidates"]:
             del row["candidates"]
@@ -394,9 +396,7 @@ def roll_call_summaries(db: Session, refs: list[str | None]) -> dict[str, dict]:
         RollCall.number.in_({k[3] for k in wanted}),
     ).all()
     rows = [rc for rc in rows if (rc.chamber, rc.congress, rc.session, rc.number) in wanted]
-    positions: dict[int, list[RollCallPosition]] = {}
-    for p in db.query(RollCallPosition).filter(RollCallPosition.roll_call_id.in_([rc.id for rc in rows])):
-        positions.setdefault(p.roll_call_id, []).append(p)
+    positions = position_counts(db, [rc.id for rc in rows])
     short = roll_call_short_titles(db, rows)
     stored = _stored_bill_titles(db, rows)
     nominations = nomination_votes(db, rows)
@@ -536,9 +536,7 @@ def bill_votes(db: Session, congress: int, bill_id: str) -> list[dict]:
     /bills/{id}/votes)."""
     votes = db.query(RollCall).filter(RollCall.bill_id == bill_id, RollCall.congress == congress) \
         .order_by(RollCall.date.desc(), RollCall.number.desc()).all()
-    positions: dict[int, list[RollCallPosition]] = {}
-    for p in db.query(RollCallPosition).filter(RollCallPosition.roll_call_id.in_([rc.id for rc in votes])):
-        positions.setdefault(p.roll_call_id, []).append(p)
+    positions = position_counts(db, [rc.id for rc in votes])
     return [{
         "chamber": rc.chamber, "session": rc.session, "number": rc.number, "date": rc.date,
         "question": rc.question, "title": rc.title, "result": rc.result, "rejected": rc.rejected,

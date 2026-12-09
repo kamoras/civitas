@@ -27,6 +27,7 @@ a candidate's name.
 
 from collections import Counter
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models import RollCall, RollCallPosition
@@ -66,7 +67,10 @@ def shape(rc: RollCall, positions: list[RollCallPosition] | None = None) -> dict
     a question with no votes."""
     candidates: list[dict] = []
     if positions and _maybe_election(rc):
-        counted = Counter(c for c in (candidate_of(p.position) for p in positions) if c)
+        counted: Counter = Counter()
+        for p in positions:
+            if c := candidate_of(p.position):
+                counted[c] += getattr(p, "n", 1)
         candidates = [{"name": n, "votes": v} for n, v in sorted(counted.items(), key=lambda kv: (-kv[1], kv[0]))]
     tie = ({"byWhom": rc.tie_breaker_by, "vote": rc.tie_breaker_vote}
            if rc.tie_breaker_by and rc.tie_breaker_vote else None)
@@ -92,13 +96,28 @@ def shape(rc: RollCall, positions: list[RollCallPosition] | None = None) -> dict
     return {**out, "kind": "question", "tally": tally, "resultLabel": rc.result or ""}
 
 
+def position_counts(db: Session, roll_call_ids: list[int]) -> dict[int, list]:
+    """{roll call id: [(party, position, n)]}: how many members of each
+    party took each position, counted by the database. A party split needs
+    only these counts, and loading every member's position as an object
+    took a member page 1-2 s on the Pi (52,000 rows for 120 roll calls)
+    where the counts take 0.07 s. Rows carry .party, .position and .n, so
+    `shape` and `party_breakdown` read them as they read positions."""
+    out: dict[int, list] = {}
+    if not roll_call_ids:
+        return out
+    P = RollCallPosition
+    for row in (db.query(P.roll_call_id, P.party, P.position, func.count().label("n"))
+                .filter(P.roll_call_id.in_(roll_call_ids)).group_by(P.roll_call_id, P.party, P.position)):
+        out.setdefault(row.roll_call_id, []).append(row)
+    return out
+
+
 def shapes(db: Session, rows: list[RollCall],
            positions: dict[int, list[RollCallPosition]] | None = None) -> dict[int, dict]:
     """{roll call id: shape} for many roll calls, reading positions only for
     the few that may be elections when the caller hasn't loaded them."""
     positions = dict(positions or {})
     need = [rc.id for rc in rows if _maybe_election(rc) and rc.id not in positions]
-    if need:
-        for p in db.query(RollCallPosition).filter(RollCallPosition.roll_call_id.in_(need)):
-            positions.setdefault(p.roll_call_id, []).append(p)
+    positions.update(position_counts(db, need))
     return {rc.id: shape(rc, positions.get(rc.id)) for rc in rows}
