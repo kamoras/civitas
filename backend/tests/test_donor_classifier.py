@@ -30,7 +30,7 @@ from app.pipeline.analyze.donor_classifier_ai import (
 _KNOWN_ENTITY_TYPES = [
     ("PAC", "PAC"),
     ("ORG", "Org/Employees"),
-    ("IND", "Org/Employees"),
+    ("IND", "Individual"),
     ("CCM", "CandidateAffiliated"),
     ("CAN", "Self-Funded"),
     ("PTY", "Party/Ideological"),
@@ -363,6 +363,27 @@ class TestClassifyRemainingViaNn:
         assert stored.confidence == 0.75
 
 
+    def test_a_type_knn_cannot_settle_is_undetermined_and_not_stored(self, db_session):
+        """kNN answers OTHER when no neighbour clears its floor. That is no
+        donor type: the donor is undetermined (until 2026-11 the validator
+        turned it into Org/Employees), and no type is learned, so the next
+        run tries again. The industry kNN did find is still stored."""
+        from app.pipeline.analyze.donor_classifier_ai import _classify_remaining_via_nn
+
+        with patch(
+            "app.pipeline.analyze.donor_classifier_ai.classify_batch_nn",
+            side_effect=[{"Acme Corp": "MANUFACTURING"}, {"Acme Corp": "OTHER"}],
+        ):
+            results = _classify_remaining_via_nn([{"name": "Acme Corp", "amount": 5000}], db_session)
+
+        assert results["ACME CORP"] == {"type": "Undetermined", "industry": "MANUFACTURING"}
+        stored = {
+            row.entity_type: row.value
+            for row in db_session.query(LearnedClassification).filter_by(entity_name="ACME CORP")
+        }
+        assert stored == {"industry": "MANUFACTURING"}
+
+
 class TestOtherPlaceholderDoesNotBlockKnn:
     """2026-08 audit: a donor with a known donor_type (e.g. FEC tier) but
     an unresolved industry writes donor_type immediately and queues the
@@ -475,6 +496,32 @@ class TestOtherPlaceholderDoesNotBlockKnn:
         assert rows["industry"].confidence < 1.0
 
 
+async def test_an_employer_is_employees_and_an_individual_contributor_an_individual(db_session):
+    """The type comes from what the FEC record says the name is: an
+    employer field names an organization whose employees gave, and an IND
+    contributor is a person. Both are kept by the learning store's
+    clean-up, which deletes values that are no donor type."""
+    from app.pipeline.analyze.nn_classifier import normalize_learning_store
+
+    donors = [
+        {"name": "Airbnb", "amount": 5000, "employer": True},
+        {"name": "DOE, JOHN", "amount": 900, "fec_receipt": {"entity_type": "IND"}},
+    ]
+    with patch(
+        "app.pipeline.analyze.donor_classifier_ai.classify_industries_batch_scored",
+        return_value={"Airbnb": ("TECH", 0.8), "DOE, JOHN": ("FINANCE", 0.8)},
+    ), patch("app.pipeline.analyze.donor_classifier_ai.is_skip_entity", return_value=False):
+        results = await classify_donors_hybrid(donors, db_session=db_session)
+    assert (results["AIRBNB"]["type"], results["DOE, JOHN"]["type"]) == ("Org/Employees", "Individual")
+
+    normalize_learning_store(db_session)
+    stored = {
+        r.entity_name: r.value
+        for r in db_session.query(LearnedClassification).filter_by(entity_type="donor_type")
+    }
+    assert stored == {"AIRBNB": "Org/Employees", "DOE, JOHN": "Individual"}
+
+
 @pytest.mark.slow
 class TestSkipNamesBatch:
     """No prior coverage existed for these batch skip-detection functions
@@ -551,3 +598,4 @@ def test_an_open_payment_processor_gate_runs_the_model_at_its_fitted_threshold(m
         assert dc.is_skip_entity("ACME CORP") is False
         monkeypatch.setattr(dc, "_skip_memo", {})
         assert dc.skip_entities_batch(["ACTBLUE", "PAYCO", "ACME CORP"]) == {"ACTBLUE", "PAYCO"}
+

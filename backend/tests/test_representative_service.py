@@ -25,9 +25,6 @@ def _make_rep(db_session, rep_id: str, donor_types: list[str]) -> Representative
     )
     db_session.add(rep)
     for i, donor_type in enumerate(donor_types):
-        # "PAC" in the name keeps _fixup_donor_type's read-time safety net
-        # from rewriting a type="PAC" row to "Org/Employees" — irrelevant to
-        # the other types, which it always passes through unchanged.
         db_session.add(RepDonor(
             representative_id=rep_id, name=f"Donor {i} PAC", total=1_000, type=donor_type, rank=i,
         ))
@@ -43,7 +40,7 @@ class TestBuildRepResponseDonorTypes:
         # (see the module docstring).
         donor_types = [
             "PAC", "Individual", "SuperPAC", "Org/Employees",
-            "Party/Ideological", "CandidateAffiliated", "Self-Funded", "SKIP",
+            "Party/Ideological", "CandidateAffiliated", "Self-Funded", "SKIP", "Undetermined",
         ]
         rep = _make_rep(db_session, "test-rep-2", donor_types)
         result = build_rep_response(rep, db_session)

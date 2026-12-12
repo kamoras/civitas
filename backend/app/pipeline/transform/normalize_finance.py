@@ -34,6 +34,7 @@ from app.pipeline.analyze.donor_classifier_ai import (
     is_skip_entity,
     skip_entities_batch,
 )
+from app.pipeline.analyze.nn_classifier import UNDETERMINED_DONOR_TYPE
 
 logger = logging.getLogger(__name__)
 
@@ -284,6 +285,10 @@ def committee_donor_name(meta: dict | None, committee_id: str) -> str:
     return meta.get("connectedOrg") or meta.get("name") or committee_id
 
 
+# The donor types a committee can have.
+_COMMITTEE_TYPES = ("PAC", "SuperPAC", "Party/Ideological")
+
+
 def committee_donor_type(meta: dict | None) -> str:
     """A giving committee's donor type from its FEC registration (tier 1): a
     party, candidate, joint-fundraising or leadership committee is
@@ -319,86 +324,96 @@ def build_top_donors(
     "employers" are known, the employee side comes from the FEC's employer
     totals instead of the 100 largest receipts.
     """
-    donor_map: dict[str, dict] = {}
     ai_classifications = ai_classifications or {}
-    committee_meta_map = committee_meta_map or {}
     detail = detail or {}
-    pacs = detail.get("pacs")
-    employers = detail.get("employers")
+    bulk_file = detail.get("pacs") is not None
+    donor_map: dict[str, dict] = {}
+    if bulk_file:
+        _add_bulk_committees(donor_map, detail, ai_classifications, db_session)
+    _add_committee_receipts(
+        donor_map, pac_receipts, candidate_name, ai_classifications, db_session,
+        committee_meta_map or {}, bulk_file,
+    )
+    if detail.get("employers") is not None:
+        _add_employer_totals(donor_map, detail, ai_classifications, db_session)
+    else:
+        _add_employee_receipts(donor_map, individual_receipts, ai_classifications, db_session)
+    merge_misspelled_employers(donor_map)
+    return _top_list(donor_map, candidate_name)
 
-    # Pre-compute embedding-based skip sets for employers and memo texts.
-    # This replaces hardcoded SKIP_EMPLOYERS and keyword-based memo filtering
-    # with semantic similarity against learned prototypes.
-    unique_employers = list({
-        (r.get("contributor_employer") or "").upper().strip()
-        for r in individual_receipts
-        if (r.get("contributor_employer") or "").strip()
-    })
-    skip_employer_set = classify_employer_skips_batch(unique_employers)
 
-    unique_memos = list({
+def _add_bulk_committees(donor_map: dict[str, dict], detail: dict, ai_classifications: dict, db_session) -> None:
+    """1a. Every committee that gave, from the FEC's bulk file (detail's
+    "pacs" and "committees"): joint fundraisers and skipped entities left
+    out, each typed and filed under an industry by its own registration."""
+    pacs = detail["pacs"]
+    committees = detail.get("committees") or {}
+    pac_skips = skip_entities_batch([committee_donor_name(committees.get(cid), cid).upper().strip() for cid in pacs])
+    for cid, amount in pacs.items():
+        meta = committees.get(cid)
+        if is_joint_fundraiser(meta):
+            continue
+        name = committee_donor_name(meta, cid)
+        key = name.upper().strip()
+        ai_class = ai_classifications.get(key) or {}
+        if ai_class.get("skip") or key in pac_skips:
+            continue
+        industry = committee_industry(
+            meta, lambda: ai_class.get("industry") or classify_with_learning(name, db_session)[0],
+        )
+        existing = donor_map.setdefault(key, {
+            "name": name, "total": 0, "type": committee_donor_type(meta), "industry": industry,
+        })
+        existing["total"] += amount
+        existing["isCommittee"] = True
+        if meta and meta.get("type") is not None:
+            existing["committeeType"] = meta["type"]
+        if meta and meta.get("connectedOrg"):
+            existing["connectedOrg"] = meta["connectedOrg"]
+
+
+def _receipt_classification(
+    name: str, name_upper: str, candidate_name: str, ai_classifications: dict, db_session,
+) -> tuple[str, str, bool]:
+    """(donor type, industry, skip) for a receipt's contributor: the AI
+    classification, else the skip check and the embedding-based fallback.
+    A type neither settles is undetermined, never a default."""
+    ai_class = ai_classifications.get(name_upper)
+    if ai_class:
+        if ai_class.get("skip"):
+            return "SKIP", "OTHER", True
+        return (
+            ai_class.get("type") or UNDETERMINED_DONOR_TYPE,
+            ai_class.get("industry", "OTHER"),
+            False,
+        )
+    if is_skip_entity(name_upper):
+        return "SKIP", "OTHER", True
+    dtype = classify_donor_type_semantic(
+        name, candidate_name=candidate_name
+    ) or UNDETERMINED_DONOR_TYPE
+    industry, _ = classify_with_learning(name, db_session)
+    return dtype, industry, False
+
+
+def _add_committee_receipts(
+    donor_map: dict[str, dict], pac_receipts: list[dict], candidate_name: str, ai_classifications: dict,
+    db_session, committee_meta_map: dict[str, dict], bulk_file: bool,
+) -> None:
+    """1b. PAC/committee receipts: the sampled rows, or with the bulk file in
+    hand only the candidate's own contributions it doesn't carry."""
+    # Embedding-based transfer-memo detection, batched over the distinct
+    # memo texts (semantic similarity against learned prototypes, not a
+    # keyword list).
+    transfer_memo_set = classify_transfer_memos_batch(list({
         (r.get("memo_text") or "").upper().strip()
         for r in pac_receipts
         if (r.get("memo_text") or "").strip()
-    })
-    transfer_memo_set = classify_transfer_memos_batch(unique_memos)
-
-    def _classify_fallback(name: str, name_upper: str) -> tuple[str, str]:
-        """Embedding-based fallback for donors not in AI classifications."""
-        dtype = classify_donor_type_semantic(
-            name, candidate_name=candidate_name
-        ) or "Org/Employees"
-        industry, _ = classify_with_learning(name, db_session)
-        return dtype, industry
-
-    def _get_classification(name: str, name_upper: str) -> tuple[str, str, bool]:
-        """Return (donor_type, industry, should_skip) from AI or fallback."""
-        ai_class = ai_classifications.get(name_upper)
-        if ai_class:
-            if ai_class.get("skip"):
-                return "SKIP", "OTHER", True
-            return (
-                ai_class.get("type", "Org/Employees"),
-                ai_class.get("industry", "OTHER"),
-                False,
-            )
-        if is_skip_entity(name_upper):
-            return "SKIP", "OTHER", True
-        dtype, industry = _classify_fallback(name, name_upper)
-        return dtype, industry, False
-
-    # 1a. Every committee that gave, from the bulk file.
-    if pacs is not None:
-        committees = detail.get("committees") or {}
-        pac_skips = skip_entities_batch([committee_donor_name(committees.get(cid), cid).upper().strip() for cid in pacs])
-        for cid, amount in pacs.items():
-            meta = committees.get(cid)
-            if is_joint_fundraiser(meta):
-                continue
-            name = committee_donor_name(meta, cid)
-            key = name.upper().strip()
-            ai_class = ai_classifications.get(key) or {}
-            if ai_class.get("skip") or key in pac_skips:
-                continue
-            industry = committee_industry(
-                meta, lambda: ai_class.get("industry") or classify_with_learning(name, db_session)[0],
-            )
-            existing = donor_map.setdefault(key, {
-                "name": name, "total": 0, "type": committee_donor_type(meta), "industry": industry,
-            })
-            existing["total"] += amount
-            existing["isCommittee"] = True
-            if meta and meta.get("type") is not None:
-                existing["committeeType"] = meta["type"]
-            if meta and meta.get("connectedOrg"):
-                existing["connectedOrg"] = meta["connectedOrg"]
-
-    # 1b. PAC/committee receipts: the sampled rows, or with the bulk file in
-    # hand only the candidate's own contributions it doesn't carry.
+    }))
     for r in pac_receipts:
         if not _is_contribution_row(r):
             continue
-        if pacs is not None and not _is_candidate_line(r):
+        if bulk_file and not _is_candidate_line(r):
             continue
         if is_joint_fundraiser(committee_meta_map.get(committee_id_of(r) or "")):
             continue
@@ -421,7 +436,9 @@ def build_top_donors(
             # no name heuristic needed.
             donor_type, industry, skip = "Self-Funded", "OTHER", False
         else:
-            donor_type, industry, skip = _get_classification(name, name_upper)
+            donor_type, industry, skip = _receipt_classification(
+                name, name_upper, candidate_name, ai_classifications, db_session,
+            )
         if skip:
             continue
 
@@ -448,36 +465,59 @@ def build_top_donors(
             # was headlining a senator's "gun industry" donor-vote match.
             if existing.get("type") not in ("Self-Funded", "CandidateAffiliated", "SKIP"):
                 existing["industry"] = committee_industry(meta, lambda: existing.get("industry") or "OTHER")
+                # Its type too: the registration says what kind of committee
+                # it is. Without one, a committee is still no organization's
+                # employees, so only a committee type read from its name
+                # stands.
+                if meta:
+                    existing["type"] = committee_donor_type(meta)
+                elif existing.get("type") not in _COMMITTEE_TYPES:
+                    existing["type"] = UNDETERMINED_DONOR_TYPE
         donor_map[name_upper] = existing
 
-    # 2a. Employees, from the FEC's employer totals.
-    if employers is not None:
-        names = [r["employer"] for r in employers if r.get("employer")]
-        skips = (
-            classify_employer_skips_batch(names)
-            | skip_entities_batch([n.upper().strip() for n in names])
-            | _employer_values_not_organizations(employers, detail.get("occupations"))
-        )
-        for r in employers:
-            employer = (r.get("employer") or "").upper().strip()
-            if not employer or employer in skips:
-                continue
-            ai_class = ai_classifications.get(employer) or {}
-            if ai_class.get("skip"):
-                continue
-            industry = ai_class.get("industry") or classify_with_learning(employer, db_session)[0]
-            # Money grouped by the donor's stated employer is its employees'
-            # by construction, whatever a name classifier makes of the name:
-            # 1,352 Senate rows (universities, law firms, Apple) read
-            # Party/Ideological (2026-10-08).
-            existing = donor_map.setdefault(employer, {
-                "name": employer, "total": 0, "type": "Org/Employees", "industry": industry,
-            })
-            existing["total"] += r.get("total") or 0
 
-    # 2b. Individual contributions grouped by employer (the sampled rows,
-    # when the employer totals couldn't be read)
-    for r in individual_receipts if employers is None else []:
+def _add_employer_totals(donor_map: dict[str, dict], detail: dict, ai_classifications: dict, db_session) -> None:
+    """2a. Employees, from the FEC's employer totals (detail's "employers"):
+    values that name no organization, and skipped ones, left out."""
+    employers = detail["employers"]
+    names = [r["employer"] for r in employers if r.get("employer")]
+    skips = (
+        classify_employer_skips_batch(names)
+        | skip_entities_batch([n.upper().strip() for n in names])
+        | _employer_values_not_organizations(employers, detail.get("occupations"))
+    )
+    for r in employers:
+        employer = (r.get("employer") or "").upper().strip()
+        if not employer or employer in skips:
+            continue
+        ai_class = ai_classifications.get(employer) or {}
+        if ai_class.get("skip"):
+            continue
+        industry = ai_class.get("industry") or classify_with_learning(employer, db_session)[0]
+        # Money grouped by the donor's stated employer is its employees'
+        # by construction, whatever a name classifier makes of the name:
+        # 1,352 Senate rows (universities, law firms, Apple) read
+        # Party/Ideological (2026-10-08).
+        existing = donor_map.setdefault(employer, {
+            "name": employer, "total": 0, "type": "Org/Employees", "industry": industry,
+        })
+        existing["total"] += r.get("total") or 0
+
+
+def _add_employee_receipts(
+    donor_map: dict[str, dict], individual_receipts: list[dict], ai_classifications: dict, db_session,
+) -> None:
+    """2b. Individual contributions grouped by employer: the sampled rows,
+    when the employer totals couldn't be read."""
+    # Embedding-based employer skips, batched over the distinct employers
+    # (semantic similarity against learned prototypes, not a word list).
+    # Only here: with the employer totals in hand these rows aren't read.
+    skip_employer_set = classify_employer_skips_batch(list({
+        (r.get("contributor_employer") or "").upper().strip()
+        for r in individual_receipts
+        if (r.get("contributor_employer") or "").strip()
+    }))
+    for r in individual_receipts:
         if not _is_contribution_row(r):
             continue
         employer = (r.get("contributor_employer") or "").upper().strip()
@@ -500,10 +540,10 @@ def build_top_donors(
             existing["type"] = donor_type
         donor_map[employer] = existing
 
-    merge_misspelled_employers(donor_map)
 
-
-
+def _top_list(donor_map: dict[str, dict], candidate_name: str) -> list[dict]:
+    """The hundred largest donors, the candidate's own money typed as such
+    and the candidate's affiliated committees left out."""
     # The candidate's own money (self-loans recorded as "Lastname,
     # Firstname") is frequently mistyped Org/Employees by the semantic
     # classifier — the 2026-07 audit found 19 senators listed as their own

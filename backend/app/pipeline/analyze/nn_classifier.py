@@ -59,23 +59,12 @@ _MAX_INV_FREQ_WEIGHT = 5.0
 # produced. Writers tag kNN results with it; _load_references excludes it.
 KNN_SOURCE = "nn"
 
-# Canonical donor type names — kNN and learning store may use mixed case
-DONOR_TYPE_CANONICAL: dict[str, str] = {
-    "PAC": "PAC",
-    "ORG/EMPLOYEES": "Org/Employees",
-    "CANDIDATEAFFILIATED": "CandidateAffiliated",
-    "PARTY/IDEOLOGICAL": "Party/Ideological",
-    "SELF-FUNDED": "Self-Funded",
-    "SELFFUNDED": "Self-Funded",
-    "SELF_FUNDED": "Self-Funded",
-    "SKIP": "SKIP",
-    "OTHER": "OTHER",
-    # Already-correct mixed case forms
-    "Org/Employees": "Org/Employees",
-    "CandidateAffiliated": "CandidateAffiliated",
-    "Party/Ideological": "Party/Ideological",
-    "Self-Funded": "Self-Funded",
-}
+# A donor whose type no tier could establish: the FEC's records don't state
+# it and the classifiers abstain. Recorded and shown as undetermined, never
+# defaulted to a type (Org/Employees was the default until 2026-11, a guess
+# the page then presented as fact). Never stored in the learning store, so
+# the next run tries again.
+UNDETERMINED_DONOR_TYPE = "Undetermined"
 
 DONOR_TYPE_PROTOTYPES: dict[str, str] = {
     "PAC": "political action committee PAC campaign contributions political fund",
@@ -162,11 +151,6 @@ def _normalize_category(value: str) -> str:
     return best_cat
 
 
-def normalize_donor_type(value: str) -> str:
-    """Normalize donor type to canonical mixed-case form."""
-    return DONOR_TYPE_CANONICAL.get(value, DONOR_TYPE_CANONICAL.get(value.upper(), value))
-
-
 def _load_references(
     db_session: Session,
     entity_type: str,
@@ -205,10 +189,7 @@ def _load_references(
     labels: list[str] = []
 
     for name, value in rows:
-        if entity_type == "donor_type":
-            normalized = normalize_donor_type(value)
-        else:
-            normalized = _normalize_category(value)
+        normalized = value if entity_type == "donor_type" else _normalize_category(value)
         if normalized in skip_values:
             continue
         names.append(name)
@@ -349,19 +330,15 @@ def classify_batch_nn(
 VALID_INDUSTRIES = set(INDUSTRIES) - {"SMALL_DONORS", "LARGE_INDIVIDUAL", "UNCLASSIFIED"}
 
 VALID_DONOR_TYPES = {
-    "PAC", "Org/Employees", "Party/Ideological", "CandidateAffiliated",
+    "PAC", "Individual", "Org/Employees", "Party/Ideological", "CandidateAffiliated",
     "Self-Funded", "SKIP",
 }
 
 
 def normalize_learning_store(db_session: Session) -> int:
-    """Normalize hallucinated LLM categories and mismatched case to canonical forms.
-
-    Fixes both industry aliases (e.g. SPORTS->MEDIA) and donor type case
-    mismatches (e.g. ORG/EMPLOYEES->Org/Employees) that cause kNN vote dilution.
-
-    Also deletes entries with values that can't be mapped to any valid category,
-    preventing ghost classes from accumulating.
+    """Map hallucinated LLM industry categories to canonical ones (e.g.
+    SPORTS->MEDIA), and delete entries whose value is no valid industry or
+    donor type, so no ghost class accumulates kNN votes.
 
     Returns the number of rows updated.
     """
@@ -388,13 +365,9 @@ def normalize_learning_store(db_session: Session) -> int:
         .all()
     )
     for row in dtype_rows:
-        canonical = normalize_donor_type(row.value)
-        if canonical not in VALID_DONOR_TYPES:
+        if row.value not in VALID_DONOR_TYPES:
             db_session.delete(row)
             deleted += 1
-        elif canonical != row.value:
-            row.value = canonical
-            updated += 1
 
     if updated or deleted:
         db_session.commit()
