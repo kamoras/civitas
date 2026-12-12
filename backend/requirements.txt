@@ -25,17 +25,18 @@ greenlet==3.5.6
 h11==0.16.0
 hf-xet==1.8.0
 httpcore==1.0.9
-httpcore2==2.16.0
+httpcore2==2.18.1
 httptools==0.8.0
 httpx==0.28.1
-httpx2==2.16.0
-huggingface_hub==1.33.0
+httpx2==2.18.1
+huggingface_hub==2.6.0
 idna==3.20
 iniconfig==2.3.1
 Jinja2==3.1.6
 joblib==1.6.0
 jsonschema==4.26.0
 jsonschema-specifications==2025.9.1
+kernels==0.19.1
 libipld==3.5.0
 lxml==6.1.3
 Mako==1.4.3
@@ -91,6 +92,7 @@ starlette==1.7.0
 sympy==1.14.0
 threadpoolctl==3.7.0
 tokenizers==0.23.3
+tomlkit==0.15.3
 truststore==0.10.5
 # torch is the CPU-only build, pinned by URL and sha256 (pip verifies the
 # hash). PyPI's Linux torch wheels, aarch64 included (the Pi), depend on the
@@ -106,7 +108,7 @@ torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.15.0%2Bcpu-cp313-cp313-m
 torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.15.0%2Bcpu-cp313-cp313-manylinux_2_28_x86_64.whl#sha256=0f6f69701b2d38ddc412364dfb92e2e13e74960d33fa3573b4930ced626e81c7 ; sys_platform == "linux" and platform_machine == "x86_64"
 torch==2.15.0 ; sys_platform != "linux"
 tqdm==4.70.1
-transformers==5.24.1
+transformers==5.27.0
 typer==0.27.3
 typing-inspection==0.4.4
 typing_extensions==4.16.0
