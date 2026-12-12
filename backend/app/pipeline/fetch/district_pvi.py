@@ -2020,12 +2020,13 @@ async def run_house_on_sitting_lines(
     from app.pipeline.run_tracker import LINES_HELD_TOO_LONG
 
     deadline = time.monotonic() + refresh_wait_s
-    waited = False
+    out_of_time = False
     while True:
         async with lease.job_async(lease.DISTRICT_LINES, who=HOUSE_RUN_WHO) as granted:
             if granted:
                 return await _house_run_holding_the_lines(run_house)
         if time.monotonic() >= deadline:
+            out_of_time = True
             break
         if granted.code == lease.REFUSED_BUSY and granted.holder is None:
             # Refused, but nobody holds it by the time the holder was read:
@@ -2036,10 +2037,12 @@ async def run_house_on_sitting_lines(
             continue
         if not waits_for(granted.holder):
             break
-        waited = True
         logger.info("House run waiting for the %s that holds the district lines", granted.holder)
         await asyncio.sleep(poll_s)
-    if waited and waits_for(granted.holder):
+    # The deadline, not whether the loop got to sleep: a first take slower
+    # than the whole wait spent it all the same, and was reported as a plain
+    # hold the chain waits out and retries.
+    if out_of_time and waits_for(granted.holder):
         logger.warning(
             "House pipeline not started: the %s has held the district lines for over %d minutes",
             granted.holder, refresh_wait_s // 60,

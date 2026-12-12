@@ -1203,6 +1203,23 @@ class TestAHouseRunWaitsForARefresh:
         text = skip_reason_text(result["reason"], who=result["holder"])
         assert text.startswith("the District PVI refresh held the district lines through the House run's whole wait")
 
+    async def test_a_wait_spent_by_the_first_take_is_still_a_wait(self, db_session):
+        """The wait is over when the deadline passes, whether or not the loop
+        got to sleep: with a first take slower than the whole wait (a loaded
+        CI runner against a 30 ms wait), the refresh is still named as having
+        held the lines through it — not a plain refusal the chain would wait
+        out and retry."""
+        from app.pipeline import lease
+        from app.pipeline.run_tracker import LINES_HELD_TOO_LONG
+
+        assert lease.acquire(db_session, lease.DISTRICT_LINES, who=dp.REFRESH_WHO) is not None
+
+        async def house():
+            raise AssertionError("must not run")
+
+        result = await dp.run_house_on_sitting_lines(house, refresh_wait_s=0, poll_s=0.01)
+        assert result == {"status": "skipped", "reason": LINES_HELD_TOO_LONG, "holder": dp.REFRESH_WHO}
+
     async def test_a_nightly_house_link_waits_out_a_stuck_refresh_once(self, db_session):
         """The skip after a waited-out refresh is not "held off": the chain
         doesn't retry the link, whose retry would wait the whole
