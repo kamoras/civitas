@@ -28,8 +28,11 @@ from app.bill_ids import canonical_bill_id as canonical_bill_id
 from app.models import ExploreDocument, RepSponsoredBill, RollCall, RollCallPosition, Representative, Senator, SponsoredBill
 from app.config import settings
 from app.database import off_loop
-from app.pipeline.cache import api_cache_get, api_cache_set_async, api_cache_set_many_async
-from app.pipeline.fetch.congress import CONGRESS_API_BASE, congress_first_year, congress_gov_bill_url, congress_of_date
+from app.pipeline.cache import api_cache_set_async, api_cache_set_many_async
+from app.pipeline.fetch.congress import (
+    BILL_RECORD_BACKSTOP_HOURS, CONGRESS_API_BASE, _bill_record_get, bill_page_keys,
+    congress_first_year, congress_gov_bill_url, congress_of_date,
+)
 from app.pipeline.fetch.daily_digest import heading_bill_ids
 from app.pipeline.fetch import floor_logs
 from app.pipeline.fetch.bill_display_titles import cached_display_titles, titles_key
@@ -40,12 +43,18 @@ from app.services import bill_boxes, bill_journey
 from app.services.congress_service import amendment_fields, bill_coverage, bill_days, bill_label
 from app.services.explore_keys import public_key
 from app.services.nomination_links import nomination_votes
-from app.services.roll_call_shape import candidate_of, shape
+from app.services.roll_call_shape import candidate_of, position_counts, shape
 
 # Congress.gov bill types (app/bill_ids.py, the one definition).
 _TYPE_PATH = BILL_TYPES
 _CACHE_TIER = "congress"
-# A bill's record changes a few times a day at most while it moves.
+# A current-Congress bill's record changes a few times a day at most while it
+# moves. Read through congress._bill_record_get, it is kept past this until
+# the hourly bill refresh reports the bill changed (up to
+# BILL_RECORD_BACKSTOP_HOURS); this is the plain TTL when the refresh hasn't
+# run. At 6 hours alone, 294 of the 16,328 bills cached on 2026-12-08 were
+# fresh, so nearly every visit waited on Congress.gov again (4-10 s a
+# request, measured from production that day).
 _CACHE_HOURS = 6
 _PARTS = {
     "bill": "",
@@ -144,12 +153,14 @@ async def fetch_bill_record(
     started = time.monotonic()
     type_path, number = parse_bill_id(bill_id)
     out: dict = {"unavailable": [], "not_found": False}
-    keys = {part: f"bill-record-{part}-{congress}-{type_path}-{number}" for part in _PARTS}
+    keys = bill_page_keys(congress, type_path, number)
+    # A past Congress's bills no longer move.
+    max_age = _CACHE_HOURS if congress >= settings.CURRENT_CONGRESS else BILL_RECORD_BACKSTOP_HOURS
     # One thread hop for every part's cache read, and whether a sitting
     # member's sponsored bill is this one: off the event loop.
     cached, known = await off_loop(
         db, lambda session: (
-            {part: api_cache_get(session, _CACHE_TIER, key, max_age_hours=_CACHE_HOURS) for part, key in keys.items()},
+            {part: _bill_record_get(session, congress, key, max_age) for part, key in keys.items()},
             bool(_stored_bill(session, congress, bill_id)),
         ),
     )
@@ -346,17 +357,19 @@ def _bucket(position: str) -> str:
 def party_breakdown(positions: list[RollCallPosition]) -> list[dict]:
     """Per party: yeas, nays, present, not voting, counted from positions,
     and in an election of the Speaker each candidate's votes
-    (`candidates`, {name: votes}, present only then)."""
+    (`candidates`, {name: votes}, present only then). A row may stand for
+    several members (`n`, from position_counts)."""
     parties: dict[str, dict] = {}
     for p in positions:
         row = parties.setdefault(p.party or "?", {"party": p.party or "?", "yea": 0, "nay": 0, "present": 0,
                                                  "notVoting": 0, "candidates": {}})
         bucket = _bucket(p.position)
+        n = getattr(p, "n", 1)
         if bucket == "candidate":
             name = candidate_of(p.position)
-            row["candidates"][name] = row["candidates"].get(name, 0) + 1
+            row["candidates"][name] = row["candidates"].get(name, 0) + n
         else:
-            row[bucket] += 1
+            row[bucket] += n
     for row in parties.values():
         if not row["candidates"]:
             del row["candidates"]
@@ -383,9 +396,7 @@ def roll_call_summaries(db: Session, refs: list[str | None]) -> dict[str, dict]:
         RollCall.number.in_({k[3] for k in wanted}),
     ).all()
     rows = [rc for rc in rows if (rc.chamber, rc.congress, rc.session, rc.number) in wanted]
-    positions: dict[int, list[RollCallPosition]] = {}
-    for p in db.query(RollCallPosition).filter(RollCallPosition.roll_call_id.in_([rc.id for rc in rows])):
-        positions.setdefault(p.roll_call_id, []).append(p)
+    positions = position_counts(db, [rc.id for rc in rows])
     short = roll_call_short_titles(db, rows)
     stored = _stored_bill_titles(db, rows)
     nominations = nomination_votes(db, rows)
@@ -525,9 +536,7 @@ def bill_votes(db: Session, congress: int, bill_id: str) -> list[dict]:
     /bills/{id}/votes)."""
     votes = db.query(RollCall).filter(RollCall.bill_id == bill_id, RollCall.congress == congress) \
         .order_by(RollCall.date.desc(), RollCall.number.desc()).all()
-    positions: dict[int, list[RollCallPosition]] = {}
-    for p in db.query(RollCallPosition).filter(RollCallPosition.roll_call_id.in_([rc.id for rc in votes])):
-        positions.setdefault(p.roll_call_id, []).append(p)
+    positions = position_counts(db, [rc.id for rc in votes])
     return [{
         "chamber": rc.chamber, "session": rc.session, "number": rc.number, "date": rc.date,
         "question": rc.question, "title": rc.title, "result": rc.result, "rejected": rc.rejected,

@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { MoonIcon, SunIcon } from "@/components/shared/icons";
 
 /** The per-tab key the header's choice is kept under. sessionStorage only:
  *  it lasts for this tab and is never a record of the visitor (AGENTS.md
@@ -34,9 +35,17 @@ function subscribe(onChange: () => void): () => void {
 
 /**
  * Light (the default) or dark, overriding the system preference for this
- * tab. A button whose label names the theme it switches to.
+ * tab. A button whose label names the theme it switches to, with its icon
+ * (a moon for dark, a sun for light); `iconOnly` (the desktop header) shows
+ * just the icon and says the words to screen readers.
  */
-export default function ThemeToggle({ className = "" }: { className?: string }) {
+export default function ThemeToggle({
+  className = "",
+  iconOnly = false,
+}: {
+  className?: string;
+  iconOnly?: boolean;
+}) {
   // Null on the server: the system preference is only known in the browser.
   const theme = useSyncExternalStore<Theme | null>(subscribe, current, () => null);
   if (!theme) return null;
@@ -53,9 +62,13 @@ export default function ThemeToggle({ className = "" }: { className?: string }) 
         }
         window.dispatchEvent(new Event(CHANGED));
       }}
-      className={`inline-flex items-center text-ink-lo underline decoration-white/30 underline-offset-4 hover:text-ink-hi ${className || "min-h-11"}`}
+      aria-label={iconOnly ? `Switch to ${next} theme` : undefined}
+      className={`inline-flex items-center gap-2 text-ink-lo hover:text-ink-hi ${
+        iconOnly ? "justify-center" : "underline decoration-white/30 underline-offset-4"
+      } ${className || "min-h-11"}`}
     >
-      {next === "dark" ? "Dark theme" : "Light theme"}
+      {next === "dark" ? <MoonIcon /> : <SunIcon />}
+      {!iconOnly && (next === "dark" ? "Dark theme" : "Light theme")}
     </button>
   );
 }

@@ -510,10 +510,27 @@ BILL_RECORD_STALE_AGE = timedelta(days=365)
 _STALE_RECORD_MAX_HOURS = 24 * 365 * 2
 
 
-def bill_record_keys(congress: int, bill_type: str, bill_number) -> list[str]:
-    """The cache keys of one bill's records that change when the bill does."""
+# The parts a reader's bill page caches (services/bill_record.py), each
+# under bill_page_keys. They follow the same rule as the pipeline's records:
+# fresh until the update list reports the bill changed.
+BILL_PAGE_PARTS = ("bill", "summaries", "actions", "cosponsors", "text")
+
+
+def bill_page_keys(congress: int, bill_type: str, bill_number) -> dict[str, str]:
+    """The cache key of each part of a reader's bill page."""
     suffix = f"{congress}-{bill_type.lower()}-{bill_number}"
-    return [f"bill-{suffix}", *(f"bill-{part}-{suffix}" for part in ("actions", "cosponsors", "summaries", "titles"))]
+    return {part: f"bill-record-{part}-{suffix}" for part in BILL_PAGE_PARTS}
+
+
+def bill_record_keys(congress: int, bill_type: str, bill_number) -> list[str]:
+    """The cache keys of one bill's records that change when the bill does:
+    the pipeline's and the reader's bill page's."""
+    suffix = f"{congress}-{bill_type.lower()}-{bill_number}"
+    return [
+        f"bill-{suffix}",
+        *(f"bill-{part}-{suffix}" for part in ("actions", "cosponsors", "summaries", "titles")),
+        *bill_page_keys(congress, bill_type, bill_number).values(),
+    ]
 
 
 def bill_changes_covered_since(db: Session) -> datetime | None:

@@ -1745,7 +1745,11 @@ request count is run time. Two rules keep it from spiking (2026-10):
   `BILL_RECORD_BACKSTOP_HOURS` (30 days) while the refresh has run within
   `PIPELINE_CACHE_TTL_HOURS`; otherwise the plain TTL applies
   (`congress._bill_record_get`). With one TTL for all of them, about 20,000
-  of these were refetched every third or fourth night.
+  of these were refetched every third or fourth night. A reader's bill page
+  caches its five parts the same way (`bill-record-*`,
+  `congress.bill_page_keys`), and a past Congress's for the backstop: at a
+  plain 6 hours, 294 of 16,328 cached bills were fresh (2026-12-08) and a
+  visit waited 4-10 s on each Congress.gov request again.
 - **Per-entity fetches expire by key** (`api_cache_get(..., spread=True)`:
   member and bill records, FEC candidates, committees and receipts, GovInfo
   packages): each key expires at its own point in the last third of its
@@ -3088,7 +3092,7 @@ the pending list).
 | The chamber measure by measure (`/congress/members/measures`: five rows, the fifth votes with the president on its own interval rule, linking its full page `/congress/president/<chamber>`, which is no menu's view; replaced the leaderboard page, and `/leaderboard` redirects), compare's pair strips; the leaderboard API stays for the deprecated composite | `frontend/src/app/congress/members/measures/`, `frontend/src/components/compare/PairStrips.tsx`, `GET /api/congress/measures` (`peer_comparison.chamber_measures`); `backend/app/api/leaderboard.py`, `backend/app/score_display.py` (`score_spread`, `thin_dimensions`) |
 | Site navigation: sections, main menu, footer (site pages only), section tabs and hub cards | `frontend/src/lib/routes.ts` (`SECTIONS`), `frontend/src/components/layout/Navbar.tsx`, `Footer.tsx`, `SectionTabs.tsx`, `frontend/src/components/sections/SectionCards.tsx`, `frontend/src/lib/sectionPreviews.ts`, `backend/app/api/sections.py` |
 
-| Homepage (masthead, "Entered into the record" front page: lead, tier and Congress/Agencies/news columns by a fixed rule, task boxes and registration closing) | `frontend/src/components/home/Masthead.tsx`, `FrontPage.tsx` and `YourMembersLink.tsx` (from `GET /api/front-page`, `backend/app/api/notable.py`), `HomeTasks.tsx`, `StateJump.tsx`; the source ledger is on `/about/data#sources` (`frontend/src/components/about/SourceLedger.tsx`, `backend/app/api/sources.py`) |
+| Homepage (masthead, "Entered into the record" front page: lead, tier and Congress/Agencies/news columns by a fixed rule, registration closing) | `frontend/src/components/home/Masthead.tsx`, `FrontPage.tsx` and `YourMembersLink.tsx` (from `GET /api/front-page`, `backend/app/api/notable.py`), `RegistrationClosing.tsx`; the source ledger is on `/about/data#sources` (`frontend/src/components/about/SourceLedger.tsx`, `backend/app/api/sources.py`) |
 
 ## Conventions
 

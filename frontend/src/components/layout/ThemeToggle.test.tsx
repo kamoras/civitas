@@ -18,4 +18,10 @@ describe("ThemeToggle", () => {
     await userEvent.click(screen.getByRole("button", { name: "Light theme" }));
     expect(document.documentElement.dataset.theme).toBe("light");
   });
+
+  it("as an icon alone, names its action for screen readers", async () => {
+    render(<ThemeToggle iconOnly />);
+    await userEvent.click(screen.getByRole("button", { name: "Switch to dark theme" }));
+    expect(screen.getByRole("button", { name: "Switch to light theme" })).toBeInTheDocument();
+  });
 });
