@@ -43,7 +43,7 @@
     "knip": "^6.55.0",
     "playwright-core": "^1.65.0",
     "postcss": "^8.5.28",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.2",
     "tailwindcss": "^4.3.2",
     "typescript": "~6.0.3",
     "vite": "^8.4.1",
