@@ -89,7 +89,7 @@ SQLAlchemy==2.1.6
 sse-starlette==3.7.0
 starlette==1.7.0
 sympy==1.14.0
-threadpoolctl==3.7.0
+threadpoolctl==3.8.0
 tokenizers==0.23.3
 truststore==0.10.5
 # torch is the CPU-only build, pinned by URL and sha256 (pip verifies the
