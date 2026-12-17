@@ -18,7 +18,7 @@ defusedxml==0.7.1
 diff-cover==11.0.4
 dnspython==2.9.2
 execnet==2.1.2
-fastapi==0.167.0
+fastapi==0.168.0
 filelock==4.3.0
 fsspec==2026.9.0
 greenlet==3.5.6
