@@ -72,13 +72,13 @@ describe("VoteSteps", () => {
     expect(buttons).toHaveLength(5);
     expect(new Set(Object.values(STEP_LABEL)).size).toBe(5);
     expect(buttons[1]).toHaveAccessibleName(
-      "Register to vote: pa.gov · Pennsylvania Department of State. Register online by Mon, Oct 19 · 1 day left (opens in new tab)"
+      "Step 2: Register to vote: pa.gov · Pennsylvania Department of State. Register online by Mon, Oct 19 · 1 day left (opens in new tab)"
     );
     expect(buttons[2]).toHaveTextContent("your county election office, through USAGov");
     expect(buttons[4]).toHaveTextContent("Mail ballot requests closed Oct 27");
     // A walled state page: said, with the national fallback beside it.
     expect(
-      screen.getByRole("link", { name: /Check your registration through Can I Vote/ })
+      screen.getByRole("link", { name: /^nass\.org: Check your registration through Can I Vote/ })
     ).toHaveAttribute("href", "https://www.nass.org/can-i-vote/voter-registration-status");
     const result = await axe.run(document.body, {
       rules: { "color-contrast": { enabled: false } },

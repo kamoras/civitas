@@ -445,6 +445,10 @@ export default function Navbar({
               <span className="font-wordmark text-body font-extrabold tracking-[0.14em] transition-colors group-hover:text-phos">
                 CIVITAS
               </span>
+              {/* The space keeps the words apart in the link's text, which
+                  must contain its name (WCAG 2.5.3): without it the text is
+                  CIVITASRESEARCH, and axe 4.14 fails the link. The flex
+                  container drops it from the layout. */}{" "}
               <span
                 aria-hidden="true"
                 className="hidden h-3.5 border-l border-ink-min/60 @min-[20rem]:inline sm:h-4"

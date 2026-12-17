@@ -442,14 +442,16 @@ describe("the ballot page", () => {
         })}
       />
     );
-    const own = screen.getByRole("link", { name: /^Check your registration: my\.arizona\.vote/ });
+    const own = screen.getByRole("link", {
+      name: /^Step 1: Check your registration: my\.arizona\.vote/,
+    });
     expect(own).toHaveAttribute("href", "https://my.arizona.vote/check_registration");
     expect(screen.getByText(/This site doesn't allow automated checks/)).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: /Check your registration through Can I Vote/ })
+      screen.getByRole("link", { name: /: Check your registration through Can I Vote/ })
     ).toHaveAttribute("href", "https://www.nass.org/can-i-vote/voter-registration-status");
     // The page's one register link is the step's.
-    expect(screen.getAllByRole("link", { name: /^Register/ })).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: /^Step \d: Register/ })).toHaveLength(1);
     expect(screen.queryByText(/Official voter lookup/)).not.toBeInTheDocument();
     // The sample-ballot lookup is a button above the ballot (#1123), and
     // the register link is not beside it.
