@@ -19,7 +19,9 @@ function DonorType({ donor }: { donor: Donor }) {
           ? "Own Committee"
           : donor.type === "Self-Funded"
             ? "Self-Funded"
-            : donor.type}
+            : donor.type === "Undetermined"
+              ? "Type not determined"
+              : donor.type}
       </div>
       {donor.pacIndustry && donor.pacIndustry !== "OTHER" && (
         <div className="mt-0.5 text-small text-ink-lo">{donor.pacIndustry.replace("_", " ")}</div>

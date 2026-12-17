@@ -64,7 +64,12 @@ class DonorSchema(CamelModel):
     # normalize_finance.py) — a real, first-class classification outcome
     # filtered out of certain aggregates elsewhere (policy_alignment.py,
     # cross_reference.py), not an error state, so it's a valid wire value.
-    type: Literal["PAC", "Individual", "SuperPAC", "Org/Employees", "Party/Ideological", "CandidateAffiliated", "Self-Funded", "SKIP"]
+    # "Undetermined": neither the FEC's records nor the classifiers could
+    # say (nn_classifier.UNDETERMINED_DONOR_TYPE), shown as such.
+    type: Literal[
+        "PAC", "Individual", "SuperPAC", "Org/Employees", "Party/Ideological",
+        "CandidateAffiliated", "Self-Funded", "SKIP", "Undetermined",
+    ]
     industry: str = "OTHER"
     pac_sponsor: str | None = None
     pac_industry: str | None = None

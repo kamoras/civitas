@@ -805,12 +805,14 @@ def _build_donor_entries(senators: list[dict], fec_data: dict) -> list[dict]:
     """Flatten every senator's FEC receipts into donor entries for
     classify_donors_hybrid.
 
-    Each entry must carry `fec_receipt` when one exists — it's the only way
-    Tier 1 (classify_donor_type_from_fec) can resolve a donor from FEC's own
-    entity_type instead of falling through to the noisy semantic-embedding
-    tier, which has no reliable signal for a bare company name: a one-word
-    company name (e.g. "Airbnb") can score closer to the Party/Ideological
-    prototype than Org/Employees.
+    A contributor's entry carries its `fec_receipt`, so Tier 1
+    (classify_donor_type_from_fec) can type it from the FEC's own
+    entity_type. An employer's entry carries `employer`: the FEC's employer
+    field says what it is, where the semantic tier has no reliable signal
+    for a bare company name (a one-word name such as "Airbnb" can score
+    closer to the Party/Ideological prototype than Org/Employees). Until
+    2026-11 an employer carried its employee's receipt and was typed by
+    that receipt's IND, which the FEC map read as Org/Employees.
     """
     entries: list[dict] = []
     for senator in senators:
@@ -833,10 +835,13 @@ def _build_donor_entries(senators: list[dict], fec_data: dict) -> list[dict]:
         for r in fec.get("receipts") or []:
             employer = (r.get("contributor_employer") or "").strip()
             if employer:
+                # Named in the receipt's employer field, so its type is the
+                # field's: an employer. The receipt itself (entity_type IND)
+                # describes the employee, not the employer.
                 entries.append({
                     "name": employer,
                     "amount": r.get("contribution_receipt_amount", 0) or 0,
-                    "fec_receipt": r,
+                    "employer": True,
                 })
         # The complete detail's donors, under the names normalize_finance
         # looks them up by. A giving committee's type is already known from
@@ -854,7 +859,10 @@ def _build_donor_entries(senators: list[dict], fec_data: dict) -> list[dict]:
             # "NULL" is no employer; classified, it became a learned
             # Org/Employees example.
             if r.get("employer") and r["employer"].upper().strip() not in MISSING_VALUE_TEXT:
-                entries.append({"name": r["employer"], "amount": r.get("total") or 0, "candidate_name": cand_name})
+                entries.append({
+                    "name": r["employer"], "amount": r.get("total") or 0, "candidate_name": cand_name,
+                    "employer": True,
+                })
     return entries
 
 

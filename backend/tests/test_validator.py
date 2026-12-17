@@ -171,7 +171,7 @@ class TestValidateSenator:
         })
         assert validate_senator(senator)["funding"]["smallDonorPercentage"] is None
 
-    def test_invalid_donor_type_defaults_to_org_employees(self):
+    def test_an_invalid_donor_type_is_undetermined_not_guessed(self):
         senator = _make_senator(funding={
             "totalRaised": 100_000,
             "totalFromPACs": 0,
@@ -182,10 +182,10 @@ class TestValidateSenator:
             "industryBreakdown": [],
         })
         result = validate_senator(senator)
-        assert result["funding"]["topDonors"][0]["type"] == "Org/Employees"
+        assert result["funding"]["topDonors"][0]["type"] == "Undetermined"
 
     def test_valid_donor_types_preserved(self):
-        valid_types = ["PAC", "Individual", "SuperPAC", "Org/Employees", "Party/Ideological", "CandidateAffiliated", "Self-Funded"]
+        valid_types = ["PAC", "Individual", "SuperPAC", "Org/Employees", "Party/Ideological", "CandidateAffiliated", "Self-Funded", "Undetermined"]
         for dt in valid_types:
             senator = _make_senator(funding={
                 "totalRaised": 100_000,

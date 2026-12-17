@@ -7,6 +7,7 @@ scoring engine uses (score_bounds), so validation and scoring bound identically.
 import logging
 
 from app.config_definitions import VALID_INDUSTRIES
+from app.pipeline.analyze.nn_classifier import UNDETERMINED_DONOR_TYPE
 from app.pipeline.analyze.score_bounds import clamp
 
 logger = logging.getLogger(__name__)
@@ -126,6 +127,7 @@ def validate_senator(senator: dict) -> dict:
         "Party/Ideological",
         "CandidateAffiliated",
         "Self-Funded",
+        UNDETERMINED_DONOR_TYPE,
     }
     senator["funding"] = {
         "totalRaised": max(0, round(f.get("totalRaised", 0))),
@@ -147,7 +149,9 @@ def validate_senator(senator: dict) -> dict:
                 "type": (
                     d.get("type")
                     if d.get("type") in valid_donor_types
-                    else "Org/Employees"
+                    # A type no tier settled is shown as undetermined; it
+                    # was Org/Employees until 2026-11, a guess shown as fact.
+                    else UNDETERMINED_DONOR_TYPE
                 ),
                 "industry": (
                     d.get("industry")

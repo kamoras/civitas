@@ -20,6 +20,7 @@ const DONOR_KIND: Record<string, string> = {
   // political group (NRSC, a super PAC's affiliate, an issue group).
   "Party/Ideological": "party or political group",
   Individual: "individual",
+  Undetermined: "type not determined",
 };
 
 // The config's colours are chosen for one bar per industry; stacked into
