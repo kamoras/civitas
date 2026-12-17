@@ -58,16 +58,21 @@ function Unconfirmed({ step, className }: { step: VoteStep; className: string })
         target="_blank"
         rel="noopener noreferrer"
         className={INLINE_LINK}
-        aria-label={`${stepLabel(step)} through ${step.fallback.sourceName} (opens in new tab)`}
+        aria-label={`${step.fallback.host}: ${stepLabel(step)} through ${step.fallback.sourceName} (opens in new tab)`}
       >
-        {step.fallback.host} ↗
+        {step.fallback.host} <span aria-hidden="true">↗</span>
       </a>
     </p>
   );
 }
 
-function stepAriaLabel(step: VoteStep, deadline: string | null): string {
-  return `${stepLabel(step)}: ${destination(step)}${step.unconfirmed ? ", unconfirmed" : ""}${deadline ? `. ${deadline}` : ""} (opens in new tab)`;
+/** A step link's name: its visible text, number included, in the order
+ *  it is shown, then what the eye gets from the page around it. The
+ *  visible text must be in it whole, or a speech-input user saying what
+ *  they see can't click it (WCAG 2.5.3, axe's label-content-name-mismatch;
+ *  axe 4.14 reads the aria-hidden number as visible text). */
+function stepAriaLabel(step: VoteStep, n: number, deadline: string | null): string {
+  return `Step ${n}: ${stepLabel(step)}: ${destination(step)}${deadline ? `. ${deadline}` : ""}${step.unconfirmed ? ". Unconfirmed" : ""} (opens in new tab)`;
 }
 
 function Step({ step, n }: { step: VoteStep; n: number }) {
@@ -80,10 +85,10 @@ function Step({ step, n }: { step: VoteStep; n: number }) {
     <>
       <span aria-hidden="true" className="w-6 shrink-0 font-mono text-dek text-ink-lo">
         {n}
-      </span>
+      </span>{" "}
       <span className="min-w-0 flex-1 wrap-anywhere">
-        <span className={`${TYPE.boxTitle} block`}>{label}</span>
-        {where && <span className="block text-small text-ink-lo">{where}</span>}
+        <span className={`${TYPE.boxTitle} block`}>{label}</span>{" "}
+        {where && <span className="block text-small text-ink-lo">{where}</span>}{" "}
         {deadline && (
           <span
             className={`block text-small font-semibold ${closed ? "text-ink-lo" : "text-signal-amber"}`}
@@ -106,7 +111,7 @@ function Step({ step, n }: { step: VoteStep; n: number }) {
           href={href}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label={stepAriaLabel(step, deadline)}
+          aria-label={stepAriaLabel(step, n, deadline)}
           className="flex min-h-[52px] items-start gap-3 px-4 py-3 hover:bg-white/[0.04] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           {body}
@@ -174,11 +179,13 @@ export function VoteStepsLead({
             target="_blank"
             rel="noopener noreferrer"
             data-testid="ballot-lookup"
-            aria-label={stepAriaLabel(ballotStep, null)}
+            aria-label={`${stepLabel(ballotStep)}. Opens ${destination(ballotStep)}${
+              ballotStep.unconfirmed ? ". Unconfirmed" : ""
+            } (opens in new tab)`}
             className="flex min-h-11 w-full items-center gap-3 bg-phos px-4 py-2 text-surface-base hover:bg-phos-mid focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 sm:w-fit"
           >
             <span className="min-w-0 flex-1 wrap-anywhere">
-              <span className={`${TYPE.kickerToned} block`}>{stepLabel(ballotStep)}</span>
+              <span className={`${TYPE.kickerToned} block`}>{stepLabel(ballotStep)}</span>{" "}
               <span className="block text-small">Opens {destination(ballotStep)}</span>
             </span>
             <span aria-hidden="true">↗</span>

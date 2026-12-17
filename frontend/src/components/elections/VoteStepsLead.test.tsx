@@ -72,7 +72,7 @@ describe("VoteStepsLead", () => {
     const button = screen.getByTestId("ballot-lookup");
     expect(button).toHaveAttribute("href", "https://vote.example.gov/sample_ballot");
     expect(button).toHaveAccessibleName(
-      "See your sample ballot: vote.example.gov · Example Secretary of State (opens in new tab)"
+      "See your sample ballot. Opens vote.example.gov · Example Secretary of State (opens in new tab)"
     );
     expect(button).toHaveTextContent("Opens vote.example.gov · Example Secretary of State");
     expect(button.className).toMatch(/min-h-11/);
@@ -96,12 +96,14 @@ describe("VoteStepsLead", () => {
         ]}
       />
     );
-    expect(screen.getByTestId("ballot-lookup")).toHaveAccessibleName(/, unconfirmed \(opens/);
+    expect(screen.getByTestId("ballot-lookup")).toHaveAccessibleName(/\. Unconfirmed \(opens/);
     expect(screen.getByTestId("vote-steps-lead")).toHaveTextContent(
       "This site doesn't allow automated checks, so we can't confirm it's up. If it doesn't open, use usa.gov ↗"
     );
     expect(
-      screen.getByRole("link", { name: "See your sample ballot through USAGov (opens in new tab)" })
+      screen.getByRole("link", {
+        name: "usa.gov: See your sample ballot through USAGov (opens in new tab)",
+      })
     ).toHaveAttribute("href", "https://www.usa.gov/election-office");
   });
 
