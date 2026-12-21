@@ -5,7 +5,7 @@ annotated-types==0.8.0
 anyio==4.16.0
 APScheduler==3.11.3
 attrs==26.1.0
-certifi==2026.10.19
+certifi==2026.11.20
 cffi==2.1.1
 chardet==7.7.0
 charset-normalizer==3.5.2
