@@ -130,18 +130,18 @@ export default function GlossaryChapter() {
           <Box
             id="term"
             title="Term"
-            dek="The Court's year, named for the October it opens. A term decides most of its cases by the start of the next summer, so most of a term's decisions carry the next year's dates."
+            dek="The Court's year, named for the October it opens. A term decides most of its cases by the end of the following June, so most of a term's decisions carry the next year's dates."
           />
           <Box
             id="martin-quinn"
             title="Martin-Quinn position"
-            dek="Andrew Martin and Kevin Quinn's estimate of where a justice sits left to right in a term, from every justice's votes in every case. Left is more liberal. It is an estimate, not a score."
+            dek="Andrew Martin and Kevin Quinn's estimate of where a justice sits left to right in a term, from every justice's votes in every case. Left is more liberal. It is an estimate from votes, not a rating of anyone's work."
             links={[{ label: "On the Court page", href: "/court" }]}
           />
           <Box
             id="credible-interval"
             title="95% interval"
-            dek="The range an estimate falls in with 95% probability under its model. Two justices whose ranges overlap can't be told apart on that line."
+            dek="The range that, under the estimate's model, holds the true value with 95% probability. Two justices whose ranges overlap can't be told apart on that line."
           />
           <Box
             id="median-justice"
@@ -187,7 +187,7 @@ export default function GlossaryChapter() {
           <Box
             id="nomination"
             title="Nomination"
-            dek="The president names someone to a post the Senate must confirm. A person named to two posts at once is two nominations, each with its own number."
+            dek="The president names someone to a post the Senate must confirm. Each has its own number (PN and a number), and one person named to more than one post can hold several."
           />
         </Boxes>
       </Section>
