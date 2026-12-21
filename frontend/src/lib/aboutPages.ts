@@ -67,6 +67,12 @@ export const ABOUT_CHAPTERS: readonly AboutChapter[] = [
       "What the figures can't tell you, stated plainly, with the reason each gap is still open.",
   },
   {
+    href: "/about/glossary",
+    title: "Glossary",
+    blurb:
+      "What the terms on these pages mean, each in a sentence or two, with a link to its method.",
+  },
+  {
     href: "/about/references",
     title: "References",
     blurb: "The research every method on these pages is built on.",

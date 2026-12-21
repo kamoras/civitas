@@ -53,6 +53,11 @@ export const SECTION_CARDS: Record<string, SectionCard> = {
     title: "Known limitations",
     subtitle: "What the data can't tell you, stated plainly.",
   },
+  "/about/glossary": {
+    eyebrow: "About",
+    title: "Glossary",
+    subtitle: "What the terms on these pages mean.",
+  },
   "/about/references": {
     eyebrow: "About",
     title: "References",

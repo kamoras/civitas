@@ -2,6 +2,13 @@
   "_contract": "One entry per user-facing feature, newest first; writing it is part of shipping the feature (AGENTS.md, 'What gets posted'). The same entry is the /changelog 'New on the site' list, the What's new feed and a Bluesky post (app/whats_new.py). id: a stable slug, never reused (it is the post's subject, so changing it posts again). date: the UTC day the feature reached main (git log --date=format-local:%Y-%m-%d with TZ=UTC). title: a name, no trailing period. summary: one plain sentence that stays true: no named politicians, no pronouns, no em dashes, no emoji, no year or Congress number. url: the page's path on the site. tests/test_whats_new.py checks each entry and that the post fits.",
   "entries": [
     {
+      "id": "glossary",
+      "date": "2026-12-21",
+      "title": "A glossary of the site's terms",
+      "summary": "A new About page defines the terms the site uses, from party-line votes and the seat average to comment periods and Martin-Quinn positions, each linked to its method.",
+      "url": "/about/glossary"
+    },
+    {
       "id": "certified-winners",
       "date": "2026-11-04",
       "title": "Certified winners",
