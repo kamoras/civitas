@@ -15,7 +15,7 @@ cryptography==50.0.2
 cssselect==1.6.0
 coverage==7.18.0
 defusedxml==0.7.1
-diff-cover==11.0.4
+diff-cover==12.0.0
 dnspython==2.9.2
 execnet==2.1.2
 fastapi==0.168.0
