@@ -251,6 +251,29 @@ def test_a_weak_match_yields_to_documents_when_fitted_so():
     assert site_search.fuse(hits, [_doc(7)], f)[0]["kind"] == "member"
 
 
+def test_a_topic_word_never_jumps_to_a_speech_of_that_title(index, db_session):
+    """A Record speech titled "Medicare" took a search for "medicare" past
+    every Medicare bill to the speech (2026-12). A title match jumps only to a
+    document with a comment period, the kind a reader looks up by title."""
+    from app.models import ExploreDocument
+    from app.pipeline.lexical_index import ensure_lexical_index
+
+    assert ensure_lexical_index(db_session.get_bind()), "FTS5 unavailable"
+    common = {"summary": "", "body": "", "date": "2026-07-29"}
+    speech = ExploreDocument(doc_type="Senate Floor Speech", source="Congressional Record", title="Medicare",
+                             chamber="Senate", **common)
+    rule = ExploreDocument(doc_type="Proposed Rule", source="Federal Register", title="Hospice wage index",
+                           chamber="Regulatory", comment_url="https://www.regulations.gov/x",
+                           comments_close_on="2099-01-01", **common)
+    db_session.add_all([speech, rule])
+    db_session.commit()
+
+    a = answer("medicare", index, db_session)
+    assert a.direct is None
+    assert f"/explore/{speech.id}" in [h.url for h in a.ranked]  # still listed
+    assert answer("hospice wage index", index, db_session).direct.url == f"/explore/{rule.id}"
+
+
 def test_a_direct_jump_never_runs_the_document_search(index):
     def documents(_words):
         raise AssertionError("encoded a query that names one page")
