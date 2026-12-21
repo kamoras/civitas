@@ -29,7 +29,7 @@ httpcore2==2.18.1
 httptools==0.8.0
 httpx==0.28.1
 httpx2==2.18.1
-huggingface_hub==2.7.0
+huggingface_hub==2.8.0
 idna==3.20
 iniconfig==2.3.1
 Jinja2==3.1.6
@@ -62,9 +62,9 @@ pypdfium2==5.15.2
 pyproj==3.8.0
 pytesseract==0.3.13
 pluggy==1.7.0
-pydantic==2.14.2
+pydantic==2.14.4
 pydantic-settings==2.15.0
-pydantic_core==2.50.2
+pydantic_core==2.50.5
 Pygments==2.21.0
 playwright==1.64.1
 pytest==9.2.0
