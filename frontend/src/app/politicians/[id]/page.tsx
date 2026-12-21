@@ -127,6 +127,7 @@ export default async function PoliticianProfilePage({
   // backend answers the old id with the member under their current id):
   // a permanent redirect, so links and search engines move to the new URL.
   if (profile.id !== id) permanentRedirect(`/politicians/${encodeURIComponent(profile.id)}`);
+  const isMember = profile.branch === "senate" || profile.branch === "house";
   const [breakdown, peers, charts] = await Promise.all([
     fetchBreakdown(profile.branch, id),
     fetchPeers(profile.branch, id),
@@ -156,7 +157,10 @@ export default async function PoliticianProfilePage({
         breakdown={breakdown}
         peers={peers}
         charts={charts}
-        strip={<ThisWeekStrip variant="compact" />}
+        // Congress's week and the election are a member's context. A
+        // justice's or a president's page carried them too, with nothing
+        // on the page they spoke to.
+        strip={isMember ? <ThisWeekStrip variant="compact" /> : undefined}
       />
     </>
   );
