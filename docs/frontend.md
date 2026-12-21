@@ -44,14 +44,15 @@ server and handed to the client as its first state: `/elections` (the lean
 map and phase, `elections/layout.tsx`), `/leaderboard` (the branch the URL
 asks for and its field strip, `leaderboard/page.tsx`), `/congress/bills`
 (the pipeline overview, `congress/bills/layout.tsx`) and `/compare` (a
-linked pair's loading view keeps the masthead), `/congress/members` (the
-branch's directory, read by `page.tsx` for the `?branch=` asked; with
-`?state=` the delegation's names are in the HTML) and `/action` (the latest
-day's issues, `action/layout.tsx`, for Today without `?date=`). Until
-2026-12 those two served "Loading…" where their lists go, so a shared
-`/congress/members?state=CT` previewed and indexed with no names. Mobile LCP on those went
-from 1.7–2.1 s to 0.8–0.86 s and leaderboard CLS from 0.09 to 0. Anything
-the server could not read, the page still reads itself.
+linked pair's loading view keeps the masthead). Mobile LCP on those went
+from 1.7–2.1 s to 0.8–0.86 s and leaderboard CLS from 0.09 to 0. Since
+2026-12 two more do the same: `/congress/members` (the branch's directory,
+read by `page.tsx` for the `?branch=` asked; with `?state=` the
+delegation's names are in the HTML) and `/action` (the latest day's issues,
+`action/layout.tsx`, for Today without `?date=`). Before, both served
+"Loading…" where their lists go, so a shared `/congress/members?state=CT`
+previewed and indexed with no names. Anything the server could not read,
+the page still reads itself.
 
 **Text boxes on a phone don't zoom the page.** iOS Safari zooms the whole layout when a control whose text is under 16px takes focus, and leaves it zoomed; every search box and filter on the site was 12-14px (11 of 12 measured at 390px, 2026-10-16). Under 640px every input, select and textarea is set at `max(16px, 1rem)` and at least 44px tall (`globals.css`, "Form controls on a phone"), without `maximum-scale=1`, which would stop a reader zooming on purpose. `scripts/axe-routes.mjs` fails a route whose controls compute under 16px or 44px at 320px.
 
