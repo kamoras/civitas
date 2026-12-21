@@ -107,7 +107,7 @@ truststore==0.10.5
 torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.15.0%2Bcpu-cp313-cp313-manylinux_2_28_aarch64.whl#sha256=ab35875b15ac536a645e165b296300fed71df7b4f2ddbae40c725ab08f0a5e78 ; sys_platform == "linux" and platform_machine == "aarch64"
 torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.15.0%2Bcpu-cp313-cp313-manylinux_2_28_x86_64.whl#sha256=0f6f69701b2d38ddc412364dfb92e2e13e74960d33fa3573b4930ced626e81c7 ; sys_platform == "linux" and platform_machine == "x86_64"
 torch==2.15.0 ; sys_platform != "linux"
-tqdm==4.70.1
+tqdm==4.70.2
 transformers==5.27.1
 typer==0.27.3
 typing-inspection==0.4.4
