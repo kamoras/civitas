@@ -109,7 +109,7 @@ torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.15.0%2Bcpu-cp313-cp313-m
 torch==2.15.0 ; sys_platform != "linux"
 tqdm==4.70.2
 transformers==5.27.1
-typer==0.27.3
+typer==0.29.5
 typing-inspection==0.4.4
 typing_extensions==4.16.0
 tzlocal==5.4.5
