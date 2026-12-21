@@ -89,7 +89,7 @@ def parse_listing(page_html: str, base_url: str = LISTING_URL) -> list[dict] | N
     return out if statements else None
 
 
-def parse_statement(page_html: str) -> dict | None:
+def parse_statement(page_html: str, action: str = "signed") -> dict | None:
     """{"published": aware UTC datetime, "date": the signing or veto date}
     from a statement page, or None when it has no publication time. The
     signing date is the body's own ("On Monday, November 23, 2026, the
@@ -108,7 +108,9 @@ def parse_statement(page_html: str) -> dict | None:
         return None
     published = published.astimezone(timezone.utc)
     day = published.astimezone(_EASTERN).date()
-    signed = _SIGNED_ON_RE.search(" ".join(root.text_content().split()))
+    # Only a signing's body states its date. A veto page's "Related" links
+    # (other statements, read 2026-12-21) are no date of the veto's.
+    signed = action == "signed" and _SIGNED_ON_RE.search(" ".join(root.text_content().split()))
     if signed:
         try:
             day = datetime.strptime(signed.group(1), "%B %d, %Y").date()
@@ -137,7 +139,7 @@ async def fetch_statement(client: httpx.AsyncClient, entry: dict) -> dict | None
     )
     if page is None:
         return None
-    parsed = parse_statement(page)
+    parsed = parse_statement(page, entry["action"])
     if parsed is None:
         logger.warning("White House statement %s has no publication time: skipped", entry["url"])
         return None

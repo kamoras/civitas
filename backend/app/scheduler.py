@@ -963,7 +963,13 @@ def _floor_watch() -> None:
     def _run():
         if is_congress_sync_running():
             return
-        with lease.job(lease.BILL_MILESTONES, who="Floor watch") as held:
+        # The Congress sync's own lease, not BILL_MILESTONES: the watch
+        # writes the same floor-log rows, so the check above alone would
+        # leave a window for a sync starting mid-read to write them at
+        # once. */3 never lands on
+        # the sync's :10/:40, and a watch takes seconds, so a sync rarely
+        # finds it held (and the next half hour reads what it skipped).
+        with lease.job(lease.CONGRESS_SYNC, who="Floor watch") as held:
             if not held:
                 return
             loop = asyncio.new_event_loop()
@@ -1192,11 +1198,6 @@ def start_scheduler() -> None:
         next_run_time=datetime.now(timezone.utc),
     )
 
-    # Agency list and budgets — hourly at :30, clear of the :10/:40 Congress
-    # sync, the :15 action refresh and the :25 dead-run tidy; a no-op unless
-    # a source is a week old or was never read (checked inside). And once at
-    # start, so a deploy that brings the agency pages, or a fresh database,
-    # fills them as the pipeline process comes up rather than at the next :30.
     # Between the :10/:40 syncs; a tick reads nothing while neither chamber sits.
     scheduler.add_job(
         _floor_watch,
@@ -1212,6 +1213,11 @@ def start_scheduler() -> None:
         replace_existing=True,
     )
 
+    # Agency list and budgets — hourly at :30, clear of the :10/:40 Congress
+    # sync, the :15 action refresh and the :25 dead-run tidy; a no-op unless
+    # a source is a week old or was never read (checked inside). And once at
+    # start, so a deploy that brings the agency pages, or a fresh database,
+    # fills them as the pipeline process comes up rather than at the next :30.
     scheduler.add_job(
         _agency_sync,
         CronTrigger(**crawler.cron("agency_sync")),

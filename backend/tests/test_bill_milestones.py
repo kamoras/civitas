@@ -201,8 +201,15 @@ def test_a_statement_gives_its_date():
     # A veto message states no date up front: the day it was published, Eastern.
     veto = white_house_bills.parse_statement(_statement(
         "2026-12-17T04:58:36+00:00", "TO THE HOUSE OF REPRESENTATIVES: I am returning herewith without my "
-                                     "approval H.R. 185."))
+                                     "approval H.R. 185."), "vetoed")
     assert veto["date"] == date(2026, 12, 16)
+    # A veto page's Related links can quote a signing's opening formula;
+    # that date is another statement's, never the veto's.
+    related = white_house_bills.parse_statement(_statement(
+        "2026-12-17T04:58:36+00:00", "I am returning herewith without my approval H.R. 185. Related: "
+                                     "On Saturday, December 12, 2026, the President signed into law: H.R. 1520"),
+        "vetoed")
+    assert related["date"] == date(2026, 12, 16)
     assert white_house_bills.parse_statement("<html><body>No time</body></html>") is None
 
 
