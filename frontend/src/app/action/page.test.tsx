@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ActionPage from "./page";
+import { ActionInitialProvider } from "./ActionInitial";
 import { fetchActionIssues, fetchOpenComments } from "@/lib/api";
-import type { ActionIssue } from "@/types/action";
+import type { ActionIssue, ActionIssuesResponse } from "@/types/action";
 
 /* The tab bar writes every tab's URL through the History API, the issues
    tab included. A bare /action entry is what Next's client router cache
@@ -289,5 +290,36 @@ describe("issue boxes", () => {
       screen.getByRole("link", { name: "Comment on Optional Practical Training Fees" })
     ).toBeInTheDocument();
     expect(box.querySelector("details")!.textContent).toMatch(/new fees for Optional/);
+  });
+});
+
+describe("the latest day, as the server read it", () => {
+  const latest = {
+    date: LATEST,
+    availableDates: DATES,
+    generatedAt: `${LATEST}T12:00:00Z`,
+    issues: [issueFor(LATEST, "a"), issueFor(LATEST, "b")],
+  } as unknown as ActionIssuesResponse;
+
+  it("lists today's issues from the first render, without asking again", () => {
+    window.history.replaceState(null, "", "/action");
+    render(
+      <ActionInitialProvider value={latest}>
+        <ActionPage />
+      </ActionInitialProvider>
+    );
+    expect(screen.getByText(`Issue a of ${LATEST}`)).toBeInTheDocument();
+    expect(fetchActionIssues).not.toHaveBeenCalled();
+  });
+
+  it("still reads another day in the browser", () => {
+    window.history.replaceState(null, "", "/action?date=2026-09-20");
+    render(
+      <ActionInitialProvider value={latest}>
+        <ActionPage />
+      </ActionInitialProvider>
+    );
+    expect(fetchActionIssues).toHaveBeenCalledWith("2026-09-20");
+    expect(screen.queryByText(`Issue a of ${LATEST}`)).toBeNull();
   });
 });

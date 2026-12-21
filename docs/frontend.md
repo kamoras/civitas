@@ -44,7 +44,12 @@ server and handed to the client as its first state: `/elections` (the lean
 map and phase, `elections/layout.tsx`), `/leaderboard` (the branch the URL
 asks for and its field strip, `leaderboard/page.tsx`), `/congress/bills`
 (the pipeline overview, `congress/bills/layout.tsx`) and `/compare` (a
-linked pair's loading view keeps the masthead). Mobile LCP on those went
+linked pair's loading view keeps the masthead), `/congress/members` (the
+branch's directory, read by `page.tsx` for the `?branch=` asked; with
+`?state=` the delegation's names are in the HTML) and `/action` (the latest
+day's issues, `action/layout.tsx`, for Today without `?date=`). Until
+2026-12 those two served "Loading…" where their lists go, so a shared
+`/congress/members?state=CT` previewed and indexed with no names. Mobile LCP on those went
 from 1.7–2.1 s to 0.8–0.86 s and leaderboard CLS from 0.09 to 0. Anything
 the server could not read, the page still reads itself.
 
