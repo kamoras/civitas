@@ -25,7 +25,10 @@ from app.pipeline.election_pipeline import (
     run_ballot_sync, ballot_tracker,
 )
 from app.pipeline.analyze.action_center import get_action_refresh_state, refresh_action_issues
-from app.pipeline.congress_activity import congress_sync_age, eastern_today, is_congress_sync_running, run_congress_sync
+from app.pipeline.congress_activity import (
+    congress_sync_age, eastern_today, is_congress_sync_running, run_congress_sync, watch_floor_logs,
+)
+from app.pipeline.analyze.bill_milestones import post_floor_milestones, post_white_house_statements
 from app.pipeline.analyze.congress_bluesky import post_congress_lookahead, post_daily_congress, post_weekly_congress
 from app.time_utils import utcnow
 from app import calibration_drift
@@ -929,6 +932,13 @@ def _congress_activity_sync() -> None:
             except Exception:
                 logger.exception("Congress Bluesky post failed")
                 db.rollback()
+            # The bill milestones on the logs this run read (the floor watch
+            # posts them between runs).
+            try:
+                post_floor_milestones(db)
+            except Exception:
+                logger.exception("Bill milestone posts failed")
+                db.rollback()
             # Posts held for the posting window go out when it opens
             # (broadcast.deliver_pending): from here every half hour as well
             # as from the hourly Action Center run, so the window's opening
@@ -943,6 +953,66 @@ def _congress_activity_sync() -> None:
                 db.close()
 
     _start_job(_run, name="congress-activity-sync")
+
+
+def _floor_watch() -> None:
+    """Today's floor log of each chamber still sitting, every few minutes
+    between the half-hourly syncs, and the bill milestones it records
+    (analyze/bill_milestones.py). No request while neither chamber sits;
+    skipped while the half-hourly sync, which reads the same logs, runs."""
+    def _run():
+        if is_congress_sync_running():
+            return
+        with lease.job(lease.BILL_MILESTONES, who="Floor watch") as held:
+            if not held:
+                return
+            loop = asyncio.new_event_loop()
+            try:
+                read = loop.run_until_complete(watch_floor_logs())
+            except Exception:
+                logger.exception("Floor watch failed")
+                return
+            finally:
+                loop.close()
+            if not read:
+                return
+            db = SessionLocal()
+            try:
+                post_floor_milestones(db)
+            except Exception:
+                logger.exception("Bill milestone posts failed")
+                db.rollback()
+            finally:
+                db.close()
+
+    _start_job(_run, name="floor-watch")
+
+
+def _white_house_bills() -> None:
+    """The White House's signing and veto statements, posted as bill
+    milestones (fetch/white_house_bills.py, analyze/bill_milestones.py)."""
+    def _run():
+        with lease.job(lease.BILL_MILESTONES, who="White House statements") as held:
+            if not held:
+                return
+
+            async def work():
+                db = SessionLocal()
+                try:
+                    async with make_async_client() as client:
+                        return await post_white_house_statements(db, client)
+                finally:
+                    db.close()
+
+            loop = asyncio.new_event_loop()
+            try:
+                loop.run_until_complete(work())
+            except Exception:
+                logger.exception("White House statements failed")
+            finally:
+                loop.close()
+
+    _start_job(_run, name="white-house-bills")
 
 
 def _agency_sync() -> None:
@@ -1127,6 +1197,21 @@ def start_scheduler() -> None:
     # a source is a week old or was never read (checked inside). And once at
     # start, so a deploy that brings the agency pages, or a fresh database,
     # fills them as the pipeline process comes up rather than at the next :30.
+    # Between the :10/:40 syncs; a tick reads nothing while neither chamber sits.
+    scheduler.add_job(
+        _floor_watch,
+        CronTrigger(**crawler.cron("floor_watch")),
+        id="floor_watch",
+        replace_existing=True,
+    )
+
+    scheduler.add_job(
+        _white_house_bills,
+        CronTrigger(**crawler.cron("white_house_bills")),
+        id="white_house_bills",
+        replace_existing=True,
+    )
+
     scheduler.add_job(
         _agency_sync,
         CronTrigger(**crawler.cron("agency_sync")),

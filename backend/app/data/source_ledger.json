@@ -16,7 +16,7 @@
     {"publisher": "Senate Lobbying Disclosure", "takes": "Lobbying filings and the bills they name", "hosts": ["lda.gov"]},
     {"publisher": "Office of Government Ethics", "takes": "The president's stock trade reports and annual financial disclosure", "hosts": ["extapps2.oge.gov", "www.oge.gov"]},
     {"publisher": "Securities and Exchange Commission", "takes": "Which industry each traded company is in", "hosts": ["data.sec.gov", "www.sec.gov"]},
-    {"publisher": "The White House, Office of Management and Budget", "takes": "The administration's statements on bills", "hosts": ["www.whitehouse.gov"]},
+    {"publisher": "The White House, Office of Management and Budget", "takes": "The administration's statements on bills, and its announcements of bills signed and vetoed", "hosts": ["www.whitehouse.gov"]},
     {"publisher": "Supreme Court of the United States", "takes": "The Court's opinions", "hosts": ["www.supremecourt.gov"]},
     {"publisher": "Supreme Court Database", "takes": "Every justice's vote in every argued case", "hosts": ["scdb.la.psu.edu"]},
     {"publisher": "Martin-Quinn scores", "takes": "Each justice's measured position by term", "hosts": ["mqscores.wustl.edu"]},

@@ -53,6 +53,9 @@ BILL_REFRESH = "bill-refresh-lock"
 BALLOT_SYNC = "ballot-sync-lock"
 COVERAGE_REFRESH = "coverage-refresh-lock"
 CONGRESS_SYNC = "congress-sync-lock"
+# The bill milestone jobs between the half-hourly syncs: the few-minute
+# floor-log watch and the White House statements (analyze/bill_milestones.py).
+BILL_MILESTONES = "bill-milestones-lock"
 NOMINATIONS_SYNC = "nominations-sync-lock"
 RESULTS_SYNC = "results-sync-lock"
 # The daily read of each state's certified count (live_results/certified.py).
@@ -81,6 +84,7 @@ TIERS = {
     BALLOT_SYNC: "Ballot sync",
     COVERAGE_REFRESH: "Election coverage refresh",
     CONGRESS_SYNC: "Congress record sync",
+    BILL_MILESTONES: "Bill milestone watch",
     NOMINATIONS_SYNC: "Nominations sync",
     RESULTS_SYNC: "Live results sync",
     CERTIFIED_SYNC: "Certified results sync",
@@ -145,6 +149,9 @@ HUNG_AFTER = {
     BALLOT_SYNC: timedelta(hours=2),
     COVERAGE_REFRESH: timedelta(hours=2),
     CONGRESS_SYNC: timedelta(hours=2),
+    # Two floor logs, or a listing and a few statements: seconds. Half an
+    # hour means it has hung.
+    BILL_MILESTONES: timedelta(minutes=30),
     # A backfill pass reads up to fetch/nominations.MAX_PER_RUN nominations at
     # half a request a second plus Congress.gov's latency: up to about two hours.
     NOMINATIONS_SYNC: timedelta(hours=3),
