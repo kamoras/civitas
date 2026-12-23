@@ -65,6 +65,21 @@ describe("/politicians/[id]", () => {
     expect(String(meta.alternates?.canonical)).not.toContain("a-nez");
   });
 
+  it("gives a member of Congress the this-week strip, and a justice or president none", async () => {
+    const stripFor = async (branch: string) => {
+      backendAnswers({ ...PROFILE, branch });
+      const el = (await PoliticianProfilePage(params("ana-nunez"))) as {
+        props: { children: Array<{ props: { strip?: unknown } } | null> };
+      };
+      const client = el.props.children.find((c) => c && "strip" in c.props);
+      return client?.props.strip;
+    };
+    expect(await stripFor("house")).toBeTruthy();
+    expect(await stripFor("senate")).toBeTruthy();
+    expect(await stripFor("scotus")).toBeUndefined();
+    expect(await stripFor("president")).toBeUndefined();
+  });
+
   it("404s an id nobody has held", async () => {
     backendAnswers({ detail: "Politician not found" }, 404);
     await expect(PoliticianProfilePage(params("nobody"))).rejects.toThrow("NOT_FOUND");
