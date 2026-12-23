@@ -105,13 +105,19 @@ export function courtLead(
 }
 
 /** Where the current term stands, so an empty new term reads as what it
- *  is: the term has begun and nothing is decided yet. */
+ *  is: the term has begun and nothing is decided yet. A term is named for
+ *  the October it opens and decides most cases the next spring, so the
+ *  line says so: "the 2026 term has no decisions" beside decisions dated
+ *  June 2026 read as a contradiction. */
 export function currentTermLine(court: Pick<Court, "currentTerm" | "record">): string {
   const { term, decided } = court.currentTerm;
   if (decided > 0)
-    return `The ${term} term: ${decided} ${decided === 1 ? "decision" : "decisions"} so far.`;
+    return `The ${term} term, which opened in October ${term}: ${decided} ${
+      decided === 1 ? "decision" : "decisions"
+    } so far.`;
+  const opened = `The ${term} term opened in October ${term} and has no decision on record yet`;
   const last = court.record.terms[court.record.terms.length - 1];
   return last
-    ? `The ${term} term has no decision on record yet; the latest decisions are from the ${last} term.`
-    : `The ${term} term has no decision on record yet.`;
+    ? `${opened}; the latest decisions are from the ${last} term, which ran from October ${last} into ${last + 1}.`
+    : `${opened}.`;
 }
