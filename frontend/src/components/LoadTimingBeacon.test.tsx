@@ -23,10 +23,13 @@ describe("LoadTimingBeacon", () => {
       { startTime: 400.2 } as unknown as PerformanceEntry,
     ]);
     window.history.replaceState(null, "", "/leaderboard");
+    // No matchMedia unless a test gives one (no device class sent). jsdom
+    // has its own since 31.3, which reports a desktop pointer, so it is
+    // hidden here rather than relied on to be missing.
+    Object.defineProperty(window, "matchMedia", { configurable: true, value: undefined });
   });
 
   afterEach(() => {
-    // jsdom has no matchMedia: put it back to absent (no device class sent).
     Reflect.deleteProperty(window, "matchMedia");
     vi.useRealTimers();
     vi.restoreAllMocks();
