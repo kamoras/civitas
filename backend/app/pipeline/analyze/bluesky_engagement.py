@@ -39,6 +39,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.contact import USER_AGENT
 from app.models import ActionIssue, ApiCache
+from app.pipeline.analyze.bluesky_utils import forget_session, signed_in_client
 from app.pipeline.fetch.http_utils import DEFAULT_FETCH_TIMEOUT_S
 from app.time_utils import utcnow
 from app.web_bot_auth import resign
@@ -171,15 +172,15 @@ def engage_with_news_posts(db: Session) -> None:
     cutoff = utcnow().replace(tzinfo=UTC) - timedelta(hours=POST_MAX_AGE_HOURS)
 
     try:
-        from atproto import Client
+        import atproto  # noqa: F401
     except ImportError:
         logger.error("atproto not installed — cannot run news engagement")
         return
 
-    client = Client()
     try:
-        client.login(handle, app_password)
+        client = signed_in_client(handle, app_password)
     except Exception:
+        forget_session()
         logger.exception("Bluesky login failed in engagement module")
         return
 

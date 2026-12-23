@@ -125,6 +125,13 @@ updates:
         versions: [">=14"]
       - dependency-name: "mpmath"
         versions: [">=1.4"]
+      # tokenizers — transformers 5.27.1 (newest, checked against PyPI
+      # 2026-12-21) requires `tokenizers<0.24.0,>=0.23.1`; 1.0.0 is out.
+      # #1478 proposed it inside the huggingface group and failed every
+      # backend job at `pip install`. The group still moves tokenizers
+      # within 0.23.x; lift this once transformers raises the cap.
+      - dependency-name: "tokenizers"
+        versions: [">=0.24"]
       # pydantic-core is one case where grouping cannot help: pydantic
       # pins it with `==`, so there is exactly one correct pydantic-core for
       # a given pydantic and no independent upgrade ever exists. It moves

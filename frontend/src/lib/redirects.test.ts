@@ -55,6 +55,16 @@ describe("redirects", () => {
     expect(follow("/congress/members/measures?chamber=senate")).toBeNull();
   });
 
+  it("sends a roll call's trimmed address to the latest week, for now", () => {
+    expect(follow("/congress/votes")).toEqual({ to: "/congress/week", permanent: false });
+    const partial = rules.filter((r) => r.source.startsWith("/congress/votes/"));
+    expect(partial.map((r) => r.source)).toEqual([
+      "/congress/votes/:chamber",
+      "/congress/votes/:chamber/:congress",
+    ]);
+    expect(partial.every((r) => r.destination === "/congress/week" && !r.permanent)).toBe(true);
+  });
+
   it("never chains: every destination is a page, not another redirect", () => {
     for (const r of rules) {
       if (r.source.includes(":")) continue;

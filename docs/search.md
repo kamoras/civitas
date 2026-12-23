@@ -98,6 +98,10 @@ JavaScript, and the autocomplete highlights that match first): an
 identifier's page, or a match that clears a floor and leads the next by a
 margin. Two pages the query names exactly (a state and an agency both
 called "NE", two members with one surname) are a list, never a jump.
+A document is jumped to by its title only when it has a comment period
+(the documents the calibration probes by title): a Record speech titled
+"Medicare" took a search for "medicare" past 88 Medicare bills to the
+speech (2026-12), and is now listed with them instead (`Hit.jump`).
 Section words read against the page's own headings
 (`app/data/site_search_sections.json`) land on the section: "HR 1 votes"
 on the bill's votes, "<member> donors" on Funding Independence, a district

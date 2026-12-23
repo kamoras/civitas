@@ -3,10 +3,17 @@
   "entries": [
     {
       "id": "glossary",
-      "date": "2026-12-21",
+      "date": "2026-12-23",
       "title": "A glossary of the site's terms",
       "summary": "A new About page defines the terms the site uses, from party-line votes and the seat average to comment periods and Martin-Quinn positions, each linked to its method.",
       "url": "/about/glossary"
+    },
+    {
+      "id": "bill-milestone-posts",
+      "date": "2026-12-21",
+      "title": "Bill milestones within minutes",
+      "summary": "The Congress feed and the Bluesky account now post within minutes when a bill passes both chambers, passes one on a recorded vote, or is signed or vetoed.",
+      "url": "/feeds"
     },
     {
       "id": "certified-winners",

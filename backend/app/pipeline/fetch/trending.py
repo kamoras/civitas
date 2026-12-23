@@ -124,10 +124,13 @@ def _fetch_bluesky_trending() -> list[TrendingTopic] | None:
             logger.warning("Bluesky trending skipped — no BSKY credentials configured")
             return None
 
-        from atproto import Client
-        client = Client()
-        client.login(handle, app_password)
-        resp = client.app.bsky.unspecced.get_trending_topics(params={"limit": 20})
+        from app.pipeline.analyze.bluesky_utils import forget_session, signed_in_client
+        try:
+            client = signed_in_client(handle, app_password)
+            resp = client.app.bsky.unspecced.get_trending_topics(params={"limit": 20})
+        except Exception:
+            forget_session()
+            raise
         topics_raw = getattr(resp, "topics", []) or []
     except Exception as e:
         logger.warning("Bluesky trending fetch failed: %s", e)
