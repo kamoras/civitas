@@ -522,6 +522,7 @@ _COORDINATION_PATHS = {
 # post_*/process_* entry points and nothing else (tested), so a change here
 # can't reach an analysis result.
 _PUBLISHING_PATHS = {
+    "pipeline/analyze/bill_milestones.py",
     "pipeline/analyze/bluesky_poster.py",
     "pipeline/analyze/bluesky_spotlight.py",
     "pipeline/analyze/bluesky_utils.py",

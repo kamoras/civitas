@@ -181,8 +181,9 @@ def _next_meeting_from_iso(iso: str | None) -> str | None:
     return f"{clock}, {when:%A}, {when:%B} {when.day}"
 
 
-async def sync_floor_logs(client: httpx.AsyncClient, db: Session, day: date) -> dict[str, str]:
-    """Both chambers' floor logs for one day -> {"house": outcome,
+async def sync_floor_logs(client: httpx.AsyncClient, db: Session, day: date,
+                          chambers: tuple[str, ...] = ("house", "senate")) -> dict[str, str]:
+    """The chambers' floor logs for one day -> {"house": outcome,
     "senate": outcome}, outcome "ok" | "absent" | "failed". A day the
     Digest has already made final keeps its final row; its floor-log
     events are still refreshed (the House log carries times the Digest
@@ -193,6 +194,8 @@ async def sync_floor_logs(client: httpx.AsyncClient, db: Session, day: date) -> 
         ("house", floor_logs.house_floor_url(day), floor_logs.parse_house_floor),
         ("senate", floor_logs.senate_floor_url(day), floor_logs.parse_senate_floor),
     ):
+        if chamber not in chambers:
+            continue
         body = await _get(client, url, label=f"{chamber} floor log")
         if body is None:
             outcome[chamber] = "failed"
@@ -221,6 +224,34 @@ async def sync_floor_logs(client: httpx.AsyncClient, db: Session, day: date) -> 
         db.commit()
         outcome[chamber] = "ok"
     return outcome
+
+
+def sitting_chambers(db: Session, day: date) -> tuple[str, ...]:
+    """The chambers whose floor log for `day` shows them met and not yet
+    adjourned: the ones worth reading every few minutes. A chamber that
+    hasn't convened has no such row; the half-hourly sync finds it."""
+    rows = db.query(CongressDay).filter(
+        CongressDay.date == day.isoformat(), CongressDay.source == "floor_log",
+        CongressDay.in_session.is_(True), CongressDay.adjourned_at.is_(None),
+    ).all()
+    return tuple(sorted(r.chamber for r in rows))
+
+
+async def watch_floor_logs() -> dict[str, str]:
+    """Today's floor log of each chamber still sitting (sitting_chambers),
+    read between the half-hourly syncs so a bill milestone posts within
+    minutes (analyze/bill_milestones.py). {} when none is sitting: no
+    request is made."""
+    db = SessionLocal()
+    try:
+        today = eastern_today()
+        chambers = sitting_chambers(db, today)
+        if not chambers:
+            return {}
+        async with make_async_client() as client:
+            return await sync_floor_logs(client, db, today, chambers)
+    finally:
+        db.close()
 
 
 # ── Daily Digest ──────────────────────────────────────────────────

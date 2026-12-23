@@ -105,6 +105,7 @@ KINDS: dict[str, str] = {
     "congress_day": "What Congress did on a session day with a record vote or a measure passed, once its record is final",
     "congress_week": "What Congress did in a week, and the bills that became law",
     "congress_ahead": "When each chamber meets in the coming week, and the bills waiting on it",
+    "bill": "A bill passing both chambers, or one on a recorded vote, as the floor records it; signed or vetoed, as the White House announces it",
     "spotlight": "One member of Congress a day, with their scores",
     "race": "News about a race on the November ballot",
     "result": "Election-night counts, in each state's own figures",
@@ -170,8 +171,9 @@ FEEDS: dict[str, Feed] = {
         Feed("issues", "Civitas Research: Action Center", KINDS["issue"] + ".", ("issue",)),
         Feed("congress", "Civitas Research: Congress",
              "What Congress did on each session day that had business, each week, and what the coming week holds, "
-             "from the official record.",
-             ("congress_day", "congress_week", "congress_ahead")),
+             "from the official record; and each bill that passes both chambers, passes one on a recorded vote, "
+             "or is signed or vetoed, as it happens.",
+             ("congress_day", "congress_week", "congress_ahead", "bill")),
         Feed("members", "Civitas Research: Member spotlight", KINDS["spotlight"] + ".", ("spotlight",)),
         Feed("elections", "Civitas Research: Elections",
              "News about races on the November ballot, special elections for seats in Congress as the FEC "
