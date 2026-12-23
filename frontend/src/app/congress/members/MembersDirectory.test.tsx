@@ -142,3 +142,23 @@ describe("MembersDirectory chambers", () => {
     );
   });
 });
+
+describe("the server's first answer", () => {
+  it("lists the members from the first render, without asking again", () => {
+    params = new URLSearchParams("state=OH");
+    api.fetchHouseDistrictsByCounty.mockResolvedValue({ available: false, districts: [] });
+    render(<MembersDirectory initial={{ key: "politicians:all", data: directory }} />);
+    // Synchronously: the names are what the server's HTML carries.
+    expect(screen.getAllByText("Pat Example")).toHaveLength(3);
+    expect(screen.queryByText(/Loading/)).toBeNull();
+    expect(api.fetchPoliticianDirectory).not.toHaveBeenCalled();
+  });
+
+  it("still reads another branch in the browser", async () => {
+    params = new URLSearchParams("branch=senate");
+    api.fetchPoliticianDirectory.mockResolvedValue(directory);
+    render(<MembersDirectory initial={{ key: "politicians:all", data: directory }} />);
+    expect(await screen.findAllByText("Pat Example")).not.toHaveLength(0);
+    expect(api.fetchPoliticianDirectory).toHaveBeenCalledWith({ branch: "senate" });
+  });
+});

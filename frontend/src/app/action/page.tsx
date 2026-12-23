@@ -46,6 +46,7 @@ import { OPEN_COMMENTS_HREF, issuesUrl } from "@/lib/routes";
 import AgencyLink from "@/components/agencies/AgencyLink";
 import { exploreHref } from "@/lib/exploreHref";
 import { scrollBehavior } from "@/lib/motion";
+import { useActionInitial } from "./ActionInitial";
 
 /** Plain status line, the loading state the records pages use: no pulse. */
 function Status({ children }: { children: React.ReactNode }) {
@@ -586,8 +587,13 @@ function ActionPageInner() {
   // state derived from a changing input, so no render shows the two apart.
   if (activeTab === "issues" && todayDate !== urlDate) setTodayDate(urlDate);
   const selectedDate = activeTab === "issues" ? urlDate : todayDate;
-  const request = useAsyncData(`action-issues:${selectedDate ?? "latest"}`, () =>
-    fetchActionIssues(selectedDate || undefined)
+  // The latest day as the server read it (action/layout.tsx), for the
+  // view that asks for the latest day; read on the first render only.
+  const latest = useActionInitial();
+  const request = useAsyncData(
+    `action-issues:${selectedDate ?? "latest"}`,
+    () => fetchActionIssues(selectedDate || undefined),
+    latest ? { key: "action-issues:latest", data: latest } : undefined
   );
 
   const selectDate = useCallback(
