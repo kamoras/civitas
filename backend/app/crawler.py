@@ -79,6 +79,16 @@ SCHEDULE: dict[str, dict] = {
         "cron": {"minute": "10,40"},
         "reads": "The House and Senate floor records and the Congressional Record (GovInfo)",
     },
+    "floor_watch": {
+        "name": "Floor watch",
+        "cron": {"minute": "*/3"},
+        "reads": "Today's House and Senate floor logs, while a chamber is sitting",
+    },
+    "white_house_bills": {
+        "name": "Bill signings and vetoes",
+        "cron": {"minute": "*/15"},
+        "reads": "The White House's statements that the President signed or vetoed a bill",
+    },
     "agency_sync": {
         "name": "Agency sync",
         "cron": {"minute": "30"},

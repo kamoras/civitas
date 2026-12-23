@@ -55,14 +55,14 @@ describe("words", () => {
 
   it("says a new term with no decisions has none, and where the latest are from", () => {
     expect(currentTermLine({ currentTerm: { term: 2026, decided: 0 }, record: record() })).toBe(
-      "The 2026 term has no decision on record yet; the latest decisions are from the 2025 term."
+      "The 2026 term opened in October 2026 and has no decision on record yet; the latest decisions are from the 2025 term, which ran from October 2025 into 2026."
     );
     expect(currentTermLine({ currentTerm: { term: 2026, decided: 1 }, record: record() })).toBe(
-      "The 2026 term: 1 decision so far."
+      "The 2026 term, which opened in October 2026: 1 decision so far."
     );
     expect(
       currentTermLine({ currentTerm: { term: 2026, decided: 0 }, record: record({ terms: [] }) })
-    ).toBe("The 2026 term has no decision on record yet.");
+    ).toBe("The 2026 term opened in October 2026 and has no decision on record yet.");
   });
 });
 

@@ -28,8 +28,8 @@ import SectionTabs from "@/components/layout/SectionTabs";
 import { useYourState } from "@/hooks/useYourState";
 import { useYourDistrict } from "@/hooks/useYourDistrict";
 import DistrictLocator from "@/components/districts/DistrictLocator";
+import { branchParam, directoryRequest, type BranchFilter } from "./branch";
 
-type BranchFilter = "all" | "senate" | "house";
 type PartyFilter = "ALL" | "D" | "R" | "I";
 
 // By full name, as a reader looks for their state: a list of postal codes
@@ -254,19 +254,17 @@ const MEMBERS_LEDE = (
   </p>
 );
 
-/** Only the chambers: a president or justice isn't anyone's member by
- *  state (they have their own pages), and `?branch=` written by the old
- *  directory for them never reaches here (next.config.mjs). */
-function branchParam(value: string | null): BranchFilter {
-  return value === "senate" || value === "house" ? value : "all";
-}
+type DirectoryInitial = { key: string; data: PoliticianCard[] };
 
 /** The find-your-members directory (`/congress/members`): Senate and House,
- *  filtered by state, town or county, party and name. */
-export default function MembersDirectory() {
+ *  filtered by state, town or county, party and name. `initial` is the
+ *  branch's list as the server page read it, so the first view's names are
+ *  in the HTML. */
+export default function MembersDirectory({ initial }: { initial?: DirectoryInitial }) {
   return (
-    // The frame and a skeleton in the first paint: the content reads the
-    // query string, which the server does not have (PageFallback).
+    // The page renders per request (it reads ?branch= on the server), so
+    // useSearchParams has its value there and this fallback shows only if
+    // the route is ever prerendered again (PageFallback).
     <Suspense
       fallback={
         <PageFallback
@@ -279,12 +277,12 @@ export default function MembersDirectory() {
         />
       }
     >
-      <MembersDirectoryContent />
+      <MembersDirectoryContent initial={initial} />
     </Suspense>
   );
 }
 
-function MembersDirectoryContent() {
+function MembersDirectoryContent({ initial }: { initial?: DirectoryInitial }) {
   const searchParams = useSearchParams();
   const initialBranch = branchParam(searchParams.get("branch"));
   const initialState = searchParams.get("state") || "";
@@ -319,8 +317,11 @@ function MembersDirectoryContent() {
 
   // Party, state and name are applied client-side over one branch fetch (see
   // `filtered` below), so the branch is the whole request identity.
-  const directory = useAsyncData(`politicians:${branch}`, () =>
-    fetchPoliticianDirectory({ branch: branch === "all" ? undefined : branch })
+  const request = directoryRequest(branch);
+  const directory = useAsyncData(
+    request.key,
+    () => fetchPoliticianDirectory({ branch: request.apiBranch }),
+    initial
   );
   // Both chambers: the unfiltered directory also lists the president and
   // the justices, who have pages of their own.
