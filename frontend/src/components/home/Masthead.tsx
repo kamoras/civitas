@@ -3,11 +3,12 @@ import { ELECTION_MAP_HREF } from "@/lib/electionMap";
 import { REDISTRICTING_HREF } from "@/lib/redistricting";
 import type { ElectionPhase } from "@/types/election";
 import { TYPE } from "@/lib/typeStyles";
+import VoterLinks from "./VoterLinks";
 
 const VOTER_LINK =
   "inline-flex min-h-11 sm:min-h-[24px] items-center border-b border-phos-mid/40 text-phos-mid hover:text-phos";
 
-/** The election pages the "For voters" line adds, by the election's phase
+/** The election pages the voter line adds after "Your members" and "Your ballot", by the election's phase
  * (the backend's, as ElectionNight reads it): the seat map and the new
  * House maps through the campaign; from election day the results, and the
  * new maps, which stay up. Nothing extra when the phase can't be read. */
@@ -64,15 +65,14 @@ export default function Masthead({
             campaigns and how they vote, from official sources. No party or PAC money, no ads, no
             accounts; open source and run by volunteers.
           </p>
-          {extra.length > 0 && (
-            <p className="mt-2 flex flex-wrap gap-x-4 text-small">
-              {extra.map(({ href, label }) => (
-                <Link key={label} href={href} className={VOTER_LINK}>
-                  {label}
-                </Link>
-              ))}
-            </p>
-          )}
+          <p className="mt-2 flex flex-wrap gap-x-4 text-small">
+            <VoterLinks className={VOTER_LINK} />
+            {extra.map(({ href, label }) => (
+              <Link key={label} href={href} className={VOTER_LINK}>
+                {label}
+              </Link>
+            ))}
+          </p>
         </div>
       </div>
     </section>
