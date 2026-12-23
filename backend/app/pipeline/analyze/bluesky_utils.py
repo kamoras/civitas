@@ -2,6 +2,7 @@
 
 import logging
 import re
+import threading
 from dataclasses import dataclass
 from html import unescape
 
@@ -20,6 +21,40 @@ BSKY_MAX_IMAGE_BYTES = 1_000_000
 # Bluesky's limit on an image's alt text is far longer; this keeps it short
 # enough for a screen reader to read through.
 MAX_ALT_CHARS = 1000
+
+
+# One signed-in client per account, shared by every send and read. Each
+# Client.login is a createSession, which Bluesky allows an account 30 times
+# in five minutes and 300 times a day; logging in per post would spend that
+# on a single afternoon's bill milestones (27 in the House on 2026-09-16).
+# The client refreshes its own access token from the session's refresh
+# token. Keyed by the Client class as well, so a test that patches it gets
+# its own.
+_session_lock = threading.Lock()
+_sessions: dict = {}
+
+
+def signed_in_client(handle: str, app_password: str):
+    """The account's signed-in atproto Client, logging in only when there is
+    none yet (or forget_session dropped it). Raises what login raises."""
+    from atproto import Client
+
+    key = (Client, handle, app_password)
+    with _session_lock:
+        client = _sessions.get(key)
+        if client is None:
+            client = Client()
+            client.login(handle, app_password)
+            _sessions.clear()
+            _sessions[key] = client
+        return client
+
+
+def forget_session() -> None:
+    """Drop the shared client, so the next call signs in afresh: after a
+    failed call, which may be a session Bluesky no longer honours."""
+    with _session_lock:
+        _sessions.clear()
 
 
 @dataclass(frozen=True)
@@ -107,9 +142,8 @@ def publish_post(
         full_text = f"{truncate_on_boundary(text, budget)} {url}"
 
     try:
-        from atproto import Client, models  # imported here so a missing package only fails at post time
-        client = Client()
-        client.login(handle, app_password)
+        from atproto import models  # imported here so a missing package only fails at post time
+        client = signed_in_client(handle, app_password)
 
         # Bluesky facet byte offsets are UTF-8 encoded positions.
         encoded = full_text.encode("utf-8")
@@ -137,6 +171,7 @@ def publish_post(
         logger.error("atproto package not installed — cannot post to Bluesky")
         return None
     except Exception:
+        forget_session()
         logger.exception("Bluesky post failed (%s)", error_context)
         return None
 

@@ -198,6 +198,10 @@ class Hit:
     score: float = 0.0
     section: str | None = None
     exact: bool = False
+    # Whether this page may be jumped to (is_direct). False for a document
+    # matched by its title with no comment period: a Record speech titled
+    # "Medicare" would otherwise take a topic search past every bill on it.
+    jump: bool = True
 
     def public(self) -> dict:
         return {
@@ -351,8 +355,11 @@ def _documents(db, q: str) -> list[Hit]:
     for did, title, dtype, day, closes, comment_url in rows:
         open_comment = bool(comment_url) and (closes or "") >= today
         context = f"{dtype} · {day}" + (f" · comments close {closes}" if open_comment else "")
+        # Only a document with a comment period is looked up by its title
+        # (the calibration's document probes are those); any other title
+        # match is listed, never jumped to.
         out.append(Hit("document", title, context, f"/explore/{did}", 0.6 if open_comment else 0.4,
-                       (normalize(title),)))
+                       (normalize(title),), jump=bool(comment_url)))
     return out
 
 
@@ -416,9 +423,10 @@ def is_direct(ranked: list[Hit], p: Params | None = None) -> bool:
     """Whether the best match is clearly the page meant: not one of two
     pages the query names exactly ("NE": Nebraska and an agency), and
     either an identifier's page or a match good enough (`direct_floor`) and
-    clear of the next by `direct_margin`."""
+    clear of the next by `direct_margin`. A hit marked not to jump (a
+    title-matched document with no comment period) never is."""
     p = p or params()
-    if not ranked or ranked[0].match < p.direct_floor:
+    if not ranked or ranked[0].match < p.direct_floor or not ranked[0].jump:
         return False
     if len(ranked) == 1:
         return True

@@ -91,6 +91,13 @@ const nextConfig = {
       // type, sort, as the old page read them); document pages
       // (/explore/{key}) are untouched.
       { source: "/explore", destination: "/search?tab=documents", permanent: true },
+      // Every roll call's page sits under /congress/votes, but nothing is at
+      // the path itself or its partial paths, so trimming a roll call's
+      // address hit a 404. The latest week's report lists its record votes.
+      // Temporary: an index of votes could live here one day.
+      ...["/congress/votes", "/congress/votes/:chamber", "/congress/votes/:chamber/:congress"].map(
+        (source) => ({ source, destination: "/congress/week", permanent: false })
+      ),
     ];
   },
   async rewrites() {
