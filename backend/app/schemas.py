@@ -1223,7 +1223,7 @@ class PublicSearchResultSchema(_PublicModel):
                                          "slug for it); empty when there is none or it has not been read yet")
     url: str = Field(description="The document at its official source")
     site_url: str = _SITE_URL
-    summary: str
+    summary: str = Field(description="The document's abstract or opening text; email addresses are written \"name [at] agency.gov\"")
     comment_url: str = Field(description="Where to comment while the comment period is open (commentsCloseOn is "
                                          "today or later, Eastern time); empty otherwise")
     comments_close_on: str = Field(description="When the document's comment period closes or closed, YYYY-MM-DD; "
@@ -1231,7 +1231,7 @@ class PublicSearchResultSchema(_PublicModel):
     cited_by_count: int = Field(description="How many indexed documents cite this one")
     matched_by: list[Literal["semantic", "keyword", "identifier"]] = Field(description="Which search found it: by meaning, by exact words, and/or as the document a citation or document number in the query names (\"91 FR 48248\", \"2026-15603\"), which is listed first")
     distance: float | None = Field(description="Distance in meaning from the query; null when only the exact words matched")
-    snippet: str = Field(description="Text around the matched words, plain")
+    snippet: str = Field(description="Text around the matched words, plain; email addresses are written \"name [at] agency.gov\"")
     duplicate_count: int = Field(description="Near-identical copies folded into this result")
 
 

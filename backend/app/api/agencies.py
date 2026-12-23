@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session, load_only
 
 from app import comment_periods
 from app.api.response_helpers import CACHE_TTL_DETAIL_S, CACHE_TTL_LIST_S, cached_json
+from app.contact_emails import spell_out
 from app.database import get_db
 from app.issue_ids import to_public_id
 from app.models import ActionIssue, ActionIssueStatus, Agency, AgencyBudget, ExploreDocument
@@ -236,7 +237,7 @@ def _doc(d: ExploreDocument, today: str) -> dict:
         "commentUrl": d.comment_url if is_open else "",
         # For an open period: the abstract's opening sentence, verbatim, and
         # the window from publication to deadline (app/comment_periods).
-        "firstSentence": comment_periods.first_sentence(d.summary) if is_open else None,
+        "firstSentence": (spell_out(comment_periods.first_sentence(d.summary) or "") or None) if is_open else None,
         "commentWindow": comment_periods.comment_window(d.date, d.comments_close_on, today) if is_open else None,
     }
 

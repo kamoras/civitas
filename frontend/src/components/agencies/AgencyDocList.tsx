@@ -2,6 +2,7 @@ import Link from "@/components/Link";
 import type { AgencyDocument } from "@/types/agency";
 import { describeDaysLeftOn, formatUtcDate, safeHref } from "@/lib/formatting";
 import { exploreHref } from "@/lib/exploreHref";
+import ContactText from "@/components/shared/ContactText";
 import CommentWindowBar from "@/components/shared/CommentWindowBar";
 
 const day = (iso: string) =>
@@ -35,7 +36,9 @@ export default function AgencyDocList({
           </Link>
           {showDeadline && d.firstSentence && (
             // The abstract's opening sentence, as the Register printed it.
-            <p className="mt-1 text-small leading-snug text-ink">{d.firstSentence}</p>
+            <p className="mt-1 text-small leading-snug text-ink">
+              <ContactText text={d.firstSentence} />
+            </p>
           )}
           {showDeadline && d.commentWindow && (
             <CommentWindowBar period={d.commentWindow} className="mt-2" />

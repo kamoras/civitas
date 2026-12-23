@@ -1,7 +1,7 @@
 "use client";
 
 import CopyText from "@/components/CopyText";
-import { useMounted } from "@/components/elections/CoverageFeed";
+import { useMounted } from "@/hooks/useMounted";
 import { SITE_NAME, absoluteUrl } from "@/lib/site";
 
 const MONTHS = [

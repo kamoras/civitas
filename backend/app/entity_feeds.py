@@ -29,6 +29,7 @@ from urllib.parse import quote
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.contact_emails import spell_out
 from app.models import (
     Agency,
     ApiCache,
@@ -369,7 +370,7 @@ def agency_feed(db: Session, slug: str, slugs: list[str]) -> EntityFeed | None:
             continue
         kind = ("Proposed rule" if d.doc_type == FR_TYPE_LABELS["Proposed Rule"]
                 else "Final rule" if d.doc_type == FR_TYPE_LABELS["Rule"] else "Comment period opens")
-        abstract = " ".join((d.summary or "").split())
+        abstract = spell_out(" ".join((d.summary or "").split()))
         entries.append(Entry(
             id=f"{_TAG}fr/{stable}", title=f"{kind}: {d.title}", url=page, when=when,
             category="rule" if is_rule else "comment-period", label=kind,

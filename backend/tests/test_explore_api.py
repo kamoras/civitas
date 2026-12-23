@@ -24,6 +24,7 @@ from app.api.explore import (
     cited_orders,
     document_headline,
     fr_reference,
+    get_cached_explore_summary,
     get_explore_document,
     get_explore_document_summary,
 )
@@ -233,6 +234,23 @@ class TestStreaming:
         with patch("app.pipeline.analyze.ollama_client.stream_llm") as stream:
             assert (await _refused(doc, db_session)).status_code == 503
         stream.assert_not_called()
+
+
+class TestContactEmails:
+    async def test_no_event_or_cached_read_carries_an_address_the_model_repeated(self, db_session):
+        async def stream(*_args, **_kwargs):
+            for delta in ["SUMMARY: Write to jane", ".doe", "@", "agency.", "gov by May.\n",
+                          "KEY POINTS:\n- Point one\n", "IMPACT: Matters."]:
+                yield delta
+
+        doc = _make_doc(db_session)
+        patches, _written = _llm(stream)
+        with patches[0], patches[1], patches[2]:
+            events = await _events(doc, db_session)
+            await _settled()
+            cached = json.loads((await get_cached_explore_summary(doc.id, db_session)).body)
+        assert not any("@" in json.dumps(e) for e in [*events, cached])
+        assert events[-1]["summary"] == cached["summary"] == "Write to jane.doe [at] agency.gov by May."
 
 
 class TestOneGenerationPerText:
@@ -506,7 +524,6 @@ class TestCachedSummaryRead:
     already made never waits on the pipeline process."""
 
     async def test_a_summary_already_made_is_read_without_the_pipeline(self, db_session, monkeypatch):
-        from app.api.explore import get_cached_explore_summary
         from app.config import settings
 
         doc = _make_doc(db_session)
@@ -521,7 +538,6 @@ class TestCachedSummaryRead:
         assert read.call_args.args == (prompt["promptVersion"], explore_summary.cache_key(doc.id, prompt))
 
     async def test_none_yet_is_a_204_never_kept(self, db_session):
-        from app.api.explore import get_cached_explore_summary
 
         doc = _make_doc(db_session)
         with patch("app.pipeline.analyze.ollama_client.get_cached_llm_result", return_value=None):
@@ -531,7 +547,6 @@ class TestCachedSummaryRead:
     async def test_an_unreadable_cache_is_a_wait_not_none_yet(self, db_session):
         # "Not made yet" would have the pipeline make again a summary that
         # may well be stored: both ends answer a wait instead.
-        from app.api.explore import get_cached_explore_summary
 
         from unittest.mock import MagicMock
 
@@ -551,7 +566,6 @@ class TestCachedSummaryRead:
             assert refusal.status_code == 503 and refusal.headers["X-Summary-Wait"] == "1"
 
     async def test_a_document_without_a_body_is_read_not_a_500(self, db_session):
-        from app.api.explore import get_cached_explore_summary
 
         doc = _make_doc(db_session, body=None)
         with patch("app.pipeline.analyze.ollama_client.get_cached_llm_result", return_value=None):
@@ -559,7 +573,6 @@ class TestCachedSummaryRead:
         assert resp.status_code == 204
 
     async def test_no_such_document_is_a_404(self, db_session):
-        from app.api.explore import get_cached_explore_summary
 
         with pytest.raises(HTTPException) as exc_info:
             await get_cached_explore_summary(999999, db=db_session)

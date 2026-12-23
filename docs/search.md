@@ -345,6 +345,15 @@ its official URL, and names Civitas only as where it was accessed
 and nominations Congress.gov; Civitas's own scorecards and analyses still cite
 Civitas, as a dataset with the method version.
 
+**Email addresses.** A notice's contact is stored as published and served with
+the @ spelled out ("name [at] agency.gov", `app/contact_emails.py`): in the
+document's API response, its page's HTML, page data and description, search
+results (the public API's too), the open-comments lists, agency feeds, the AI
+summary and public comments. `ContactText.tsx` turns it back into a mailto link
+in the browser. This stops a scraper that matches addresses in text; one that
+runs the page or reads "[at]" still gets them, and the official copy prints
+them. A new route that serves document text calls `spell_out`.
+
 **Permanent addresses.** A document's page is `/explore/{key}`, the key made
 from its official identifier (`services/explore_keys.py`): `fr-2026-17123`
 for a Federal Register document, `crec-` plus the Record granule and a hash of

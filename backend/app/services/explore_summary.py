@@ -36,6 +36,8 @@ from collections.abc import AsyncIterator
 import httpx
 from fastapi import HTTPException
 
+from app.contact_emails import spell_out, spell_out_streamed
+
 logger = logging.getLogger(__name__)
 
 MAX_GENERATIONS = 2
@@ -133,7 +135,15 @@ async def lookup(doc_id: int, doc) -> tuple[dict, dict, dict | None]:
         # of retries.
         logger.warning("Explore summary cache unreadable for doc_id=%s — answered as a wait", doc_id, exc_info=True)
         raise _busy() from None
-    return prompt, key, made
+    return prompt, key, None if made is None else _served(made)
+
+
+def _served(parsed: dict) -> dict:
+    """A summary as sent to readers: any email address the model repeated
+    from the document spelled out. The cache keeps the model's own text."""
+    return {**parsed, "summary": spell_out(parsed.get("summary") or ""),
+            "keyPoints": [spell_out(p) for p in parsed.get("keyPoints") or []],
+            "impact": spell_out(parsed.get("impact") or "")}
 
 
 class _Run:
@@ -286,6 +296,7 @@ async def _generate(run: _Run) -> None:
     from app.pipeline.analyze import ollama_client
 
     text = ""
+    sent = 0  # characters of the served text published so far
     finished = at_limit = timed_out = llm_busy = False
     deadline = asyncio.timeout(GENERATION_LIMIT_S)
     try:
@@ -296,7 +307,10 @@ async def _generate(run: _Run) -> None:
                 max_tokens=512,
             ):
                 text += delta
-                run.publish(sse({"delta": delta}))
+                served = spell_out_streamed(text)
+                if len(served) > sent:
+                    run.publish(sse({"delta": served[sent:]}))
+                    sent = len(served)
         finished = True
     except ollama_client.StreamCutOff:
         # At the token limit: as far as it will ever get (the same prompt
@@ -354,7 +368,7 @@ async def _finish(run: _Run, text: str, *, finished: bool, at_limit: bool, timed
         parsed["truncated"] = True
     ended = finished or at_limit
     now = time.monotonic()
-    last = {"done": True, **parsed}
+    last = {"done": True, **_served(parsed)}
     keep = ended and bool(parsed["summary"])
     if ended and not keep:
         # An output that couldn't be used: asked again soon, the same text

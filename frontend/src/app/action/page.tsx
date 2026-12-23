@@ -37,6 +37,7 @@ import {
   WhatYouCanDo,
 } from "@/components/action/IssueEnrichment";
 import BoxGrid from "@/components/shared/BoxGrid";
+import ContactText from "@/components/shared/ContactText";
 import RecordBox, { ACTION, CHIP } from "@/components/shared/RecordBox";
 import type { ActionIssue, ActionIssuesResponse } from "@/types/action";
 import { countIsOfficial } from "@/lib/developing";
@@ -323,7 +324,9 @@ function OpenComments() {
                     children: (
                       <figure>
                         <blockquote>
-                          <p>{abstract}</p>
+                          <p>
+                            <ContactText text={abstract} />
+                          </p>
                         </blockquote>
                         <figcaption className="mt-1 text-ink-min">
                           {item.agencyName ? `${item.agencyName}, in the` : "The"} Federal Register

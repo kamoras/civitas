@@ -16,6 +16,7 @@ import { chamberLabel } from "@/lib/chamber";
 import TerminalTitlebar from "@/components/TerminalTitlebar";
 import CopyText from "@/components/CopyText";
 import CiteThis from "@/components/shared/CiteThis";
+import ContactText from "@/components/shared/ContactText";
 import { exploreCitedSource } from "@/lib/citedSources";
 import { exploreHref } from "@/lib/exploreHref";
 import { billCanonicalPath } from "@/lib/congress";
@@ -138,7 +139,9 @@ function HelpMeCommentPanel({ doc, remaining }: { doc: ExploreDocumentDetail; re
           {plainSummary && (
             <div>
               <p className="text-small font-mono text-ink-lo mb-1">What this document does</p>
-              <p className="font-sans text-body leading-relaxed text-ink">{plainSummary}</p>
+              <p className="font-sans text-body leading-relaxed text-ink">
+                <ContactText text={plainSummary} />
+              </p>
             </div>
           )}
 
@@ -486,7 +489,7 @@ function CommentsSection({
                     <p className="text-small text-ink-lo font-semibold mb-1">{c.title}</p>
                   )}
                   <p className="text-body text-ink-lo leading-relaxed whitespace-pre-wrap">
-                    {c.body || "(No comment text available)"}
+                    <ContactText text={c.body || "(No comment text available)"} />
                   </p>
                 </div>
               ))}
@@ -768,7 +771,7 @@ export default function ExploreDocumentView({
                     <div>
                       <h2 className={`${TYPE.kicker} mb-2`}>AI summary</h2>
                       <p className="text-body text-ink-hi leading-relaxed">
-                        {displayedSummary.summary}
+                        <ContactText text={displayedSummary.summary} />
                         {summaryStreaming && !summary && (
                           <span className="inline-block w-1.5 h-3.5 ml-0.5 bg-signal-cyan motion-safe:animate-pulse align-middle" />
                         )}
@@ -783,7 +786,9 @@ export default function ExploreDocumentView({
                         {displayedSummary.keyPoints.map((point, i) => (
                           <li key={i} className="flex gap-2 text-small text-ink">
                             <span className="text-ink-lo shrink-0">▸</span>
-                            <span className="leading-relaxed">{point}</span>
+                            <span className="leading-relaxed">
+                              <ContactText text={point} />
+                            </span>
                           </li>
                         ))}
                       </ul>
@@ -794,7 +799,7 @@ export default function ExploreDocumentView({
                     <div className="border-t border-white/[0.07] pt-3">
                       <h2 className={`${TYPE.kicker} mb-2`}>Impact</h2>
                       <p className="font-sans text-body leading-relaxed text-ink">
-                        {displayedSummary.impact}
+                        <ContactText text={displayedSummary.impact} />
                       </p>
                     </div>
                   )}
@@ -823,7 +828,9 @@ export default function ExploreDocumentView({
               {doc.summary && doc.summary !== doc.body?.slice(0, 300) && (
                 <div className="mb-4 pb-4 border-b border-white/[0.07]">
                   <h2 className={`${TYPE.kicker} mb-2`}>Summary</h2>
-                  <p className="font-sans text-body leading-relaxed text-ink">{doc.summary}</p>
+                  <p className="font-sans text-body leading-relaxed text-ink">
+                    <ContactText text={doc.summary} />
+                  </p>
                 </div>
               )}
 
@@ -860,7 +867,7 @@ export default function ExploreDocumentView({
                     aria-labelledby="full-text-heading"
                     className="max-h-[600px] overflow-y-auto whitespace-pre-wrap pr-2 text-small leading-relaxed text-ink focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-signal-cyan"
                   >
-                    {doc.body}
+                    <ContactText text={doc.body} />
                   </div>
                 </div>
               )}

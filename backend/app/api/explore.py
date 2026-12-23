@@ -27,6 +27,7 @@ from app.member_ids import resolve_member_id
 from app.api.agencies import agency_options, children_of, descendants
 from app.models import Agency, ExploreDocument, Representative, Senator
 from app.comment_periods import comment_window
+from app.contact_emails import spell_out
 from app.pipeline.analyze.document_authority import (
     congressional_record_identifiers,
     declared_identifiers,
@@ -357,8 +358,8 @@ async def get_explore_document(doc_ref: str, db: Session = Depends(get_db)):
             "id": doc.id,
             "key": public_key(doc.external_id, doc.id),
             "title": doc.title,
-            "summary": doc.summary,
-            "body": doc.body,
+            "summary": spell_out(doc.summary or ""),
+            "body": spell_out(doc.body or ""),
             "bodyExtent": body_extent(doc),
             "date": doc.date,
             "docType": doc.doc_type,
@@ -425,6 +426,11 @@ async def get_document_comments(
     # shows the message in place of the list.
     if result.get("retryable"):
         return retry_soon_json(result)
+    # A commenter's own address, or the agency's, quoted in a comment.
+    result = {**result, "comments": [
+        {**c, "title": spell_out(c.get("title") or ""), "body": spell_out(c.get("body") or "")}
+        for c in result.get("comments") or []
+    ]}
     # Cached for the middleware's default lifetime (api/cache_headers.py).
     return JSONResponse(content=result)
 

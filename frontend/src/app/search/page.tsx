@@ -5,6 +5,7 @@ import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import PageMasthead from "@/components/layout/PageMasthead";
 import BoxGrid from "@/components/shared/BoxGrid";
+import ContactText from "@/components/shared/ContactText";
 import RecordBox from "@/components/shared/RecordBox";
 import SearchCombobox from "@/components/search/SearchCombobox";
 import DocumentResults, { IndexCounts } from "@/components/search/DocumentResults";
@@ -188,7 +189,9 @@ function Snippet({ text }: { text: string }) {
             {seg.text}
           </mark>
         ) : (
-          <span key={i}>{seg.text}</span>
+          <span key={i}>
+            <ContactText text={seg.text} />
+          </span>
         )
       )}
     </p>

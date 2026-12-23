@@ -1,6 +1,7 @@
 import Link from "@/components/Link";
 import BoxGrid from "@/components/shared/BoxGrid";
 import RecordBox from "@/components/shared/RecordBox";
+import ContactText from "@/components/shared/ContactText";
 import PaperworkFold from "@/components/shared/PaperworkFold";
 import DocumentFilters from "@/components/search/DocumentFilters";
 import {
@@ -54,7 +55,9 @@ function Snippet({ text }: { text: string }) {
             {segment.text}
           </mark>
         ) : (
-          <span key={i}>{segment.text}</span>
+          <span key={i}>
+            <ContactText text={segment.text} />
+          </span>
         )
       )}
     </p>
@@ -123,7 +126,9 @@ export function DocumentCard({ result, query }: { result: ExploreResult; query: 
               children: (
                 <figure>
                   <blockquote>
-                    <p className="leading-relaxed">{result.summary}</p>
+                    <p className="leading-relaxed">
+                      <ContactText text={result.summary} />
+                    </p>
                   </blockquote>
                   <figcaption className="mt-1 text-ink-min">
                     {result.chamber === "Regulatory"

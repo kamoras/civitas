@@ -52,6 +52,7 @@ import re
 from sqlalchemy import text
 
 from app import comment_periods
+from app.contact_emails import spell_out
 from app.models import ExploreDocument
 from app.pipeline.analyze.document_authority import (
     declared_identifiers,
@@ -251,6 +252,13 @@ def _hydrate(db, doc_ids: list[int]) -> dict[int, dict]:
     }
 
 
+def _with_emails_spelled_out(doc: dict) -> dict:
+    """A result as served: its text's email addresses spelled out
+    (app/contact_emails.py), last, so ranking reads the stored text."""
+    doc.update(summary=spell_out(doc["summary"]), snippet=spell_out(doc["snippet"]))
+    return doc
+
+
 def _diversity_key(doc: dict) -> str | None:
     """What counts as "the same source" for crowding control.
 
@@ -447,7 +455,7 @@ def browse_documents(
                 # text, and the comment window from publication to deadline.
                 doc["snippet"] = comment_periods.first_sentence(doc["summary"]) or doc["summary"]
                 doc["commentWindow"] = comment_periods.comment_window(doc["date"], doc["commentsCloseOn"], today)
-            out.append(doc)
+            out.append(_with_emails_spelled_out(doc))
         return out
 
     results = shaped(ids)
@@ -715,6 +723,7 @@ def hybrid_search(
 
     for doc in results:
         doc.pop("_score", None)
+        _with_emails_spelled_out(doc)
 
     return {
         "results": results,

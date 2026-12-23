@@ -20,6 +20,7 @@ from app.api.admin import require_admin
 from app.database import get_db, get_visits_db
 from app.election_calendar import next_election_day, previous_election_day, seats_up_for_year
 from app.ballot_links import issue_ballot
+from app.contact_emails import spell_out
 from app.election_phase import active_election, election_today
 from app.pipeline.analyze.score_calculator import compute_overall_score, get_district_pvi_map
 from app.issue_ids import from_public_id, to_public_id
@@ -1146,8 +1147,8 @@ def get_open_comments(response: Response, db: Session = Depends(get_db)):
             "commentUrl": d.comment_url,
             "docType": d.doc_type,
             "date": d.date,
-            "summary": (d.summary or "")[:200],
-            "firstSentence": comment_periods.first_sentence(d.summary),
+            "summary": spell_out(d.summary or "")[:200],
+            "firstSentence": spell_out(comment_periods.first_sentence(d.summary) or "") or None,
             "paperwork": comment_periods.is_paperwork(d.doc_type, d.fr_toc_subject),
             "commentWindow": comment_periods.comment_window(d.date, d.comments_close_on, str(today)),
         })

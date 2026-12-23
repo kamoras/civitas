@@ -1,23 +1,11 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useMounted } from "@/hooks/useMounted";
 import { safeHref } from "@/lib/formatting";
 import { parseUtc, raceBadgeLabel } from "@/lib/elections";
 import type { RaceCoverageItem } from "@/types/election";
 
 const RECENT_THRESHOLD_MS = 24 * 60 * 60 * 1000;
-
-// true after hydration, false during SSR and the first client render —
-// the useSyncExternalStore server/client-snapshot idiom, which avoids a
-// setState-in-effect.
-const noopSubscribe = () => () => {};
-export function useMounted(): boolean {
-  return useSyncExternalStore(
-    noopSubscribe,
-    () => true,
-    () => false
-  );
-}
 
 function formatItemTime(item: RaceCoverageItem): { timeLabel: string; isRecent: boolean } {
   if (!item.publishedAt) return { timeLabel: "", isRecent: false };
