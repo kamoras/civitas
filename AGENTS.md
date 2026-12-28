@@ -347,7 +347,7 @@ with every comparison as `rule`. A count that grows over the Congress (bills
 past committee) draws no word or place for a member who joined partway
 through it (`peer_comparison.joined_partway`: the House Clerk's sworn-in
 dates; for the Senate, which publishes none, the first roll call that lists
-the senator), and the measures page names no one as furthest from expected on
+the senator; within 30 days of the start counts as the whole Congress), and the measures page names no one as furthest from expected on
 a short record or from the middle of a tie. The words are neutral about direction (above
 and below, never better and worse). Never add a page that ranks members by a
 blend of unlike measures, or a word not from that rule. The one row with

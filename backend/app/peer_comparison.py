@@ -25,7 +25,7 @@ import logging
 import math
 import statistics
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -71,22 +71,31 @@ _cache: dict[str, tuple[tuple, float, list[dict]]] = {}
 # the seat partway through has had less time to add to it, so it isn't set
 # against members who served all of it. The others are shares and rates.
 _COUNT_OVER_CONGRESS = "billsMoved"
+# A member seated up to this many days after the chamber's start is compared
+# as usual: an oath taken a few days late costs almost none of a two-year
+# Congress. A convention, not a measured cut.
+_PARTWAY_GRACE = timedelta(days=30)
+
+
+def _after_grace(day: str, first: str) -> bool:
+    return date.fromisoformat(day[:10]) - date.fromisoformat(first[:10]) > _PARTWAY_GRACE
 
 
 def joined_partway(db: Session, chamber: str) -> dict[str, str]:
     """{member id: the sentence's opening} for each serving member who took
-    the seat after this Congress began. The House from the Clerk's sworn-in
-    dates, later than the first of this Congress's. No source gives a
+    the seat more than _PARTWAY_GRACE after this Congress began. The House
+    from the Clerk's sworn-in dates, counted from the first of this Congress's. No source gives a
     senator's date, so the Senate from its roll calls, which list every
-    sitting senator, voting or not: one first listed after the Congress's
-    first roll call wasn't seated for it."""
+    sitting senator, voting or not, counted from the Congress's first roll
+    call to the first that lists the senator."""
     congress = settings.CURRENT_CONGRESS
     if chamber == "house":
         convened = date(congress_first_year(congress), 1, 3).isoformat()
         sworn = {i: d[:10] for i, d in db.query(Representative.id, Representative.sworn_date).filter(
             Representative.is_current.is_(True), Representative.sworn_date >= convened)}
         first = min(sworn.values(), default=None)
-        return {i: f"Joined the House on {long_date(d)}" for i, d in sworn.items() if d > first}
+        return {i: f"Joined the House on {long_date(d)}" for i, d in sworn.items()
+                if _after_grace(d, first)}
     seen = dict(db.query(RollCallPosition.member_id, func.min(RollCall.date)).join(
         RollCall, RollCall.id == RollCallPosition.roll_call_id).filter(
         RollCall.chamber == chamber, RollCall.congress == congress).group_by(RollCallPosition.member_id))
@@ -94,7 +103,7 @@ def joined_partway(db: Session, chamber: str) -> dict[str, str]:
     ids = [i for (i,) in db.query(Senator.id).filter(Senator.is_current.is_(True))]
     voters = roll_call_member_ids(db, chamber, congress, {i: i for i in ids}) if seen else {}
     return {i: f"First listed on a Senate roll call on {long_date(seen[lis])}"
-            for i, lis in voters.items() if lis in seen and seen[lis] > first}
+            for i, lis in voters.items() if lis in seen and _after_grace(seen[lis], first)}
 
 
 def _model(chamber: str):

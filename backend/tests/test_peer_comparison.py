@@ -289,10 +289,12 @@ def _seat(db, model, mid, **kw):
 
 def test_who_joined_partway_in_the_house(db_session, monkeypatch):
     monkeypatch.setattr(pc.settings, "CURRENT_CONGRESS", 119)
-    for mid, sworn in (("a", "2025-01-03"), ("b", "2025-01-03"), ("c", "2026-11-12"), ("d", None)):
+    for mid, sworn in (("a", "2025-01-03"), ("b", "2025-01-03"), ("c", "2026-11-12"), ("d", None),
+                       ("days_late", "2025-01-14"), ("day_30", "2025-02-02"), ("day_31", "2025-02-03")):
         _seat(db_session, Representative, mid, district=1, sworn_date=sworn)
     db_session.commit()
-    assert pc.joined_partway(db_session, "house") == {"c": "Joined the House on November 12, 2026"}
+    assert pc.joined_partway(db_session, "house") == {
+        "c": "Joined the House on November 12, 2026", "day_31": "Joined the House on February 3, 2025"}
     # The next Congress: last Congress's dates say nothing about it.
     monkeypatch.setattr(pc.settings, "CURRENT_CONGRESS", 120)
     assert pc.joined_partway(db_session, "house") == {}
@@ -302,8 +304,10 @@ def test_who_joined_partway_in_the_senate(db_session, monkeypatch):
     monkeypatch.setattr(pc.settings, "CURRENT_CONGRESS", 119)
     _seat(db_session, Senator, "whole", name="Ann Whole")
     _seat(db_session, Senator, "late", name="Bo Late")
+    _seat(db_session, Senator, "days_late", name="Cy Soon")
     assert pc.joined_partway(db_session, "senate") == {}
-    for n, (day, people) in enumerate((("2025-01-09", ("Whole",)), ("2026-12-16", ("Whole", "Late"))), 1):
+    for n, (day, people) in enumerate((("2025-01-09", ("Whole",)), ("2025-01-15", ("Whole", "Soon")),
+                                     ("2026-12-16", ("Whole", "Soon", "Late"))), 1):
         rc = RollCall(chamber="senate", congress=119, session=1, number=n, date=day)
         db_session.add(rc)
         db_session.flush()
