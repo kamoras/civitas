@@ -6,6 +6,7 @@ import asyncio
 import json
 from datetime import date, datetime
 
+import pytest
 
 from app import recount_rules as rr
 from app.live_results import certified as cr
@@ -300,7 +301,7 @@ class TestNewJerseyReader:
 
 class TestCaliforniaReader:
     def test_reads_the_2024_statement_of_vote_and_its_certificate(self):
-        from app.pipeline.fetch.state_candidates_ca_sov import certified_on, page_slug, workbook_contests
+        from app.pipeline.fetch.state_candidates_ca_sov import certified_on, workbook_contests
 
         sov = _fixture("ca_2024_general_sov.json")
         house = workbook_contests(sov["house"], "H", False)
@@ -309,7 +310,13 @@ class TestCaliforniaReader:
         senate = workbook_contests(sov["senate_full_term"], "S", False)
         assert senate[0].candidates[0] == ("Adam B. Schiff", "D", 9_036_252) and not senate[0].is_special
         assert certified_on(sov["certificate"]) == date(2024, 12, 13)
-        assert page_slug(date(2026, 11, 3)) == "general-election-nov-3-2026"
+
+    def test_the_page_is_looked_for_under_both_spellings_of_the_month(self):
+        from app.pipeline.fetch.state_candidates_ca_sov import page_slugs
+
+        # The 2026 general's page spells the month out, the 2024 general's shortens it.
+        assert page_slugs(date(2026, 11, 3)) == ("general-election-november-3-2026", "general-election-nov-3-2026")
+        assert page_slugs(date(2030, 5, 7)) == ("general-election-may-7-2030",)
 
 
 class TestIndianaReader:
@@ -472,8 +479,9 @@ class TestFetchPaths:
             assert len(count.contests) == 6
             assert await orr.fetch_certified_general(c, date(2026, 11, 3), "OR", {}) is None
 
-    async def test_california(self, monkeypatch):
+    async def test_california(self, monkeypatch, freeze_utcnow):
         from app.pipeline.fetch import state_candidates_ca_sov as ca
+        from app.pipeline.fetch.election_results import FeedUnreadable
 
         sov = _fixture("ca_2024_general_sov.json")
         books = {"25-us-rep-congress.xlsx": sov["house"], "19-uss-ft.xlsx": sov["senate_full_term"]}
@@ -486,9 +494,45 @@ class TestFetchPaths:
                   "25-us-rep-congress.xlsx": (200, b"25-us-rep-congress.xlsx"),
                   "19-uss-ft.xlsx": (200, b"19-uss-ft.xlsx")}
         async with _client(routes) as c:
+            freeze_utcnow(datetime(2026, 11, 20, 17))
             count = await ca.fetch_certified_general(c, date(2024, 11, 5), "CA", {})
             assert count.certified_on == date(2024, 12, 13) and len(count.contests) == 3
             assert await ca.fetch_certified_general(c, date(2026, 11, 3), "CA", {}) is None  # no page yet
+            # Past the 38th day, a page under neither name has been renamed.
+            freeze_utcnow(datetime(2026, 12, 28, 17))
+            with pytest.raises(FeedUnreadable):
+                await ca.fetch_certified_general(c, date(2026, 11, 3), "CA", {})
+
+    async def test_california_2026_page_names(self, monkeypatch, freeze_utcnow):
+        """The 2026 Statement of Vote's page and file names, as linked from
+        its page on 2026-12-28. Only the names were read from it, so the
+        rows and the certificate are the 2024 fixture's."""
+        from app.pipeline.fetch import state_candidates_ca_sov as ca
+
+        sov = _fixture("ca_2024_general_sov.json")
+        _fake_pdf(monkeypatch, ca, [_Page(sov["certificate"])])
+        monkeypatch.setattr(ca, "xlsx_sheet_rows", lambda content: {"43-us-rep.xlsx": sov["house"]}[content.decode()])
+        base = "https://elections.cdn.sos.ca.gov/statewide-elections/2026-general/sov/"
+        page = "".join(f'<a href="{base}{name}">' for name in (
+            "csv-voter-nominated.xlsx", "06-sov-summary.xlsx", "19-sov-certificate.pdf", "20-gov.xlsx",
+            "43-us-rep.xlsx", "55-state-senator.xlsx"))
+        routes = {"general-election-november-3-2026": (200, page), "certificate.pdf": (200, b"%PDF"),
+                  "43-us-rep.xlsx": (200, b"43-us-rep.xlsx")}
+        freeze_utcnow(datetime(2026, 12, 28, 17))
+        async with _client(routes) as c:
+            count = await ca.fetch_certified_general(c, date(2026, 11, 3), "CA", {})
+        assert [(c.office, c.district) for c in count.contests] == [("H", 1), ("H", 2)]
+        assert count.page_url.endswith("/general-election-november-3-2026/statement-vote")
+
+        # The 2026 certificate's text layer, which stops short of the signed
+        # date: the count is still the certified one, undated.
+        _fake_pdf(monkeypatch, ca, [_Page("Certificate of the Secretary of State I, Shirley N. Weber, Ph.D., Secretary "
+                                          "of State of the State of California, hereby certify: That the following is "
+                                          "a full, true, and correct statement of the result of the official canvass "
+                                          "of the returns of the November 3, 2026, General Election.")])
+        async with _client(routes) as c:
+            count = await ca.fetch_certified_general(c, date(2026, 11, 3), "CA", {})
+        assert count.certified_on is None and len(count.contests) == 2
 
     async def test_vermont(self):
         from app.pipeline.fetch import state_candidates_vt as vt

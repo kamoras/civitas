@@ -3,18 +3,25 @@ for the certified-results sync (live_results/certified.py).
 
 The Secretary of State publishes the Statement of Vote only once she has
 certified the election, on a page of its own under "prior elections"
-named by the election's date ("general-election-nov-5-2024/statement-vote",
-verified 2026-11-04; the 2026 general's page did not exist the day after
-it). The page links one workbook per office, and the Secretary's signed
-certificate ("15-sov-certificate.pdf"), whose "this 13 day of December,
-2024" is the certification date read here.
+named by the election's date. The month is spelled both ways: the 2024
+general's page is "general-election-nov-5-2024/statement-vote", the 2026
+general's "general-election-november-3-2026/statement-vote" (the first
+verified 2026-11-04, the second read 2026-12-28), so both names are tried. Elections Code 15501(b) has her
+certify by the 38th day after the election; a page still under neither
+name after that is a renamed page, not a late one, and is alerted. The page
+links one workbook per office, and the Secretary's signed certificate
+("15-sov-certificate.pdf" in 2024, "19-sov-certificate.pdf" in 2026), whose
+"this 13 day of December, 2024" is the certification date read here. The
+2026 certificate is a scan with that line in the image only, so its count is
+returned undated.
 
 Each workbook is one sheet of county rows under each contest's candidate
 names (several lines in one cell, "*" marking the incumbent) and their
 party codes, closed by a totals row: "District Totals" under each "1st
-Congressional District" heading in the House workbook, "State Totals" in
-the Senate's. The Senate's full-term and partial-term contests are two
-workbooks ("19-uss-ft", "22-uss-pt"); the partial term is the special
+Congressional District" heading in the House workbook ("25-us-rep-congress"
+in 2024, "43-us-rep" in 2026), "State Totals" in the Senate's. The Senate's
+full-term and partial-term contests are two workbooks ("19-uss-ft",
+"22-uss-pt"); the partial term is the special
 election. Write-ins are not in these sheets, so a contest's total is its
 listed candidates' sum.
 """
@@ -22,12 +29,13 @@ listed candidates' sum.
 import io
 import logging
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from urllib.parse import urljoin
 
 import httpx
 import pdfplumber
 
+from app.election_phase import election_today
 from app.pipeline.fetch.http_utils import FETCH_HEADERS
 from app.pipeline.fetch.state_candidates_common import normalize_party
 from app.pipeline.fetch.state_candidates_tabular import xlsx_sheet_rows
@@ -41,6 +49,7 @@ PAGE_URL = "https://www.sos.ca.gov/elections/prior-elections/statewide-election-
 # Which workbook holds which contest, by the end of its file name.
 _WORKBOOKS = {
     "us-rep-congress.xlsx": ("H", False),
+    "-us-rep.xlsx": ("H", False),
     "uss-ft.xlsx": ("S", False),
     "uss-pt.xlsx": ("S", True),
 }
@@ -48,11 +57,16 @@ _CERTIFICATE_RE = re.compile(r'href="([^"]*-sov-certificate\.pdf)"')
 _CERTIFIED_ON_RE = re.compile(r"this\s+(\d{1,2})(?:st|nd|rd|th)?\s+day\s+of\s+([A-Za-z]+),?\s+(\d{4})")
 _DISTRICT_RE = re.compile(r"^(\d+)(?:st|nd|rd|th)\s+Congressional\s+District$")
 _TOTALS = ("District Totals", "State Totals")
+# Elections Code 15501(b): the Statement of Vote is certified by this day.
+CERTIFY_BY = timedelta(days=38)
 
 
-def page_slug(election_day: date) -> str:
-    """"general-election-nov-5-2024": the page's name, from the date."""
-    return f"general-election-{election_day.strftime('%b').lower()}-{election_day.day}-{election_day.year}"
+def page_slugs(election_day: date) -> tuple[str, ...]:
+    """The page's names, from the date, the full month first:
+    "general-election-november-3-2026", "general-election-nov-3-2026"."""
+    tail = f"{election_day.day}-{election_day.year}"
+    months = dict.fromkeys((election_day.strftime("%B").lower(), election_day.strftime("%b").lower()))
+    return tuple(f"general-election-{month}-{tail}" for month in months)
 
 
 def certified_on(certificate_text: str) -> date | None:
@@ -112,12 +126,18 @@ async def fetch_certified_general(client: httpx.AsyncClient, election_day: date,
     or None while no Statement of Vote is published for it."""
     from app.pipeline.fetch.election_results import FeedUnreadable, StateCount
 
-    page_url = PAGE_URL.format(slug=page_slug(election_day))
-    try:
-        page = await _get(client, page_url)
-    except httpx.HTTPError as exc:
-        raise FeedUnreadable(f"{state} Statement of Vote page could not be read") from exc
+    for slug in page_slugs(election_day):
+        page_url = PAGE_URL.format(slug=slug)
+        try:
+            page = await _get(client, page_url)
+        except httpx.HTTPError as exc:
+            raise FeedUnreadable(f"{state} Statement of Vote page could not be read") from exc
+        if page.status_code != 404:
+            break
     if page.status_code == 404:
+        if election_today() > election_day + CERTIFY_BY:
+            raise FeedUnreadable(f"{state} Statement of Vote page is under neither name it is looked for by, "
+                                 "past the day the law has it certified")
         return None
     if page.status_code != 200:
         raise FeedUnreadable(f"{state} Statement of Vote page answered {page.status_code}")
@@ -132,7 +152,10 @@ async def fetch_certified_general(client: httpx.AsyncClient, election_day: date,
     except (httpx.HTTPError, ValueError) as exc:
         raise FeedUnreadable(f"{state} Statement of Vote certificate could not be read") from exc
     if on is None:
-        raise FeedUnreadable(f"{state} Statement of Vote certificate states no date this reader can read")
+        # The 2026 certificate is a scan whose text layer leaves out the
+        # signed date line. The count is certified all the same: it is
+        # stored undated, and dated by its first read (certified.py).
+        logger.warning("%s Statement of Vote certificate states no date in its text", state)
     contests = []
     for href in dict.fromkeys(re.findall(r'href="([^"]*\.xlsx)"', page.text)):
         kind = next((v for k, v in _WORKBOOKS.items() if href.endswith(k)), None)
