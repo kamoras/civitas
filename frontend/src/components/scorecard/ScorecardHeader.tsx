@@ -58,9 +58,9 @@ export default function ScorecardHeader({
   committees?: Committee[];
   titleAs: "h1" | "h2";
   former?: boolean;
-  /** The backend's committee line and chips and the one-line ballot status
+  /** The backend's committee line and chips, years of service and one-line ballot status
    *  (member_boxes); absent from an older backend. */
-  boxes?: Pick<MemberBoxes, "committees" | "ballot"> | null;
+  boxes?: Pick<MemberBoxes, "committees" | "ballot" | "tenure"> | null;
   /** The ballot's full lines (who is running, the seat's status), behind
    *  the committee line. */
   ballotDetail?: ReactNode;
@@ -79,10 +79,12 @@ export default function ScorecardHeader({
     .filter(Boolean)
     .join(" · ");
   const years = member.yearsInOffice;
+  // The years of service as Congress.gov lists the terms; else a count.
   const tenure =
-    years < 1
+    boxes?.tenure ??
+    (years < 1
       ? "less than a year in office"
-      : `${years} ${years === 1 ? "year" : "years"} in office`;
+      : `${years} ${years === 1 ? "year" : "years"} in office`);
   const fecOffice = chamber === "senate" ? "S" : "H";
   // A departed member's office line, contact form and site now reach the
   // successor's office (it inherits the suite and phone), or nothing.

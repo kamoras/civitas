@@ -2,6 +2,7 @@
 percentile, the word's rule, the sentence, and the peer group."""
 
 from app import peer_comparison as pc
+from app.models import Representative, RollCall, RollCallPosition, Senator
 from app.ordinals import RIGHTMOST, rank_shown
 
 
@@ -248,3 +249,71 @@ def test_the_breaks_sentence_states_the_rate_in_the_ticks_unit(monkeypatch):
     _rows(monkeypatch, peers + [me])
     breaks = {m["key"]: m for m in pc.peer_comparison(None, "senate", "me")["measures"]}["breaks"]
     assert breaks["sentence"].startswith("Broke with the party on 16 of 499 party-line votes (3.2%). ")
+
+
+def test_a_count_isnt_compared_for_a_member_who_joined_partway(monkeypatch):
+    """Weeks in the seat against a whole Congress read "well below peers"."""
+    peers = [_member(f"d{i}", stages=(9, 1, 1 + i % 4, 0, 0)) for i in range(30)]
+    me = {**_member("me", stages=(3, 0, 0, 0, 0)), "partway": "Joined the House on November 12, 2026"}
+    _rows(monkeypatch, peers + [me])
+    out = pc.peer_comparison(None, "house", "me")
+    bills = {m["key"]: m for m in out["measures"]}["billsMoved"]
+    assert bills["thin"] and bills["word"] is None and bills["percentile"] is None
+    assert bills["shown"] == "0 of 3"
+    assert bills["notCompared"] == bills["sentence"] == (
+        "0 of 3 bills got past committee. Joined the House on November 12, 2026, partway through this Congress, "
+        "so the count isn't compared with members who served all of it.")
+    # Shares and rates are not counts over time: still compared.
+    assert {m["key"]: m for m in out["measures"]}["pacMoney"]["word"] is not None
+    assert out["standsOut"] == pc.SOME_NOT_COMPARED
+    whole = {m["key"]: m for m in pc.peer_comparison(None, "house", "d0")["measures"]}["billsMoved"]
+    assert whole["notCompared"] is None and whole["word"] is not None
+
+
+def test_furthest_from_expected_needs_a_record_and_splits_no_tie(monkeypatch):
+    rows = [_member(f"d{i}", breaks=i, stages=(5, 1, i % 5, 0, 0)) for i in range(25)]
+    # One break in three votes is not the chamber's most frequent breaker.
+    rows.append(_member("new", breaks=1, votes=3, stages=(4, 1, 9, 0, 0)))
+    rows[-1]["partway"] = "Joined the House on November 12, 2026"
+    _rows(monkeypatch, rows)
+    by = {m["key"]: m for m in pc.chamber_measures(None, "house")["measures"]}
+    assert [e["id"] for e in by["breaks"]["mostAbove"]] == ["d24", "d23", "d22"]
+    assert "new" in [p["id"] for p in by["breaks"]["points"]]
+    # Five members share each count: no three of them are "furthest".
+    assert by["billsMoved"]["mostBelow"] == [] and by["billsMoved"]["mostAbove"] == []
+
+
+def _seat(db, model, mid, **kw):
+    db.add(model(id=mid, name=kw.pop("name", mid), state="OH", party="D", initials="XX", is_current=True, **kw))
+
+
+def test_who_joined_partway_in_the_house(db_session, monkeypatch):
+    monkeypatch.setattr(pc.settings, "CURRENT_CONGRESS", 119)
+    for mid, sworn in (("a", "2025-01-03"), ("b", "2025-01-03"), ("c", "2026-11-12"), ("d", None),
+                       ("days_late", "2025-01-14"), ("day_30", "2025-02-02"), ("day_31", "2025-02-03")):
+        _seat(db_session, Representative, mid, district=1, sworn_date=sworn)
+    db_session.commit()
+    assert pc.joined_partway(db_session, "house") == {
+        "c": "Joined the House on November 12, 2026", "day_31": "Joined the House on February 3, 2025"}
+    # The next Congress: last Congress's dates say nothing about it.
+    monkeypatch.setattr(pc.settings, "CURRENT_CONGRESS", 120)
+    assert pc.joined_partway(db_session, "house") == {}
+
+
+def test_who_joined_partway_in_the_senate(db_session, monkeypatch):
+    monkeypatch.setattr(pc.settings, "CURRENT_CONGRESS", 119)
+    _seat(db_session, Senator, "whole", name="Ann Whole")
+    _seat(db_session, Senator, "late", name="Bo Late")
+    _seat(db_session, Senator, "days_late", name="Cy Soon")
+    assert pc.joined_partway(db_session, "senate") == {}
+    for n, (day, people) in enumerate((("2025-01-09", ("Whole",)), ("2025-01-15", ("Whole", "Soon")),
+                                     ("2026-12-16", ("Whole", "Soon", "Late"))), 1):
+        rc = RollCall(chamber="senate", congress=119, session=1, number=n, date=day)
+        db_session.add(rc)
+        db_session.flush()
+        for last in people:
+            db_session.add(RollCallPosition(roll_call_id=rc.id, member_id=f"S-{last}", last_name=last, state="OH",
+                                            party="D", position="Not Voting"))
+    db_session.commit()
+    assert pc.joined_partway(db_session, "senate") == {
+        "late": "First listed on a Senate roll call on December 16, 2026"}

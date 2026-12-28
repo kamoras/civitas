@@ -164,6 +164,9 @@ export interface MemberBoxes {
   };
   /** The header's one-line ballot status and the race it links. */
   ballot: { line: string; raceId: string | null } | null;
+  /** "in the Senate since 2026, and 2007 to 2025"; null when Congress.gov's
+   *  terms aren't on file, absent from an older backend. */
+  tenure?: string | null;
   fundingElectionYear: number | null;
   money: MemberBox;
   votes: MemberBox;
