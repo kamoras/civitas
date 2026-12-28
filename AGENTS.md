@@ -343,7 +343,12 @@ shows is each measure against peers (`app/peer_comparison.py`): the member's
 figure, the seat-adjusted expected figure, the peers' distribution, and an
 evaluative word per measure ("well above / above / near / below / well below
 peers") from a fixed percentile rule whose cut points are conventions, served
-with every comparison as `rule`. The words are neutral about direction (above
+with every comparison as `rule`. A count that grows over the Congress (bills
+past committee) draws no word or place for a member who joined partway
+through it (`peer_comparison.joined_partway`: the House Clerk's sworn-in
+dates; for the Senate, which publishes none, the first roll call that lists
+the senator), and the measures page names no one as furthest from expected on
+a short record or from the middle of a tie. The words are neutral about direction (above
 and below, never better and worse). Never add a page that ranks members by a
 blend of unlike measures, or a word not from that rule. The one row with
 words of its own is votes with the president on the measures page
@@ -3088,6 +3093,7 @@ the pending list).
 | Action Center issue parts (shared with `/issue/[id]`: meta, tags, "What you can do", coverage, sources) | `frontend/src/components/action/IssueEnrichment.tsx` |
 | Every dot-per-person strip: nearest-dot hover label (name, seat or years, figure, place on the row), one Tab stop with arrow keys, the tick label at its tick, the big figure's unit line | `frontend/src/components/shared/Strip.tsx` (`StripPoints`, `StripAxis`, `BigFigure`); the place from `backend/app/ordinals.rank_shown` |
 | Where a member stands among peers (per-measure figure, expected, percentile, word by a fixed rule, template sentence) | `backend/app/peer_comparison.py`, `GET /api/{senators,representatives}/{id}/peers`, public breakdown `peerComparison` |
+| Years served in a chamber (gaps left out; the header's "in the Senate since …") | `backend/app/tenure.py`, `backend/app/services/member_boxes.py` (`tenure_line`) |
 | Find your members (Congress › Members: Senate and House by state, town or county; `/politicians` redirects here) | `frontend/src/app/congress/members/MembersDirectory.tsx`, `GET /api/politicians`, `GET /api/politicians/house-districts` |
 | The chamber measure by measure (`/congress/members/measures`: five rows, the fifth votes with the president on its own interval rule, linking its full page `/congress/president/<chamber>`, which is no menu's view; replaced the leaderboard page, and `/leaderboard` redirects), compare's pair strips; the leaderboard API stays for the deprecated composite | `frontend/src/app/congress/members/measures/`, `frontend/src/components/compare/PairStrips.tsx`, `GET /api/congress/measures` (`peer_comparison.chamber_measures`); `backend/app/api/leaderboard.py`, `backend/app/score_display.py` (`score_spread`, `thin_dimensions`) |
 | Site navigation: sections, main menu, footer (site pages only), section tabs and hub cards | `frontend/src/lib/routes.ts` (`SECTIONS`), `frontend/src/components/layout/Navbar.tsx`, `Footer.tsx`, `SectionTabs.tsx`, `frontend/src/components/sections/SectionCards.tsx`, `frontend/src/lib/sectionPreviews.ts`, `backend/app/api/sections.py` |

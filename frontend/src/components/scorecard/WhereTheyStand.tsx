@@ -193,6 +193,15 @@ function InlineFigure({ shown }: { shown: string | null }) {
   );
 }
 
+/** The record that is too short: the member's own votes or bills, else the
+ *  number of peers with a figure. */
+function thinRecord(m: PeerMeasure): string {
+  if (m.record != null && m.key === "breaks") return `${m.record} party-line votes`;
+  if (m.record != null && m.key === "billsMoved")
+    return `${m.record} ${m.record === 1 ? "bill" : "bills"} sponsored`;
+  return `${m.peerGroup.n} with a figure`;
+}
+
 /** One measure as a cell of the small multiple: its label and word, the
  *  member's figure, the strip, and the backend's sentence; why it matters,
  *  how it is measured and over time sit behind "How this is measured". */
@@ -222,9 +231,11 @@ function Cell({
       <Strip m={m} memberId={memberId} />
       <figcaption id={captionId} className="text-body text-ink">
         <span className="sr-only">{m.label}: </span>
-        {m.thin
-          ? `Not enough record yet to compare (${m.record != null && m.key === "breaks" ? `${m.record} party-line votes` : `${m.peerGroup.n} with a figure`}).`
-          : m.sentence}
+        {m.notCompared
+          ? m.notCompared
+          : m.thin
+            ? `Not enough record yet to compare (${thinRecord(m)}).`
+            : m.sentence}
         {!m.thin && m.word && <span className="sr-only"> {m.word}.</span>}
       </figcaption>
       <More label="How this is measured" bare className="mt-0">

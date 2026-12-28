@@ -7,6 +7,7 @@ import unicodedata
 from app.election_calendar import federal_states
 from app.member_ids import member_slug
 from app.state_names import STATE_NAME_TO_CODE as STATE_NAMES_TO_CODES
+from app.tenure import HOUSE, SENATE, chamber_terms, service_spans, years_served
 from app.time_utils import utcnow
 from app.pipeline.transform.committee_data import (
     load_committee_membership,
@@ -218,8 +219,8 @@ def normalize_house_members(
 def _extract_terms(member: dict, detail: dict) -> list[dict]:
     """Combine detail.terms and member.terms into one list (2026-08
     cleanup: this Congress.gov term-list unwrapping was duplicated
-    verbatim in _extract_district, _calculate_house_years, and
-    _calculate_years_in_office). Both sources are needed — the
+    verbatim in _extract_district and the tenure functions, which now read
+    app.tenure.chamber_terms). Both sources are needed — the
     detail-endpoint terms are fuller, but the member-list response
     sometimes carries a term the detail endpoint doesn't."""
     detail_terms_obj = detail.get("terms") or {}
@@ -231,30 +232,24 @@ def _extract_terms(member: dict, detail: dict) -> list[dict]:
     return detail_terms + member_terms
 
 
-def _years_since_first_term(
-    terms: list[dict], chamber: str, member: dict, warn_if_not_found: bool = False,
+def _years_in_chamber(
+    chamber: str, member: dict, detail: dict, warn_if_not_found: bool = False,
 ) -> int:
-    """Years since the earliest `chamber` term's startYear, falling back
-    to a "since YYYY" year parsed from the member's depiction attribution
-    when no matching term has one. Shared by _calculate_house_years and
-    _calculate_years_in_office (2026-08 cleanup: identical logic, only
-    the chamber name — and whether the not-found case logs — differed).
-    `first_year` is only ever falsy here when truly absent (a real term
-    can't start in year 0), so the final `return 0` is an unambiguous
-    not-found sentinel, safe to gate a warning on."""
-    chamber_terms = [t for t in terms if t.get("chamber") == chamber]
-    if chamber_terms:
-        sorted_terms = sorted(chamber_terms, key=lambda t: t.get("startYear", 9999))
-        first_year = sorted_terms[0].get("startYear")
-        if first_year:
-            return utcnow().year - first_year
+    """Years served in `chamber` by its terms' calendar years, time out of
+    the chamber left out (app.tenure), falling back to a "since YYYY" year
+    parsed from the member's depiction attribution when no term is listed.
+    Shared by _calculate_house_years and _calculate_years_in_office."""
+    year = utcnow().year
+    spans = service_spans(chamber_terms(chamber, detail, member), year)
+    if spans:
+        return years_served(spans, year)
 
     depiction = member.get("depiction") or {}
     attribution = depiction.get("attribution", "")
     if attribution:
         match = re.search(r"since (\d{4})", attribution)
         if match:
-            return utcnow().year - int(match.group(1))
+            return year - int(match.group(1))
 
     if warn_if_not_found:
         logger.warning(
@@ -287,7 +282,7 @@ def _extract_district(member: dict, detail: dict) -> int:
 
 def _calculate_house_years(member: dict, detail: dict) -> int:
     """Calculate years in office from House term data."""
-    return _years_since_first_term(_extract_terms(member, detail), "House of Representatives", member)
+    return _years_in_chamber(HOUSE, member, detail)
 
 
 def _extract_last_name(name: str) -> str:
@@ -396,6 +391,4 @@ def _extract_state_code(member: dict, detail: dict) -> str:
 
 def _calculate_years_in_office(member: dict, detail: dict) -> int:
     """Calculate years in office from Senate term data."""
-    return _years_since_first_term(
-        _extract_terms(member, detail), "Senate", member, warn_if_not_found=True,
-    )
+    return _years_in_chamber(SENATE, member, detail, warn_if_not_found=True)
