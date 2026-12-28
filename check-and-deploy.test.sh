@@ -106,13 +106,21 @@ if [[ "\$1" == "image" || "\$1" == "builder" ]]; then
 fi
 exit 0
 EOF
-  # What gh run list --jq '.[0].conclusion' prints: "success", "failure",
-  # empty while a run is in progress, and "null" for a commit with no run.
+  # `gh run list` applies the script's own --jq filter to what GitHub lists:
+  # one run with this conclusion (empty while in progress), or no run at all
+  # for "none". Like gh, and unlike jq, it prints a null as an empty line;
+  # a stub that printed "null" hid until 2026-12-28 that the script never
+  # recognised a commit with no run.
   # `gh workflow run` (starting CI on main) leaves a marker instead.
   cat > "$STUBS/gh" <<EOF
 #!/usr/bin/env bash
 if [[ "\$1 \$2" == "workflow run" ]]; then touch "$REPO/.ci-dispatched"; exit 0; fi
-echo "$ci"
+runs='[{"conclusion":"$ci"}]'
+[[ "$ci" == none ]] && runs='[]'
+while [[ \$# -gt 0 && "\$1" != --jq ]]; do shift; done
+out=\$(jq -r "\$2" <<<"\$runs")
+[[ "\$out" == null ]] && out=""
+echo "\$out"
 EOF
   chmod +x "$STUBS"/*
   rm -f "$REPO/.build-ran" "$REPO/.stack-deployed" "$REPO/.ci-dispatched"
@@ -136,7 +144,7 @@ run_scenario "idle throughout: must build, deploy, record marker" 0 0
 # Scenarios 2b-2d: the CI gate. Only a successful CI run on main ships. A
 # run still going, or none yet, defers to the next tick with the marker
 # untouched; a failed run refuses.
-for ci in "" null; do
+for ci in "" none; do
   run_scenario "CI not finished (${ci:-in progress}): must defer, not build" 0 0 "$ci"
   [[ -f "$REPO/.build-ran" ]] && fail "built before CI finished (${ci:-in progress})"
   [[ -f "$REPO/.last-deployed-sha" ]] && fail "marker written before CI finished (${ci:-in progress})"
@@ -144,7 +152,7 @@ done
 [[ -f "$REPO/.ci-dispatched" ]] && fail "started a CI run for a commit younger than a tick"
 # No run for a commit older than a tick (a merge made with a workflow's own
 # token starts none): start one on main, and still wait for it.
-CI_DISPATCH_AFTER_S=-1 run_scenario "no CI run for an older commit: must start one, not build" 0 0 null
+CI_DISPATCH_AFTER_S=-1 run_scenario "no CI run for an older commit: must start one, not build" 0 0 none
 [[ -f "$REPO/.ci-dispatched" ]] || fail "did not start a CI run for a commit with none"
 [[ -f "$REPO/.build-ran" ]] && fail "built before the started CI run finished"
 [[ -f "$REPO/.last-deployed-sha" ]] && fail "marker written before the started CI run finished"
