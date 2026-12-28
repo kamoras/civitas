@@ -533,14 +533,14 @@ def test_a_pending_day_of_the_last_week_is_read_again(db_session):
 
 def test_a_pro_forma_day_has_its_times_and_says_so():
     from app.pipeline.fetch.daily_digest import parse_chamber_action
-    from app.services.congress_service import _chamber_sentence, _minutes
+    from app.services.congress_service import _chamber_sentence, minutes_in_session
 
     text = ("Chamber Action\nThe Senate met at 10:30:06 a.m. in pro forma session, and adjourned at "
             "10:33:29 a.m., until 11 a.m., on Monday, October 5, 2026.")
     parsed = parse_chamber_action(text)
     assert (parsed["convened_at"], parsed["adjourned_at"]) == ("10:30:06 a.m.", "10:33:29 a.m.")
     day = {"status": "final", "counts": {"billsPassed": 0, "resolutionsPassed": 0, "confirmed": 0, "recordVotes": 0},
-           "minutesInSession": _minutes(parsed["convened_at"], parsed["adjourned_at"]),
+           "minutesInSession": minutes_in_session(parsed["convened_at"], parsed["adjourned_at"]),
            "adjournmentText": parsed["adjournment_text"]}
     assert _chamber_sentence("senate", day) == "The Senate met in pro forma session for 3 minutes."
 
@@ -549,13 +549,13 @@ def test_a_pro_forma_session_of_seconds_is_under_a_minute():
     """The Digest times the Senate's pro forma sessions to the second; 59
     day reports said "for 0 minutes" (2026-10-11)."""
     from app.pipeline.fetch.daily_digest import parse_chamber_action
-    from app.services.congress_service import _chamber_sentence, _minutes
+    from app.services.congress_service import _chamber_sentence, minutes_in_session
 
     parsed = parse_chamber_action(
         "Chamber Action\nThe Senate met at 1:30:01 p.m. in pro forma session, and adjourned at "
         "1:30:39 p.m. until 3:30 p.m. on Tuesday, October 13, 2026.")
     day = {"status": "final", "counts": {"billsPassed": 0, "resolutionsPassed": 0, "confirmed": 0, "recordVotes": 0},
-           "minutesInSession": _minutes(parsed["convened_at"], parsed["adjourned_at"]),
+           "minutesInSession": minutes_in_session(parsed["convened_at"], parsed["adjourned_at"]),
            "adjournmentText": parsed["adjournment_text"]}
     assert day["minutesInSession"] == 0
     assert _chamber_sentence("senate", day) == "The Senate met in pro forma session for under a minute."

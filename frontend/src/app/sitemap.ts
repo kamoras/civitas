@@ -39,6 +39,9 @@ interface SitemapIndex {
   /** Days either chamber met. Optional only for a backend image older than
    * this field; the Explore documents are listed by /sitemap-index.xml. */
   congressDays?: string[];
+  /** The years with a page (/year/...). Optional only for a backend image
+   * older than this field. */
+  years?: number[];
   /** Every stored roll call (/congress/votes/...). Optional only for a
    * backend image older than this field. */
   rollCalls?: RollCallEntry[];
@@ -156,6 +159,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...entries(index.agencies ?? [], (id) => `/agencies/${id}`, "weekly", 0.5),
     ...entries(index.electionArchives ?? [], (id) => `/elections/${id}`, "monthly", 0.6),
     ...congressReports(index.congressDays ?? []),
+    ...(index.years ?? []).map((y) => ({
+      url: `${SITE_URL}/year/${y}`,
+      changeFrequency: "monthly" as const,
+      priority: 0.6,
+    })),
     ...(index.rollCalls ?? []).map((v) => ({
       url: `${SITE_URL}${rollCallHref(v)}`,
       ...(v.lastmod ? { lastModified: v.lastmod } : {}),

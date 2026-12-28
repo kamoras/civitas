@@ -39,6 +39,7 @@ from app.api.sources import router as sources_router
 from app.api.crawler import router as crawler_router
 from app.api.this_week import router as this_week_router
 from app.api.visits import router as visits_router
+from app.api.year_review import router as year_review_router
 
 api_router = APIRouter(prefix="/api", default_response_class=JSONResponse)
 
@@ -58,6 +59,7 @@ api_router.include_router(agencies_router, tags=["agencies"])
 api_router.include_router(action_router, tags=["action"])
 api_router.include_router(election_map_router, tags=["elections"])
 api_router.include_router(election_archive_router, tags=["elections"])
+api_router.include_router(year_review_router, tags=["congress"])
 api_router.include_router(elections_router, tags=["elections"])
 api_router.include_router(redistricting_router, tags=["elections"])
 api_router.include_router(district_shapes_router, tags=["elections"])

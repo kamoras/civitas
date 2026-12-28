@@ -30,6 +30,7 @@ from app.redistricting import redrawn_overlap_states
 from app.services.bill_service import _collect_bills
 from app.services.congress_service import session_days
 from app.services.explore_keys import public_key
+from app.services.year_review import review_years
 
 router = APIRouter()
 
@@ -179,6 +180,8 @@ def sitemap_entries(db: Session = Depends(get_db)) -> JSONResponse:
                 for cycle, as_of in db.query(ElectionArchive.cycle, ElectionArchive.record_as_of)
                 .filter(ElectionArchive.record_json.isnot(None)).order_by(ElectionArchive.cycle)
             ],
+            # Each year's page (/year/{year}).
+            "years": review_years(db),
             # Explore documents are listed separately, a page at a time
             # (/sitemap/explore): the corpus has no upper bound, and one
             # sitemap file holds at most 50,000 URLs.

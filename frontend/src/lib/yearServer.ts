@@ -1,0 +1,24 @@
+import { fetchRecord } from "@/lib/ssrPayload";
+import type { YearReview } from "@/types/yearReview";
+
+const BACKEND = process.env.BACKEND_URL || "http://backend:8000";
+
+/** The address's year, or null for anything that isn't four digits. */
+export function parseYear(segment: string | null): number | null {
+  return segment && /^[1-9]\d{3}$/.test(segment) ? Number(segment) : null;
+}
+
+/** A year's page, or null when no day of it is on record. An outage throws
+ *  (fetchRecord), so a shared link isn't answered with a 404. */
+export async function fetchYear(segment: string): Promise<YearReview | null> {
+  const year = parseYear(segment);
+  if (year === null) return null;
+  return fetchRecord<YearReview>(
+    `${BACKEND}/api/year/${year}`,
+    { next: { revalidate: 300 } },
+    "title",
+    "groups",
+    "months",
+    "years"
+  );
+}
