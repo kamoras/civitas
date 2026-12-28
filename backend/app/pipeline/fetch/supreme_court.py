@@ -10,6 +10,12 @@ names its author and leads with the Court's one-sentence statement of the
 holding; otherwise it links to the case's docket page. Until 2026-10 every
 case linked to its docket page under an "opinion" label with no author.
 
+The Court's list is the complete one: an opinion on it is kept whether or not
+Oyez has marked its case decided. Until 2026-12 only Oyez's decided cases
+were, and 30 of the 74 opinions the Court issued in 2026 were missing. Each
+document of a listed opinion carries `opinion_identifier`, so a count of the
+Court's opinions (services/year_review.py) reads those and nothing else.
+
 We fetch cases from recent terms (SCOTUS terms run October-June) and
 format them for the explore document store.
 """
@@ -33,8 +39,8 @@ SCOTUS_BASE = "https://www.supremecourt.gov"
 
 
 def parse_slip_opinions(page: str) -> dict[str, dict]:
-    """{docket: {"pdf", "author", "holding", "date"}} from a term's
-    slip-opinion table: the opinion's PDF, the author's code ("BK", "R";
+    """{docket: {"pdf", "name", "author", "holding", "date"}} from a term's
+    slip-opinion table: the opinion's PDF, the case as the Court names it, the author's code ("BK", "R";
     "PC" for per curiam), the holding the Court states in the link's title,
     and the date the Court gives (ISO; None if unreadable)."""
     out: dict[str, dict] = {}
@@ -46,6 +52,7 @@ def parse_slip_opinions(page: str) -> dict[str, dict]:
         docket = cells[2].text_content().strip()
         out.setdefault(docket, {
             "pdf": SCOTUS_BASE + link[0].get("href") if link[0].get("href", "").startswith("/") else link[0].get("href"),
+            "name": " ".join(link[0].text_content().split()),
             "author": cells[4].text_content().strip(),
             "holding": " ".join((link[0].get("title") or "").split()),
             "date": _slip_date(cells[1].text_content()),
@@ -59,6 +66,37 @@ def _slip_date(text: str) -> str | None:
         return datetime.strptime(text.strip(), "%m/%d/%y").date().isoformat()
     except ValueError:
         return None
+
+
+OPINION_NAMESPACE = "scotusop"
+
+
+def opinion_identifier(docket: str) -> str:
+    """What marks a document as an opinion on the Court's own list. In
+    capitals, as the Court writes a docket: Oyez has "25a312" for its 25A312."""
+    return f"{OPINION_NAMESPACE}:{docket.strip().upper()}"
+
+
+def _holding_text(holding: str) -> str:
+    return f"Holding (the Court's summary):\n{holding}"
+
+
+def _listed_only(term: str, docket: str, slip: dict, justices: list[tuple[str, str]]) -> dict:
+    """The document of an opinion on the Court's list that Oyez hasn't
+    marked decided: the Court's own name, date, holding and author."""
+    holding = slip["holding"]
+    return {
+        "external_id": f"scotus-{term}-{docket}",
+        "title": f"{slip['name']} (No. {docket})",
+        "summary": holding[:500],
+        "body": _holding_text(holding) if holding else "",
+        "date": slip["date"],
+        "doc_type": "Supreme Court Opinion",
+        "url": slip["pdf"],
+        "politician_name": justice_for_code(slip["author"], justices),
+        "chamber": "Judicial",
+        "identifiers": [opinion_identifier(docket)],
+    }
 
 
 def justice_for_code(code: str, justices: list[tuple[str, str]]) -> str | None:
@@ -114,7 +152,7 @@ async def fetch_scotus_cases(
     Returns:
         List of dicts ready for explore document ingestion with keys:
         external_id, title, summary, body, date, doc_type, url,
-        politician_name, chamber.
+        politician_name, chamber, identifiers.
     """
     if terms is None:
         current_year = utcnow().year
@@ -125,6 +163,8 @@ async def fetch_scotus_cases(
 
     for term in terms:
         slips = await fetch_slip_opinions(client, term) or {}
+        by_docket = {docket.upper(): slip for docket, slip in slips.items()}
+        kept: set[str] = set()  # dockets with a document this run, in capitals
         try:
             resp = await client.get(
                 f"{OYEZ_BASE}/cases",
@@ -181,13 +221,13 @@ async def fetch_scotus_cases(
                 if cite_str:
                     body_parts.append(f"Citation: {cite_str}")
 
-                slip = slips.get(docket) or {}
+                slip = by_docket.get(docket.upper()) or {}
                 # The Court's own date where it has posted the opinion: Oyez's
                 # "Decided" event is a copy, and one case of 114 read a month
                 # late there (2026-10-09).
                 decided_date = slip.get("date") or decided_date
                 if slip.get("holding"):
-                    body_parts.insert(0, f"Holding (the Court's summary):\n{slip['holding']}")
+                    body_parts.insert(0, _holding_text(slip["holding"]))
                 body = "\n\n".join(body_parts)
                 summary = slip.get("holding") or description or question or ""
 
@@ -207,7 +247,12 @@ async def fetch_scotus_cases(
                     "url": scotus_url,
                     "politician_name": justice_for_code(slip.get("author", ""), justices or []),
                     "chamber": "Judicial",
+                    "identifiers": [opinion_identifier(docket)] if slip else [],
                 })
+                kept.add(docket.upper())
+
+            results.extend(_listed_only(term, docket, slip, justices or []) for docket, slip in slips.items()
+                           if docket and docket.upper() not in kept and slip["name"] and slip["date"])
 
         except httpx.TimeoutException:
             logger.warning("Oyez API timed out for term %s", term)

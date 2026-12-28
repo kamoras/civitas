@@ -526,7 +526,7 @@ _KNOWN_STATIC_PATHS = {
     # The members directory and the measures page (2026-10), by name: the
     # navigation change that put them there is judged by their counts.
     "/congress/members", "/congress/members/measures",
-    "/executive", "/executive/presidents",
+    "/executive", "/executive/presidents", "/year",
     # The search results page: counted as the route alone (the path is
     # read without its query string), never what was searched for.
     "/search",
@@ -542,7 +542,7 @@ _KNOWN_STATIC_PATHS = {
 # Longest first: "/congress/bills/S.1" is a bill page, "/congress/2026-09-24"
 # a day report.
 _DYNAMIC_PREFIXES = (
-    "/congress/bills/", "/politicians/", "/issue/", "/explore/", "/elections/", "/congress/", "/agencies/",
+    "/congress/bills/", "/politicians/", "/issue/", "/explore/", "/elections/", "/congress/", "/agencies/", "/year/",
 )
 
 

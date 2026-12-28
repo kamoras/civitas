@@ -42,7 +42,7 @@ import type { ActionIssue, ActionIssuesResponse } from "@/types/action";
 import { countIsOfficial } from "@/lib/developing";
 import { CHAMBER_NAME, rollCallHref } from "@/lib/congress";
 import { tabControl } from "@/lib/controlStyles";
-import { OPEN_COMMENTS_HREF, issuesUrl } from "@/lib/routes";
+import { LATEST_YEAR_HREF, OPEN_COMMENTS_HREF, issuesUrl } from "@/lib/routes";
 import AgencyLink from "@/components/agencies/AgencyLink";
 import { exploreHref } from "@/lib/exploreHref";
 import { scrollBehavior } from "@/lib/motion";
@@ -693,46 +693,57 @@ function ActionPageInner() {
               so it tucked 4px under it, and 34px short of the phone's 52px
               one. Solid, like the header: paper, not glass. */}
           <div
-            role="tablist"
-            aria-label="Action Center sections"
             data-sticky-subnav
             className="sticky top-[var(--header-shown-h,var(--header-height))] z-30 -mx-4 mb-8 mt-6 flex gap-0 overflow-x-auto overflow-y-hidden border-b border-white/15 bg-surface-base px-4 sm:mx-0 sm:px-0"
-            onKeyDown={(e) => {
-              const tabs = TABS.map((t) => t.id);
-              const idx = tabs.indexOf(activeTab);
-              if (e.key === "ArrowRight") {
-                e.preventDefault();
-                setActiveTab(tabs[(idx + 1) % tabs.length]);
-              } else if (e.key === "ArrowLeft") {
-                e.preventDefault();
-                setActiveTab(tabs[(idx - 1 + tabs.length) % tabs.length]);
-              } else if (e.key === "Home") {
-                e.preventDefault();
-                setActiveTab(tabs[0]);
-              } else if (e.key === "End") {
-                e.preventDefault();
-                setActiveTab(tabs[tabs.length - 1]);
-              }
-            }}
           >
-            {TABS.map((tab) => (
-              <button
-                key={tab.id}
-                role="tab"
-                id={`tab-${tab.id}`}
-                aria-selected={activeTab === tab.id}
-                // Only the selected tab's panel is rendered, so only it can
-                // name one; the others would point at an id that isn't there.
-                aria-controls={activeTab === tab.id ? `tabpanel-${tab.id}` : undefined}
-                tabIndex={activeTab === tab.id ? 0 : -1}
-                onClick={() => setActiveTab(tab.id)}
-                className={`-mb-px whitespace-nowrap border-b-3 px-3 py-3 font-mono text-small transition-colors sm:px-5 ${tabControl(
-                  activeTab === tab.id
-                )}`}
-              >
-                {tab.label}
-              </button>
-            ))}
+            <div
+              role="tablist"
+              aria-label="Action Center sections"
+              className="flex"
+              onKeyDown={(e) => {
+                const tabs = TABS.map((t) => t.id);
+                const idx = tabs.indexOf(activeTab);
+                if (e.key === "ArrowRight") {
+                  e.preventDefault();
+                  setActiveTab(tabs[(idx + 1) % tabs.length]);
+                } else if (e.key === "ArrowLeft") {
+                  e.preventDefault();
+                  setActiveTab(tabs[(idx - 1 + tabs.length) % tabs.length]);
+                } else if (e.key === "Home") {
+                  e.preventDefault();
+                  setActiveTab(tabs[0]);
+                } else if (e.key === "End") {
+                  e.preventDefault();
+                  setActiveTab(tabs[tabs.length - 1]);
+                }
+              }}
+            >
+              {TABS.map((tab) => (
+                <button
+                  key={tab.id}
+                  role="tab"
+                  id={`tab-${tab.id}`}
+                  aria-selected={activeTab === tab.id}
+                  // Only the selected tab's panel is rendered, so only it can
+                  // name one; the others would point at an id that isn't there.
+                  aria-controls={activeTab === tab.id ? `tabpanel-${tab.id}` : undefined}
+                  tabIndex={activeTab === tab.id ? 0 : -1}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`-mb-px whitespace-nowrap border-b-3 px-3 py-3 font-mono text-small transition-colors sm:px-5 ${tabControl(
+                    activeTab === tab.id
+                  )}`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            {/* A page of its own, so a link beside the tabs, not one of them. */}
+            <Link
+              href={LATEST_YEAR_HREF}
+              className={`-mb-px whitespace-nowrap border-b-3 px-3 py-3 font-mono text-small transition-colors sm:px-5 ${tabControl(false)}`}
+            >
+              The year
+            </Link>
           </div>
 
           {/* Tab panels */}

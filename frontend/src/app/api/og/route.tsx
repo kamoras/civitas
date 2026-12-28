@@ -1308,8 +1308,8 @@ async function yearImage(year: number) {
   if (!review)
     return genericCard({
       section: "The year",
-      title: `Congress in ${year}`,
-      description: "A year of Congress, from the official record.",
+      title: `US politics in ${year}`,
+      description: "A year of news, Congress, the president and the courts, on the record.",
       footerLabel: "Public federal records",
     });
   return tileCard({

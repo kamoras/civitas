@@ -100,7 +100,11 @@ export const CALENDAR_HREF = "/elections/calendar";
  */
 export const ELECTIONS_ARCHIVE_HREF = "/elections/archive";
 
-/** A year of Congress and its federal election (app/year/[year]). */
+/** The year in US politics: the year just over, or from December the one
+ *  ending (app/year/page.tsx redirects to it). */
+export const LATEST_YEAR_HREF = "/year";
+
+/** One year of US politics (app/year/[year]). */
 export function yearHref(year: number): string {
   return `/year/${year}`;
 }
@@ -222,11 +226,12 @@ export const SECTIONS = {
   action: {
     label: "Action Center",
     href: ACTION_CENTER_HREF,
-    match: ["/action", "/issue"],
+    match: ["/action", "/issue", "/year"],
     tabs: [
       { key: "today", label: "Today", href: ACTION_CENTER_HREF },
       { key: "ongoing", label: "Ongoing", href: ACTION_CENTER_MONITORS_HREF },
       { key: "archive", label: "Archive", href: ACTION_CENTER_ARCHIVE_HREF },
+      { key: "year", label: "The year", href: LATEST_YEAR_HREF, title: "The year in US politics" },
     ],
   },
   congress: {
@@ -235,7 +240,7 @@ export const SECTIONS = {
     // `/politicians` is every member's, president's and justice's record:
     // most are members, and a president's or justice's page passes its own
     // section to the Navbar (recordTrail).
-    match: ["/congress", "/compare", "/politicians", "/year"],
+    match: ["/congress", "/compare", "/politicians"],
     tabs: [
       // The floor's record, four ways: the Congress so far, and a day, a
       // week or a month of it. PeriodNav draws them (ownToggle), so Day,

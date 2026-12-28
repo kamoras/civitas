@@ -326,13 +326,11 @@ function YearRecord({
         {!isPast && " Recent days open in Today, with every issue from that day."}
       </p>
 
-      {isPast && (
-        <p className="mb-5">
-          <Link href={yearHref(data.year)} className={TEXT_LINK}>
-            Congress in {data.year}, in figures
-          </Link>
-        </p>
-      )}
+      <p className="mb-5">
+        <Link href={yearHref(data.year)} className={TEXT_LINK}>
+          US politics in {data.year}, in figures
+        </Link>
+      </p>
 
       <dl className="grid grid-cols-1 gap-px border border-white/[0.07] bg-white/[0.07] sm:grid-cols-3">
         <div className="bg-surface-base px-4 py-3.5">

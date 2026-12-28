@@ -905,16 +905,24 @@ async def _ingest_scotus_cases(db: Session, client: httpx.AsyncClient) -> int:
             justice_id = justice_map.get((author_last or "").upper())
 
             stored = db.query(ExploreDocument).filter(
-                ExploreDocument.external_id == ext_id
+                # Whichever way its docket was written when it was stored:
+                # "25A312" on the Court's list, "25a312" on Oyez.
+                ExploreDocument.doc_type == case["doc_type"],
+                sa_func.lower(ExploreDocument.external_id) == ext_id.lower(),
             ).first()
             if stored is not None:
                 # The Court posts an opinion after the case is first
                 # stored: the link, author and holding follow it.
-                if case.get("url") and case["url"] != stored.url:
+                # So does what Oyez writes about a case first stored from the
+                # Court's list alone.
+                if case.get("url") and (case["url"] != stored.url
+                                        or len(case.get("body", "")) > len(stored.body or "")):
                     stored.url, stored.summary, stored.body = case["url"], case["summary"], case.get("body", "")
                     stored.politician_name, stored.politician_id = author_name or None, justice_id
                 if case.get("date") and case["date"] != stored.date:
                     stored.date = case["date"]
+                if case.get("identifiers"):
+                    stored.identifiers = json.dumps(case["identifiers"])
                 continue
 
             db.add(ExploreDocument(
@@ -929,6 +937,7 @@ async def _ingest_scotus_cases(db: Session, client: httpx.AsyncClient) -> int:
                 politician_id=justice_id,
                 chamber="Judicial",
                 external_id=ext_id,
+                identifiers=json.dumps(case.get("identifiers") or []),
             ))
             added += 1
 
