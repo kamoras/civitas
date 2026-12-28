@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 
 from app.models import Justice
+from app.pipeline.cache import api_cache_set
 from app.pipeline.analyze.justice_loyalty import Vote, estimates_by_justice, fit, label, president_on
 from app.pipeline.fetch.justice_records import fetch_scdb, fjc_appointments, scdb_president_votes
 from app.pipeline.fetch.justice_votes import CaseVotes
@@ -162,11 +163,18 @@ def test_the_bundle_reads_and_every_row_is_binary():
     assert all(set(v) <= {0, 1} for r in rows.values() for v in r)
 
 
-def test_an_unreadable_scdb_archive_is_none_not_an_empty_release_list(caplog):
+def test_an_unreadable_scdb_archive_is_none_not_an_empty_release_list(db_session, caplog):
     # A 403 from the archive (2026-09-29) read as "no release found".
     with patch("app.pipeline.fetch.justice_records._get", AsyncMock(return_value=None)):
-        assert asyncio.run(fetch_scdb(None, None)) is None
+        assert asyncio.run(fetch_scdb(None, db_session)) is None
     assert "could not be read" in caplog.text
+
+
+def test_an_unreadable_scdb_archive_leaves_the_newest_cached_release(db_session):
+    for key in ("scdb-v2-2025-01", "scdb-v2-2026-01", "scdb-record-terms"):
+        api_cache_set(db_session, "justice_records", key, {"release": key})
+    with patch("app.pipeline.fetch.justice_records._get", AsyncMock(return_value=None)):
+        assert asyncio.run(fetch_scdb(None, db_session)) == {"release": "scdb-v2-2026-01"}
 
 
 def test_the_run_reports_when_loyalty_was_not_measured(db_session):

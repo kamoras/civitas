@@ -14,13 +14,13 @@ import re
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 
-from sqlalchemy import func
 from sqlalchemy.orm import Session, load_only
 
 from app import data_refresh
 from app.models import ExploreDocument, Justice, JusticeVote
 from app.ordinals import RIGHTMOST, rank_shown
 from app.photos import justice_photo
+from app.pipeline.fetch.justice_records import scdb_terms
 from app.readout import mark
 from app.services.explore_keys import public_key
 from app.time_utils import utcnow
@@ -133,8 +133,11 @@ _OPINION_ID = re.compile(r"^scotus-(\d{4})-")
 
 def _awaiting_votes(db: Session, recorded: set[str]) -> list[dict]:
     """The decided cases whose votes no source has entered yet: the signed
-    opinions Explore holds that no stored vote names, in the terms after the
-    Supreme Court Database's (it has every argued case of a term it covers).
+    opinions Explore holds that no stored vote names, but for the terms whose
+    votes the Supreme Court Database supplied (it has every argued case of a
+    term it covers). Asked of the stored record itself, not of the appointer
+    estimate's last term: that stands through an outage, and on 2026-12-28 it
+    said 2025 while Oyez had supplied the votes, hiding every such case.
     Oyez enters votes case by case and can be months behind: on 2026-12-28 it
     had none for 12 of the 58 argued cases decided in 2026, Trump v.
     Slaughter among them, and the page left them out without a word. They
@@ -145,7 +148,7 @@ def _awaiting_votes(db: Session, recorded: set[str]) -> list[dict]:
     which were argued: the Court signs its opinion in an argued case, and
     nearly every unsigned one (per curiam) decides an application or a
     petition without argument."""
-    through = db.query(func.max(Justice.loyalty_through_term)).scalar() or 0
+    complete = scdb_terms(db)
     justices = {j.name: j.id for j in db.query(Justice).options(load_only(Justice.id, Justice.name))}
     # A docket's letter is "25A312" at the Court and "25a312" at Oyez.
     have = {case_id.lower() for case_id in recorded}
@@ -161,7 +164,7 @@ def _awaiting_votes(db: Session, recorded: set[str]) -> list[dict]:
     out = []
     for d in docs:
         m = _OPINION_ID.match(d.external_id or "")
-        if not m or int(m[1]) <= through or d.external_id.lower() in have:
+        if not m or int(m[1]) in complete or d.external_id.lower() in have:
             continue
         out.append({
             "caseId": d.external_id, "name": _case_name(d.title, d), "term": m[1], "decided": d.date,
