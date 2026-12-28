@@ -245,15 +245,19 @@ git reset --hard origin/main
 # started, waits: the marker isn't moved, so the next tick asks again.
 # Override with FORCE_DEPLOY=1.
 if [[ -z "${FORCE_DEPLOY:-}" ]] && command -v gh >/dev/null 2>&1; then
+  # "none" is said by the filter, not read from a null: gh prints a null as
+  # an empty line, the same as a run in progress or a gh that failed. Until
+  # 2026-12-28 this matched "null", so a Dependabot merge at main's tip
+  # never got its CI run and held every deploy until the next push.
   ci_conclusion=$(gh run list --commit "$REMOTE" --workflow CI \
-    --json conclusion --jq '.[0].conclusion' 2>/dev/null || true)
+    --json conclusion --jq 'if length == 0 then "none" else .[0].conclusion end' 2>/dev/null || true)
   case "$ci_conclusion" in
     success) ;;
     failure|cancelled|timed_out|startup_failure)
       log "CI $ci_conclusion for $REMOTE — not deploying (FORCE_DEPLOY=1 to override)"
       exit 1
       ;;
-    null)
+    none)
       # No run at all. A merge made with a workflow's own GITHUB_TOKEN (the
       # Dependabot auto-merge) starts no push run, so start one on main.
       # Only once the commit is older than a tick: an ordinary push's own
