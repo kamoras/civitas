@@ -6,11 +6,11 @@ import logging
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.exc import OperationalError, TimeoutError as SATimeoutError
 from sqlalchemy.orm import Session, selectinload
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from app import comment_periods
 from app.config_definitions import BILL_STAGES, RECENT_FEED_MAX_LIMIT, RECENT_FEED_POOL_MULTIPLIER
@@ -1411,8 +1411,16 @@ def get_timeline(
     if not congress_first_year(1) <= year <= today.year + 1:
         raise HTTPException(status_code=422, detail="Year out of range")
     current_year = today.year
-    current_month = today.month if year == current_year else 12
+    # 0 for another year: none of its months or weeks is under way.
+    current_month = today.month if year == current_year else 0
     current_week_num = today.isocalendar()[1] if year == current_year else 0
+
+    # Every year with an entry, newest first, and the current one: what the
+    # Archive tab offers to open.
+    first_day, last_day = db.query(func.min(TimelineEntry.date), func.max(TimelineEntry.date)).one()
+    years = sorted(
+        {current_year, *(range(int(first_day[:4]), int(last_day[:4]) + 1) if first_day else ())}, reverse=True,
+    )
 
     # All daily entries for the year
     entries = (
@@ -1423,10 +1431,14 @@ def get_timeline(
     )
     entries = without_repeat_leads(entries)
 
-    # Week summaries for the year
+    # Week summaries, by Monday: the week spanning New Year belongs to one
+    # ISO year and has days in both, so neither its year nor its number
+    # finds it from the other one.
     week_summaries = {
-        ws.week_num: ws
-        for ws in db.query(WeekSummary).filter(WeekSummary.year == year).all()
+        ws.start_date: ws
+        for ws in db.query(WeekSummary).filter(
+            WeekSummary.end_date >= f"{year}-01-01", WeekSummary.start_date <= f"{year}-12-31",
+        ).all()
     }
 
     # Month summaries for the year
@@ -1472,20 +1484,18 @@ def get_timeline(
         top_themes = sorted(m_themes.items(), key=lambda x: -x[1])[:5]
 
         # Build week breakdown for this month
-        weeks_in_month: dict[int, list] = {}
+        weeks_in_month: dict[date, list] = {}
         for e in m_entries:
             d = date.fromisoformat(e.date)
-            wnum = d.isocalendar()[1]
-            weeks_in_month.setdefault(wnum, []).append(e)
+            weeks_in_month.setdefault(d - timedelta(days=d.weekday()), []).append(e)
 
         weeks_data = []
         # Sort weeks in descending order
-        for wnum in sorted(weeks_in_month.keys(), reverse=True):
-            w_entries = weeks_in_month[wnum]
-            first_d = date.fromisoformat(w_entries[0].date)
-            monday = first_d - timedelta(days=first_d.weekday())
+        for monday in sorted(weeks_in_month, reverse=True):
+            w_entries = weeks_in_month[monday]
+            wnum = monday.isocalendar()[1]
             sunday = monday + timedelta(days=6)
-            ws = week_summaries.get(wnum)
+            ws = week_summaries.get(monday.isoformat())
             weeks_data.append({
                 "weekNum": wnum,
                 "startDate": monday.isoformat(),
@@ -1515,7 +1525,13 @@ def get_timeline(
     monitors = (
         db.query(NationalMonitor)
         .options(selectinload(NationalMonitor.updates))
-        .filter(NationalMonitor.created_at >= f"{year}-01-01")
+        # Tracked at some point in the year: opened by its end, and opened
+        # or last in the news since its start.
+        .filter(
+            NationalMonitor.created_at < datetime(year + 1, 1, 1),
+            or_(NationalMonitor.created_at >= datetime(year, 1, 1),
+                NationalMonitor.last_article_date >= f"{year}-01-01"),
+        )
         .order_by(NationalMonitor.last_article_date.desc())
         .all()
     )
@@ -1532,6 +1548,8 @@ def get_timeline(
 
     return {
         "year": year,
+        "years": years,
+        "firstDay": entries[-1].date if entries else None,
         "totalDays": len(entries),
         "currentMonth": current_month,
         "currentWeekNum": current_week_num,
@@ -1543,5 +1561,5 @@ def get_timeline(
             "summary": year_summary_row.summary,
             "topAreas": _parse_json_field(year_summary_row.top_policy_areas),
             "entryCount": year_summary_row.entry_count,
-        } if year_summary_row else None,
+        } if year_summary_row and year_summary_row.summary else None,
     }

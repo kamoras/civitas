@@ -7,11 +7,18 @@ import { retryKeepingFocus } from "@/lib/tabFocus";
 import { fetchTimeline } from "@/lib/api";
 import { formatUtcDate, formatWeekRange, policyAreaLabel, safeHref } from "@/lib/formatting";
 import { SECTION_HEADING, TEXT_LINK } from "@/components/action/IssueEnrichment";
-import type { TimelineEntry, TimelineMonth, TimelineWeek, UpcomingEvent } from "@/lib/api";
+import { BOXED_CONTROL } from "@/lib/controlStyles";
+import type {
+  TimelineEntry,
+  TimelineMonth,
+  TimelineResponse,
+  TimelineWeek,
+  UpcomingEvent,
+} from "@/lib/api";
 import { TYPE } from "@/lib/typeStyles";
 
 /*
-  The year so far: each day's top issue, grouped by month and week, with the
+  One year, the current one unless the reader picks another: each day's top issue, grouped by month and week, with the
   period summaries the pipeline writes. Set in the records style — hairline
   rows and small mono headers — where it used to be purple panels.
 
@@ -200,8 +207,64 @@ function ComingUp({ events, asOf }: { events: UpcomingEvent[]; asOf: number }) {
   );
 }
 
-export default function TimelineTab(handlers: Handlers) {
-  const request = useAsyncData("action-timeline", fetchTimeline);
+function YearPicker({
+  years,
+  selected,
+  onSelect,
+}: {
+  years: number[];
+  selected: number;
+  onSelect: (year: number) => void;
+}) {
+  return (
+    <div role="group" aria-label="Year" className="mb-5 flex flex-wrap gap-2">
+      {years.map((y) => (
+        <button
+          key={y}
+          onClick={() => onSelect(y)}
+          aria-pressed={y === selected}
+          className={`min-h-11 border px-4 font-mono text-small tabular-nums transition-colors ${
+            y === selected ? BOXED_CONTROL.selected : BOXED_CONTROL.unselected
+          }`}
+        >
+          {y}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export default function TimelineTab({
+  year,
+  onSelectYear,
+  ...handlers
+}: {
+  /** The year in the address bar; null for the current one. */
+  year: number | null;
+  onSelectYear: (year: number) => void;
+} & Handlers) {
+  const request = useAsyncData(`action-timeline:${year ?? "current"}`, () =>
+    fetchTimeline(year ?? undefined)
+  );
+  // Kept from the last answer, so the picker (and focus on it) stays put
+  // while another year loads.
+  const [years, setYears] = useState<number[]>([]);
+  const answered = request.data?.years;
+  if (answered && answered.length > 0 && answered !== years) setYears(answered);
+  const shown = year ?? request.data?.year ?? years[0];
+
+  return (
+    <div>
+      {years.length > 1 && <YearPicker years={years} selected={shown} onSelect={onSelectYear} />}
+      <YearRecord request={request} {...handlers} />
+    </div>
+  );
+}
+
+function YearRecord({
+  request,
+  ...handlers
+}: { request: ReturnType<typeof useAsyncData<TimelineResponse>> } & Handlers) {
   // Read once, so the "in N days" figures don't change on a re-render.
   const [asOf] = useState(() => Date.now());
 
@@ -249,12 +312,17 @@ export default function TimelineTab(handlers: Handlers) {
   const pastMonths = months.filter((m) => !m.isCurrent);
   const activeMonitors = monitors.filter((m) => m.status === "active").length;
   const top = topThemes[0];
+  const isPast = data.years.length > 0 && data.year < data.years[0];
 
   return (
     <div>
       <p className="mb-5 max-w-2xl font-sans text-body leading-relaxed text-ink-lo">
-        Each day&apos;s top issue since January, with a summary of each finished week and month.
-        Recent days open in Today, with every issue from that day.
+        Each day&apos;s top issue{" "}
+        {data.firstDay
+          ? `since ${formatUtcDate(data.firstDay, { month: "long", day: "numeric", year: "numeric" })}`
+          : `of ${data.year}`}
+        , with a summary of each finished week and month.
+        {!isPast && " Recent days open in Today, with every issue from that day."}
       </p>
 
       <dl className="grid grid-cols-1 gap-px border border-white/[0.07] bg-white/[0.07] sm:grid-cols-3">
@@ -281,9 +349,12 @@ export default function TimelineTab(handlers: Handlers) {
           <dt className="font-mono text-small text-ink-min">Concerns tracked</dt>
           <dd className={`${TYPE.section} mt-1.5 tabular-nums`}>
             {monitors.length} {/* Parenthesised: run together, "1 0 active" read as one number. */}
-            <span className="font-sans text-small font-normal text-ink-lo">
-              ({activeMonitors} active)
-            </span>
+            {/* Active today, which says nothing about a past year. */}
+            {!isPast && (
+              <span className="font-sans text-small font-normal text-ink-lo">
+                ({activeMonitors} active)
+              </span>
+            )}
           </dd>
         </div>
       </dl>
@@ -314,7 +385,7 @@ export default function TimelineTab(handlers: Handlers) {
       {pastMonths.length > 0 && (
         <section aria-labelledby="earlier-heading" className="mt-10">
           <h2 id="earlier-heading" className={SECTION_HEADING}>
-            Earlier this year
+            {isPast ? "Month by month" : "Earlier this year"}
           </h2>
           <ul>
             {pastMonths.map((month) => (

@@ -452,6 +452,32 @@ describe("MemberScorecard", () => {
     expect(screen.queryByText(/District 0|TN-0/)).not.toBeInTheDocument();
   });
 
+  it("states the years of service the API sends, in place of a count", async () => {
+    render(
+      <main>
+        <MemberScorecard
+          member={member}
+          chamber="house"
+          breakdown={breakdown}
+          district={2}
+          stateName="Tennessee"
+          committees={[]}
+          boxes={
+            {
+              committees: { count: 0, line: "No committee seats on file", posts: [], items: [] },
+              tenure: "in the House since 2026, and 2007 to 2025",
+            } as unknown as MemberBoxes
+          }
+        />
+      </main>
+    );
+    await screen.findByText("H.R. 8800");
+    expect(
+      screen.getByText(/Republican · in the House since 2026, and 2007 to 2025/)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/7 years in office/)).not.toBeInTheDocument();
+  });
+
   it("links Congress.gov by the member's Bioguide id, and not at all without one", async () => {
     const { unmount } = renderCard();
     expect(screen.queryByRole("link", { name: /Congress\.gov/ })).not.toBeInTheDocument();

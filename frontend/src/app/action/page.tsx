@@ -596,6 +596,17 @@ function ActionPageInner() {
     latest ? { key: "action-issues:latest", data: latest } : undefined
   );
 
+  // The Archive's year, in the address bar like Today's day, so a past
+  // year has a link. None is the current year.
+  const paramYear = searchParams.get("year");
+  const archiveYear = paramYear && /^\d{4}$/.test(paramYear) ? Number(paramYear) : null;
+  const selectYear = useCallback(
+    (year: number) => {
+      replaceUrl(`/action?tab=timeline&year=${year}`);
+    },
+    [replaceUrl]
+  );
+
   const selectDate = useCallback(
     (d: string | null) => {
       setIssueLink(null);
@@ -745,6 +756,8 @@ function ActionPageInner() {
             )}
             {activeTab === "timeline" && (
               <TimelineTab
+                year={archiveYear}
+                onSelectYear={selectYear}
                 onOpenDay={openDay}
                 onOpenMonitor={openMonitor}
                 openableDates={request.data ? (request.data.availableDates ?? []) : null}

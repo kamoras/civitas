@@ -14,21 +14,26 @@ the group ("88% of Oregon Democrats approve").
 Read path only: ORM reads and string templates.
 """
 
+import json
+
 from sqlalchemy.orm import Session
 
 from app.election_calendar import class_up, senator_class
 from app.election_phase import active_election
 from app.live_results.sync import elected_congress_sits
 from app.config_definitions import BILL_STAGES
-from app.models import PresidentialSupport
+from app.models import ApiCache, PresidentialSupport
 from app.peer_comparison import SUPPORT_RULE
 from app.pipeline.analyze.member_figures import SUBSTANTIVE_BILL_TYPES
+from app.pipeline.fetch.congress import member_detail_cache_key
 from app.readout import compact_money, seat_name
 from app.score_display import shown_share
 from app.services.congress_service import bill_label
 from app.services.constituent_survey import survey_year
 from app.services.record_cards import long_date
 from app.services.presidential_support_service import summary as support_summary
+from app.tenure import HOUSE, SENATE, chamber_terms, service_line, service_spans
+from app.time_utils import utcnow
 
 _PLURAL = {"D": "Democrats", "R": "Republicans", "I": "independents"}
 _ADJECTIVE = {"D": "Democratic", "R": "Republican"}
@@ -87,6 +92,25 @@ def committees_box(committees: list[dict]) -> dict:
     posts = [f"{c['title']}, {c['name']}" for c in items if c["title"]]
     line = _plural(len(items), "committee") if items else "No committee seats on file"
     return {"count": len(items), "line": " · ".join([line, *posts]), "posts": posts, "items": items}
+
+
+def tenure_line(db: Session, branch: str, entity) -> str | None:
+    """The header's tenure ("in the Senate since 2026, and 2007 to 2025"),
+    from the member's Congress.gov record as the pipeline stored it. None
+    for a member who has left, or whose record isn't stored or doesn't
+    show the current term: the page then gives the years served."""
+    if not entity.is_current or not entity.bioguide_id:
+        return None
+    row = db.query(ApiCache.data_json).filter(
+        ApiCache.tier == "congress", ApiCache.cache_key == member_detail_cache_key(entity.bioguide_id)).first()
+    try:
+        detail = json.loads(row[0]) if row else None
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(detail, dict):
+        return None
+    chamber = SENATE if branch == "senate" else HOUSE
+    return service_line(service_spans(chamber_terms(chamber, detail), utcnow().year), chamber)
 
 
 def ballot_line(db: Session, branch: str, entity, on_ballot: dict | None, seat_race: dict | None) -> dict | None:
@@ -355,6 +379,7 @@ def boxes(db: Session, branch: str, entity, identity: dict, scorecard: dict | No
     district = identity.get("district") if branch == "house" else None
     return {
         "committees": committees_box(identity.get("committees") or []),
+        "tenure": tenure_line(db, branch, entity),
         "ballot": ballot_line(db, branch, entity, on_ballot, seat_race),
         "fundingElectionYear": getattr(entity, "funding_election_year", None),
         "money": money_box(scorecard.get("funding"), getattr(entity, "funding_election_year", None)),

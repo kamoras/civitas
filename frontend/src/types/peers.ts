@@ -43,6 +43,9 @@ export interface PeerMeasure {
   word: string | null;
   sentence: string | null;
   thin: boolean;
+  /** The caption for a member who joined partway through this Congress, whose
+   *  count isn't compared; null otherwise, absent from an older backend. */
+  notCompared?: string | null;
   /** The strip's right end (on the measure's scale), its two ends as
    *  printed, and the tick's label ("11% seat average"); the internal
    *  /peers route's (peer_comparison.with_drawing). */
@@ -120,7 +123,8 @@ export interface ChamberMeasure {
   n: number;
   source: { name: string; url: string };
   points: ChamberPoint[];
-  /** The three members furthest above, and below, the figure expected for them. */
+  /** Up to three members furthest above, and below, the figure expected for
+   *  them: enough record to compare, and never part of a tie. */
   mostAbove: ChamberPoint[];
   mostBelow: ChamberPoint[];
   /** Votes with the president: each party's median, drawn in place of a

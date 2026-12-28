@@ -3206,12 +3206,26 @@ Produce a JSON object:
 Use only information from the stories above. Be factual and neutral."""
 
 
+# The most entries a period summary's prompt holds: a whole month's days.
+_PERIOD_REVIEW_MAX_ENTRIES = 31
+
+
+def _spread_over_period(entries: list, limit: int = _PERIOD_REVIEW_MAX_ENTRIES) -> list:
+    """Up to `limit` of a period's entries, evenly spaced from the first to
+    the last. The first 30 were used until 2026-12, so a year's summary was
+    written from the first month the timeline holds."""
+    if len(entries) <= limit:
+        return list(entries)
+    last = len(entries) - 1
+    return [entries[round(i * last / (limit - 1))] for i in range(limit)]
+
+
 def _generate_period_summary(label: str, entries: list, cache_key: dict, db: "Session") -> dict:
     """LLM-generate a summary for a week/month/year period."""
 
     entries_text = "\n".join(
         f"- [{e.date}] {e.title}: {e.summary[:120]}"
-        for e in entries[:30]
+        for e in _spread_over_period(entries)
     )
     user_prompt = _PERIOD_REVIEW_PROMPT.format(label=label, entries_text=entries_text)
 
@@ -3426,7 +3440,8 @@ def generate_period_summaries(today_str: str, db: "Session") -> None:
         db.add(YearSummary(
             year=yr,
             summary=llm["summary"],
-            top_policy_areas=_json.dumps(llm["topAreas"] or computed_areas),
+            # Counted over every day, where the model read a sample.
+            top_policy_areas=_json.dumps(computed_areas or llm["topAreas"]),
             entry_count=len(year_entries),
         ))
         db.commit()

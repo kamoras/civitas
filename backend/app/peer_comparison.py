@@ -25,20 +25,24 @@ import logging
 import math
 import statistics
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.measures import BY_KEY, MEASURES, Measure, alignment_facts, bill_facts, past_committee
-from app.models import Representative, ScoreSnapshot, Senator
+from app.models import Representative, RollCall, RollCallPosition, ScoreSnapshot, Senator
 from app.ordinals import rank_shown
 from app.pipeline.analyze.member_figures import _seat_pvi, scoring_version
+from app.pipeline.fetch.congress import congress_first_year
 from app.readout import mark
 from app.score_keeping import load_breakdown
 from app.score_display import shown_share, thin_dimensions
+from app.services.member_positions import roll_call_member_ids
 from app.services.presidential_support_service import METHOD as SUPPORT_METHOD
 from app.services.presidential_support_service import chamber_view as support_chamber_view
+from app.services.record_cards import long_date
 from app.services.representative_service import get_representative_score_breakdown
 from app.services.senator_service import get_senator_score_breakdown
 from app.time_utils import congress_in_session
@@ -50,7 +54,8 @@ logger = logging.getLogger(__name__)
 # needs. Conventions, not fitted values: CEL's "exceeds / meets / below
 # expectations" shape with the quartiles and deciles a reader already knows.
 # A row whose own record is shorter than `minRecord` (party-line votes, for
-# breaks) draws no word, as does one whose dimension the pipeline graded "low".
+# breaks) draws no word, as does one whose dimension the pipeline graded "low", and
+# the bills count of a member who joined partway through the Congress.
 RULE = {"wellOutside": [10, 90], "outside": [25, 75], "wellGapSd": 1.0, "minRecord": 20}
 
 _PARTY_PLURAL = {"D": "Democrats", "R": "Republicans"}
@@ -60,6 +65,45 @@ _PARTY_PLURAL = {"D": "Democrats", "R": "Republicans"}
 # doesn't see (a reference file the API recomputes against).
 _CACHE_TTL_S = 3600
 _cache: dict[str, tuple[tuple, float, list[dict]]] = {}
+
+
+# The measure that is a running count over this Congress: a member who took
+# the seat partway through has had less time to add to it, so it isn't set
+# against members who served all of it. The others are shares and rates.
+_COUNT_OVER_CONGRESS = "billsMoved"
+# A member seated up to this many days after the chamber's start is compared
+# as usual: an oath taken a few days late costs almost none of a two-year
+# Congress. A convention, not a measured cut.
+_PARTWAY_GRACE = timedelta(days=30)
+
+
+def _after_grace(day: str, first: str) -> bool:
+    return date.fromisoformat(day[:10]) - date.fromisoformat(first[:10]) > _PARTWAY_GRACE
+
+
+def joined_partway(db: Session, chamber: str) -> dict[str, str]:
+    """{member id: the sentence's opening} for each serving member who took
+    the seat more than _PARTWAY_GRACE after this Congress began. The House
+    from the Clerk's sworn-in dates, counted from the first of this Congress's. No source gives a
+    senator's date, so the Senate from its roll calls, which list every
+    sitting senator, voting or not, counted from the Congress's first roll
+    call to the first that lists the senator."""
+    congress = settings.CURRENT_CONGRESS
+    if chamber == "house":
+        convened = date(congress_first_year(congress), 1, 3).isoformat()
+        sworn = {i: d[:10] for i, d in db.query(Representative.id, Representative.sworn_date).filter(
+            Representative.is_current.is_(True), Representative.sworn_date >= convened)}
+        first = min(sworn.values(), default=None)
+        return {i: f"Joined the House on {long_date(d)}" for i, d in sworn.items()
+                if _after_grace(d, first)}
+    seen = dict(db.query(RollCallPosition.member_id, func.min(RollCall.date)).join(
+        RollCall, RollCall.id == RollCallPosition.roll_call_id).filter(
+        RollCall.chamber == chamber, RollCall.congress == congress).group_by(RollCallPosition.member_id))
+    first = min(seen.values(), default=None)
+    ids = [i for (i,) in db.query(Senator.id).filter(Senator.is_current.is_(True))]
+    voters = roll_call_member_ids(db, chamber, congress, {i: i for i in ids}) if seen else {}
+    return {i: f"First listed on a Senate roll call on {long_date(seen[lis])}"
+            for i, lis in voters.items() if lis in seen and _after_grace(seen[lis], first)}
 
 
 def _model(chamber: str):
@@ -84,16 +128,18 @@ def _live_breakdown(db: Session, chamber: str, member_id: str) -> dict | None:
 
 def chamber_rows(db: Session, chamber: str) -> list[dict]:
     """Every serving member of `chamber`: {id, name, party, caucus, state,
-    district, thin, facts}, from the facts the pipeline stored for
-    them. Cached per process while the chamber's rows are unchanged."""
+    district, thin, facts, partway (joined_partway)}, from the facts the
+    pipeline stored for them. Cached per process while the
+    chamber's rows are unchanged."""
     model = _model(chamber)
     count, newest = db.query(func.count(model.id), func.max(model.updated_at)).filter(
         model.is_current.is_(True)).one()
-    key = (count, str(newest), scoring_version())
+    key = (count, str(newest), scoring_version(), settings.CURRENT_CONGRESS)
     hit = _cache.get(chamber)
     if hit and hit[0] == key and time.monotonic() - hit[1] < _CACHE_TTL_S:
         return hit[2]
     rows = []
+    partway = joined_partway(db, chamber)
     for m in db.query(model).filter(model.is_current.is_(True)).all():
         kept, _ = load_breakdown(m)
         dims = kept or _live_breakdown(db, chamber, m.id) or {}
@@ -107,6 +153,7 @@ def chamber_rows(db: Session, chamber: str) -> list[dict]:
             "district": getattr(m, "district", None),
             "thin": thin_dimensions(_confidence(m)),
             "facts": facts,
+            "partway": partway.get(m.id),
         })
     _cache[chamber] = (key, time.monotonic(), rows)
     return rows
@@ -275,6 +322,23 @@ _LESS = {"smallGifts": "had a smaller share", "pacMoney": "took a smaller share"
          "breaks": "broke less often", "billsMoved": "moved fewer"}
 
 
+def _short_record(measure: Measure, r: dict) -> bool:
+    """Whether a member's own record is too short to set the measure's
+    figure against others': a dimension graded "low", under `minRecord`
+    party-line votes, or a count over a Congress joined partway."""
+    return (measure.dimension in r["thin"]
+            or (measure.key == "breaks" and (measure.record(r["facts"]) or 0) < RULE["minRecord"])
+            or (measure.key == _COUNT_OVER_CONGRESS and bool(r.get("partway"))))
+
+
+def _furthest(ranked: list[dict], n: int = 3) -> list[dict]:
+    """The first `n` of `ranked`, never part of a tie: with dozens of
+    members on the same figure, naming three of them would be arbitrary."""
+    if len(ranked) <= n:
+        return ranked
+    return [e for e in ranked[:n] if e["gap"] != ranked[n]["gap"]]
+
+
 def _row(measure: Measure, me: dict, peers: list[dict], chamber: str, group: str) -> dict:
     facts = me["facts"]
     value = measure.value(facts)
@@ -318,9 +382,10 @@ def _row(measure: Measure, me: dict, peers: list[dict], chamber: str, group: str
         "word": None,
         "sentence": None,
         "thin": True,
+        # Why the figure isn't compared, where that isn't a short record.
+        "notCompared": None,
     }
-    thin = (value is None or len(values) < RULE["minRecord"] or measure.dimension in me["thin"]
-            or (measure.key == "breaks" and (record or 0) < RULE["minRecord"]))
+    thin = value is None or len(values) < RULE["minRecord"] or _short_record(measure, me)
     if value is None:
         return row
     others = [v for i, v in pairs if i != me["id"]]
@@ -331,6 +396,12 @@ def _row(measure: Measure, me: dict, peers: list[dict], chamber: str, group: str
     fact = _FACT[measure.key].format(shown=row["shown"], rate=axis_figure(measure.unit, value))
     if measure.key == "billsMoved":
         fact = fact[0].upper() + fact[1:]
+    if measure.key == _COUNT_OVER_CONGRESS and me.get("partway"):
+        # The figure alone: no place among members who had the whole Congress.
+        row["sentence"] = (f"{fact} {me['partway']}, partway through this Congress, so the count isn't "
+                           "compared with members who served all of it.")
+        row["notCompared"] = row["sentence"]
+        return row
     n_side, verb = (more, _MORE[measure.key]) if pct <= 50 else (less, _LESS[measure.key])
     row.update({
         "percentile": round(pct, 1),
@@ -384,9 +455,10 @@ def with_drawing(db: Session, member_id: str, result: dict) -> dict:
 def chamber_measures(db: Session, chamber: str) -> dict:
     """The whole chamber, measure by measure, for the measures page (no
     rank: a sort is a fact, a rank a verdict). Per measure: every member's
-    figure, the median, and the three members furthest above and below the
+    figure, the median, and up to three members furthest above and below the
     figure expected for them (their seat's where the pipeline has one, else
-    the chamber median), as names with figures. Each point carries its place
+    the chamber median), as names with figures: only members with enough
+    record to compare, and never part of a tie. Each point carries its place
     on that one measure's strip ("3rd highest of 100") for the hover label:
     a position on one figure, never an order of members by a judgment, and
     nothing on the page is sorted by it. Per member: the plain
@@ -409,7 +481,10 @@ def chamber_measures(db: Session, chamber: str) -> dict:
                     "rank": rank_shown(v, values)}
 
         entries = [entry(r, v) for r, v in points]
-        ranked = sorted((e for e in entries if e["gap"] is not None), key=lambda e: e["gap"])
+        # Named as furthest only on a record long enough to compare.
+        short = {r["id"] for r, _ in points if _short_record(m, r)}
+        ranked = sorted((e for e in entries if e["gap"] is not None and e["id"] not in short),
+                        key=lambda e: e["gap"])
         out.append({
             "key": m.key, "label": m.label, "question": m.question, "why": m.why,
             "direction": m.direction, "unit": m.unit,
@@ -417,8 +492,8 @@ def chamber_measures(db: Session, chamber: str) -> dict:
             "medianShown": None if median is None else axis_figure(m.unit, median),
             **_axis(m.unit, values + ([median] if median is not None else [])),
             "points": sorted(entries, key=lambda e: e["value"]),
-            "mostAbove": [e for e in reversed(ranked[-3:]) if e["gap"] > 0],
-            "mostBelow": [e for e in ranked[:3] if e["gap"] < 0],
+            "mostAbove": [e for e in _furthest(ranked[::-1]) if e["gap"] > 0],
+            "mostBelow": [e for e in _furthest(ranked) if e["gap"] < 0],
         })
     members = []
     for r in rows:
@@ -560,6 +635,9 @@ NONE_STANDS_OUT_WHY = ("A figure is picked only when it is in the top or bottom 
                        "and far from what is expected. None is.")
 
 
+SOME_NOT_COMPARED = "No measure with enough record to compare stands out."
+
+
 def standout(measures: list[dict]) -> dict | None:
     """The measure that stands out: the one furthest from the middle of its
     peers, in percentile terms, among those whose word is a "well" word;
@@ -571,8 +649,10 @@ def standout(measures: list[dict]) -> dict | None:
 def stands_out(measures: list[dict]) -> tuple[str, str]:
     """The one line above the stack and why it was picked: the standout
     measure with its own reason to care; else that the member is close to
-    peers on every measure, and the rule."""
+    peers on every measure (or, where one couldn't be compared, that none
+    of the rest stands out), and the rule."""
     top = standout(measures)
     if top is None:
-        return "Close to peers on every measure.", NONE_STANDS_OUT_WHY
+        compared = all(m.get("word") for m in measures)
+        return "Close to peers on every measure." if compared else SOME_NOT_COMPARED, NONE_STANDS_OUT_WHY
     return f"{top['label']}: {top['sentence']}", f"{STANDS_OUT_WHY} {top['why']}"

@@ -734,7 +734,8 @@ class _PersonDetailBase(CamelModel):
     bioguide_id: str | None = Field(None, description="The member's Biographical Directory id (Congress.gov's)")
     state: str
     party: Literal["D", "R", "I"]
-    years_in_office: int = Field(description="Whole years in this chamber")
+    years_in_office: int = Field(description="Years served in this chamber, by the calendar years of the member's terms; "
+                                             "time out of the chamber isn't counted")
     initials: str
     leadership_title: str | None = Field(None, description="A party leadership post, if the member holds one")
     committees: list[CommitteeSchema] = []
@@ -793,7 +794,8 @@ class MemberRowSchema(CamelModel):
     name: str
     state: str
     party: Literal["D", "R", "I"]
-    years_in_office: int = Field(description="Whole years in this chamber")
+    years_in_office: int = Field(description="Years served in this chamber, by the calendar years of the member's terms; "
+                                             "time out of the chamber isn't counted")
     initials: str
     representation_score: RecordQualitySchema
     total_raised: float = Field(description="All receipts of the most recent completed election campaign, in dollars")
@@ -1287,7 +1289,10 @@ class PublicPeerMeasureSchema(_PublicModel):
                                          'below peers", by rule; null when thin')
     sentence: str | None = Field(description="One template sentence: the fact and how many peers sit beyond it")
     thin: bool = Field(description="Too little record for a word: fewer than rule.minRecord peers or party-line "
-                                   "votes, or a part of the record graded low")
+                                   "votes, a part of the record graded low, or a bills count for a member who "
+                                   "joined partway through this Congress")
+    not_compared: str | None = Field(default=None, description="Why the figure isn't compared with peers', when "
+                                                               "the member joined partway through this Congress")
     gap_sd: float | None = Field(default=None, description="(value - expected) / the peers' standard deviation")
 
 

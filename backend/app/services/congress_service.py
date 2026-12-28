@@ -209,8 +209,16 @@ def _vote(rc: RollCall, shaped: dict | None = None) -> dict:
     }
 
 
+def _measure_key(e: CongressEvent) -> tuple:
+    """The measure an entry is about. A bill number starts over with each
+    Congress; an entry naming none stands for itself."""
+    return (congress_of_date(e.date), e.bill_id) if e.bill_id else (e.date, e.chamber, e.seq)
+
+
 def _counts(events: list[CongressEvent], votes: list[RollCall]) -> dict:
-    passed = [e for e in events if e.kind == "passed"]
+    """One chamber's totals. A bill it passed and later agreed to again, as
+    the other chamber amended it, is one bill passed."""
+    passed = {_measure_key(e): e for e in events if e.kind == "passed"}.values()
     return {
         "recordVotes": len(votes),
         "billsPassed": sum(1 for e in passed if not is_resolution(e.bill_id)),
@@ -694,12 +702,14 @@ def _passed_bills(events: list[CongressEvent]) -> tuple[list[dict], list[dict]]:
     """(measures that have now passed both chambers, bills that passed one)
     among the period's Digest events, each in the order the Digest gives
     them. A bill that passed its first chamber and then its second in the
-    same period is listed once, as through both."""
+    same period is listed once, as through both. So is one the second chamber
+    amended and the first then concurred in, under the later vote."""
     passed = sorted((e for e in events if e.kind == "passed"), key=lambda e: (e.date, e.seq))
-    both = [_event(e) for e in passed if passed_both_chambers(e.bill_id, e.chamber, e.text)]
-    cleared = {b["billId"] for b in both}
+    through = [e for e in passed if passed_both_chambers(e.bill_id, e.chamber, e.text)]
+    last = {_measure_key(e): e for e in through}
+    both = [_event(e) for e in through if last[_measure_key(e)] is e]
     one = [_event(e) for e in passed
-           if not is_resolution(e.bill_id) and e.bill_id and e.bill_id not in cleared
+           if not is_resolution(e.bill_id) and e.bill_id and _measure_key(e) not in last
            and not passed_both_chambers(e.bill_id, e.chamber, e.text)]
     return both, one
 

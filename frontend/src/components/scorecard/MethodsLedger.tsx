@@ -218,9 +218,9 @@ export default function MethodsLedger({
           Every figure on this page is read from public sources by fixed rules, with no model
           judging the member, and refreshed each night. &ldquo;Record behind it&rdquo; says how much
           record the figures rest on (full, partial or thin, by fixed counts of votes, bills and
-          donors; where those counts fall is a convention, not a measurement). Years in office, in
-          the header, count from the start of the member&apos;s first term in this chamber on the
-          member&apos;s Congress.gov record.{" "}
+          donors; where those counts fall is a convention, not a measurement). Years of service, in
+          the header, are the member&apos;s terms in this chamber on their Congress.gov record; time
+          out of the chamber isn&apos;t counted.{" "}
           <Link href="/about/scores" className="text-signal-cyan underline underline-offset-2">
             How each figure is measured
           </Link>

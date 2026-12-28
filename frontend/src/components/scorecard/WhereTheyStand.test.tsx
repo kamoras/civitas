@@ -229,6 +229,33 @@ describe("a whole-number measure", () => {
     expect(screen.getAllByRole("table")).toHaveLength(1);
   });
 
+  it("says why a count isn't compared, and how short a thin one is", () => {
+    const reason =
+      "0 of 3 bills got past committee. Joined the House on November 12, 2026, partway through this Congress, so the count isn't compared with members who served all of it.";
+    const { rerender } = render(
+      <WhereTheyStand
+        memberId="pat-lee"
+        name="Pat Lee"
+        chamber="house"
+        initial={one({ ...BILLS, thin: true, word: null, sentence: reason, notCompared: reason })}
+      />
+    );
+    expect(screen.getByText(reason)).toBeInTheDocument();
+    expect(screen.queryByText(/Not enough record/)).toBeNull();
+    rerender(
+      <WhereTheyStand
+        key="thin"
+        memberId="pat-lee"
+        name="Pat Lee"
+        chamber="house"
+        initial={one({ ...BILLS, thin: true, word: null, record: 1 })}
+      />
+    );
+    expect(
+      screen.getByText("Not enough record yet to compare (1 bill sponsored).")
+    ).toBeInTheDocument();
+  });
+
   it("keeps the strip for a response without the unit", () => {
     const noUnit = { ...BILLS, unit: undefined } as unknown as PeerMeasure;
     const { container } = render(

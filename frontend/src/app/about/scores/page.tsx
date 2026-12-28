@@ -214,7 +214,9 @@ export default function ScoresChapter() {
               peers&rdquo; outside the middle half; otherwise &ldquo;near peers&rdquo;. These cut
               points are conventions. The words say above or below, never better or worse; each
               figure says which way is higher. A figure with fewer than 20 peers or party-line votes
-              behind it gets no word.
+              behind it gets no word. Neither does the count of bills past committee for a member
+              who joined more than 30 days into this Congress: they had less time to move a bill
+              than the members beside them.
             </P>
           </Box>
           <Box
