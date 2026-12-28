@@ -8,6 +8,12 @@ export function parseYear(segment: string | null): number | null {
   return segment && /^[1-9]\d{3}$/.test(segment) ? Number(segment) : null;
 }
 
+/** The year in a sentence or two for a card or a search result, which are read
+ *  away from the page: a year still running, or still being counted, says so. */
+export function yearSummary(review: Pick<YearReview, "status" | "sentence">): string {
+  return [review.status, review.sentence].filter(Boolean).join(" ");
+}
+
 /** A year's page, or null when no day of it is on record. An outage throws
  *  (fetchRecord), so a shared link isn't answered with a 404. */
 export async function fetchYear(segment: string): Promise<YearReview | null> {

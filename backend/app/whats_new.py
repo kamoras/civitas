@@ -22,6 +22,11 @@ When, at most (post_whats_new, hourly from the scheduler):
     than the median day of the TYPICAL_DAYS before today. A feature post
     then never makes a busy day busier, and the cap moves with the other
     posting rules rather than being typed here (AGENTS.md §3a);
+  - except from an entry's optional `post_by`, the last UTC day its news
+    still fits (a year's page, before the year is out): from that day on the busy
+    day rule no longer holds it, and until it is posted it goes ahead of
+    newer entries. The other rules still apply, so it never goes out before
+    its page loads;
   - only an entry released within ANNOUNCE_WITHIN: one that waited longer
     is no longer news and stays on /changelog unposted. That is also the
     backfill: on the day this shipped, entries from the fortnight before
@@ -121,13 +126,21 @@ def busy_day_cap(db: Session, now: datetime) -> float:
     return statistics.median(counts.values())
 
 
+def _last_call(entry: dict, now: datetime) -> bool:
+    """Whether the entry's `post_by` day has come (module docstring)."""
+    return "post_by" in entry and now.date() >= date.fromisoformat(entry["post_by"])
+
+
 def _due(db: Session, now: datetime) -> list[dict]:
+    """The entries that may be posted: one with a `post_by` first, then
+    newest first."""
     today = now.date()
-    return [
+    due = [
         e for e in entries()
         if today - ANNOUNCE_WITHIN <= date.fromisoformat(e["date"]) <= today
         and not broadcast.was_published(db, _subject(e))
     ]
+    return sorted(due, key=lambda e: "post_by" not in e)
 
 
 def page_status(entry: dict) -> int | None:
@@ -162,6 +175,8 @@ def post_whats_new(db: Session) -> str:
         return "nothing due"
     recent, cap = len(_other_posts_since(db, now - timedelta(hours=24))), busy_day_cap(db, now)
     if recent > cap:
+        due = [e for e in due if _last_call(e, now)]
+    if not due:
         return f"held: {recent} posts in the last 24 hours, typical day {cap:g}"
     for entry in due:
         status = page_status(entry)

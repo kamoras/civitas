@@ -5,7 +5,7 @@ import YearReviewView from "@/components/year/YearReviewView";
 import { yearHref } from "@/lib/routes";
 import { CARD_ALT, cardImage } from "@/lib/seo";
 import { absoluteUrl, notFoundMetadata, pageMetadata } from "@/lib/site";
-import { fetchYear } from "@/lib/yearServer";
+import { fetchYear, yearSummary } from "@/lib/yearServer";
 
 type Props = { params: Promise<{ year: string }> };
 
@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     );
   return pageMetadata({
     title: review.title,
-    description: review.sentence,
+    description: yearSummary(review),
     path: yearHref(review.year),
     type: "article",
     images: cardImage(`year=${review.year}`, CARD_ALT.year(review.title, review.tiles)),
