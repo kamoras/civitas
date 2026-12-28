@@ -3,15 +3,15 @@ Congress, for the public API's /senators/{id}/votes and
 /representatives/{id}/votes.
 
 Read from the roll calls congress_activity stores, every one with every
-member's position: the same record Constituent Alignment's party-line
+member's position: the same record the party-line
 record is measured on (party_line_record). The member's stored vote rows
 (key_votes) are a selection, about a fifth of the record, and served
 only on the profile; they lend a position its policy area where the
-scoring run classified it.
+nightly run classified it.
 
-Each position says whether it sided with the member's party and, where the
-score has a party-line record, whether the score counted it as a break.
-The first is read the way the scoring run reads every vote: the roll call's
+Each position says whether it sided with the member's party and, where
+they have a party-line record, whether it counts there as a break.
+The first is read the way the nightly run reads every vote: the roll call's
 own party split (normalize_votes.compute_party_split, not for housekeeping
 questions), the member's caucus party, and the majority leader's reconsider
 switch (is_reconsider_switch). The second is the stored record's own list:

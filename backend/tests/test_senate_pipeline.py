@@ -195,12 +195,11 @@ class TestBackfillWithheldSponsorshipScores:
         leadership_scores = {"S001": 0.4, "S002": 0.6}
         ideology_scores: dict = {}
         bipartisanship_scores = {"S001": 0.5, "S002": 0.5}
-        attracted_bipartisanship_scores = {"S001": 0.5, "S002": 0.5}
 
         backfill_withheld_sponsorship_scores(
             db_session, Senator, {"S001", "S002"},
             leadership_scores, ideology_scores,
-            bipartisanship_scores, attracted_bipartisanship_scores,
+            bipartisanship_scores,
         )
 
         # Each senator gets their OWN prior value back, not a shared one.
@@ -214,7 +213,7 @@ class TestBackfillWithheldSponsorshipScores:
         ideology_scores: dict = {}
         backfill_withheld_sponsorship_scores(
             db_session, Senator, {"S001"},
-            {"S001": 0.4}, ideology_scores, {"S001": 0.5}, {"S001": 0.5},
+            {"S001": 0.4}, ideology_scores, {"S001": 0.5},
         )
         assert "S001" not in ideology_scores
 
@@ -222,22 +221,22 @@ class TestBackfillWithheldSponsorshipScores:
         # Every dict already has every bio_id — the stored values (which
         # differ) must not replace this run's; values pass through untouched.
         self._make_senator(db_session, "S001", ideology_score=0.9, leadership_score=0.9)
-        dicts = [{"S001": 0.4} for _ in range(4)]
+        dicts = [{"S001": 0.4} for _ in range(3)]
         backfill_withheld_sponsorship_scores(db_session, Senator, {"S001"}, *dicts)
-        assert dicts == [{"S001": 0.4}] * 4
+        assert dicts == [{"S001": 0.4}] * 3
 
 
 def test_upsert_senator_persists_confidence(db_session):
-    # Senators' confidence grades (and the Constituent Alignment vote-part
-    # status) were never written before v6.15; only the House saved them.
+    # Senators' confidence grades were never written before v6.15; only the
+    # House saved them.
     import json
 
     from app.pipeline.senate_pipeline import upsert_senator
 
-    confidence = {"constituentAlignment": "medium", "constituentAlignmentVotePart": "shrunk:0.60"}
+    confidence = {"constituentAlignment": "medium"}
     upsert_senator(db_session, {
         "id": "s-test", "name": "Senator Test", "state": "SW", "party": "D",
-        "representationScore": {"constituentAlignment": 55, "confidence": confidence},
+        "figures": {"breakdown": {}, "confidence": confidence},
     })
     db_session.commit()
     stored = db_session.query(Senator).filter(Senator.id == "s-test").one()
@@ -281,7 +280,7 @@ def test_upsert_senator_persists_leadership_title_and_committees(db_session):
 
 
 def test_house_representatives_are_backfilled_too(db_session):
-    """The House pipeline used to score every member without their stored
+    """The House pipeline used to process every member without their stored
     sponsorship values on a withheld run; the shared helper takes either
     chamber's model."""
     from app.models import Representative
@@ -289,14 +288,11 @@ def test_house_representatives_are_backfilled_too(db_session):
     db_session.add(Representative(
         id="R-X1", bioguide_id="R001", name="Rep X", state="CT", district=1, party="D",
         leadership_score=0.3, ideology_score=-0.4, bipartisanship_score=0.6,
-        attracted_bipartisanship_score=0.55,
     ))
     db_session.commit()
-    leadership, ideology, bip, attracted = {}, {}, {}, {}
-    backfill_withheld_sponsorship_scores(db_session, Representative, {"R001"}, leadership, ideology, bip, attracted)
-    assert (leadership, ideology, bip, attracted) == (
-        {"R001": 0.3}, {"R001": -0.4}, {"R001": 0.6}, {"R001": 0.55},
-    )
+    leadership, ideology, bip = {}, {}, {}
+    backfill_withheld_sponsorship_scores(db_session, Representative, {"R001"}, leadership, ideology, bip)
+    assert (leadership, ideology, bip) == ({"R001": 0.3}, {"R001": -0.4}, {"R001": 0.6})
 
 
 def test_party_line_records_read_the_whole_chamber_scored_first():

@@ -531,7 +531,7 @@ describe("the contest drawer", () => {
           id: "rep1",
           name: "Eric Conway",
           party: "REP",
-          memberRecord: { id: "eric-conway", score: 61, chamber: "house", seat: "OH-2" },
+          memberRecord: { id: "eric-conway", chamber: "house", seat: "OH-2" },
         }),
       ],
     });

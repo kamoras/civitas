@@ -12,7 +12,7 @@ import json
 import random
 from types import SimpleNamespace
 
-from app.pipeline.analyze import score_calculator
+from app.pipeline.analyze import member_figures
 from app.pipeline.fetch import voteview
 
 
@@ -45,8 +45,8 @@ def _synthetic_rows(state_pvi: dict[str, int]) -> list[dict]:
 
 def _patch_path(monkeypatch, tmp_path):
     path = tmp_path / "member_ideal_points.json"
-    monkeypatch.setattr(score_calculator, "_MEMBER_IDEAL_POINTS_PATH", str(path))
-    monkeypatch.setattr(score_calculator, "_member_ideal_points_cache", None)
+    monkeypatch.setattr(member_figures, "_MEMBER_IDEAL_POINTS_PATH", str(path))
+    monkeypatch.setattr(member_figures, "_member_ideal_points_cache", None)
     return path
 
 
@@ -56,7 +56,7 @@ REL = {"n0": 109.0, "reference_votes": 200.0, "half_weight_votes": 52.2, "uncoun
 
 class TestBuildAndGates:
     def test_clean_synthetic_population_passes_all_gates(self):
-        state_pvi = score_calculator._state_pvi()
+        state_pvi = member_figures._state_pvi()
         rows = _synthetic_rows(state_pvi)
         data, failures = voteview.build_chamber_ideal_points(rows, "senate", state_pvi, {}, reliability=REL)
         assert failures == []
@@ -67,7 +67,7 @@ class TestBuildAndGates:
         assert data["extremity_p90"] > 0
 
     def test_members_without_estimates_are_skipped_not_zeroed(self):
-        state_pvi = score_calculator._state_pvi()
+        state_pvi = member_figures._state_pvi()
         rows = _synthetic_rows(state_pvi)
         rows[0]["nominate_dim1"] = ""  # freshman pre-first-scaling
         data, _ = voteview.build_chamber_ideal_points(rows, "senate", state_pvi, {}, reliability=REL)
@@ -76,7 +76,7 @@ class TestBuildAndGates:
     def test_sign_flip_fails_gates(self):
         """A negated dim1 column (the exact silent-corruption case the
         gates exist for) must fail loudly, not write."""
-        state_pvi = score_calculator._state_pvi()
+        state_pvi = member_figures._state_pvi()
         rows = _synthetic_rows(state_pvi)
         for r in rows:
             r["nominate_dim1"] = f"{-float(r['nominate_dim1']):.4f}"
@@ -84,7 +84,7 @@ class TestBuildAndGates:
         assert voteview.ingestion_gates("senate", data)
 
     def test_tiny_population_fails_gates(self):
-        state_pvi = score_calculator._state_pvi()
+        state_pvi = member_figures._state_pvi()
         rows = _synthetic_rows(state_pvi)[:30]
         data, failures = voteview.build_chamber_ideal_points(rows, "senate", state_pvi, {}, reliability=REL)
         assert failures or voteview.ingestion_gates("senate", data)
@@ -93,7 +93,7 @@ class TestBuildAndGates:
         """v6.27: each member's scaled-vote count is stored for the score's
         reliability weight. Voteview's 0, 0 placeholder is no estimate and
         is left out; a position with no count is kept, uncounted."""
-        state_pvi = score_calculator._state_pvi()
+        state_pvi = member_figures._state_pvi()
         rows = _synthetic_rows(state_pvi)
         for r in rows:
             r["nokken_poole_dim1"], r["nokken_poole_dim2"] = r["nominate_dim1"], "0.1"
@@ -116,7 +116,7 @@ class TestBuildAndGates:
     def test_the_scale_comes_from_full_records(self):
         """Thin records' noise can't widen the saturation scale: it is taken
         over full records only (reference_votes or more)."""
-        state_pvi = score_calculator._state_pvi()
+        state_pvi = member_figures._state_pvi()
         rows = _synthetic_rows(state_pvi)
         for r in rows:
             r["nokken_poole_dim1"], r["nokken_poole_dim2"] = r["nominate_dim1"], "0.1"
@@ -136,7 +136,7 @@ class TestBuildAndGates:
         one)."""
         need = next(n for n in range(1, 1000) if voteview.quantile_bounded(n))
         assert need == 36 and 0.9 ** 36 <= 0.025 < 0.9 ** 35
-        state_pvi = score_calculator._state_pvi()
+        state_pvi = member_figures._state_pvi()
         for full, has_scale in ((need, True), (need - 1, False)):
             rows = _synthetic_rows(state_pvi)
             for i, r in enumerate(rows):
@@ -148,7 +148,7 @@ class TestBuildAndGates:
         """Early in a Congress: the build leaves the scale to be carried, so
         the weights pull positions toward 50 instead of a scale shrunk with
         them cancelling them."""
-        state_pvi = score_calculator._state_pvi()
+        state_pvi = member_figures._state_pvi()
         rows = _synthetic_rows(state_pvi)
         for r in rows:
             r["nominate_number_of_votes"] = "5"
@@ -158,7 +158,7 @@ class TestBuildAndGates:
     def test_a_record_of_exactly_reference_votes_is_full(self):
         """A record of reference_votes (200) votes counts in full: it enters
         the saturation scale's full records."""
-        state_pvi = score_calculator._state_pvi()
+        state_pvi = member_figures._state_pvi()
         rows = _synthetic_rows(state_pvi)
         for r in rows:
             r["nominate_number_of_votes"] = "200"
@@ -168,7 +168,7 @@ class TestBuildAndGates:
     def test_a_zero_first_dimension_with_a_second_is_an_estimate(self):
         """The placeholder is 0 on both dimensions: a genuine estimate at
         exactly 0 on the first, placed on the second, is kept."""
-        state_pvi = score_calculator._state_pvi()
+        state_pvi = member_figures._state_pvi()
         rows = _synthetic_rows(state_pvi)
         for r in rows:
             r["nokken_poole_dim1"], r["nokken_poole_dim2"] = r["nominate_dim1"], "0.1"
@@ -181,7 +181,7 @@ class TestBuildAndGates:
         """When the chamber is read on DW-NOMINATE (Nokken-Poole published
         for too few members), a row whose Nokken-Poole columns hold the 0, 0
         placeholder still has its DW-NOMINATE position, and is kept."""
-        state_pvi = score_calculator._state_pvi()
+        state_pvi = member_figures._state_pvi()
         rows = _synthetic_rows(state_pvi)
         rows[0].update(nokken_poole_dim1="0.0", nokken_poole_dim2="0.0")
         data, _ = voteview.build_chamber_ideal_points(rows, "senate", state_pvi, {}, reliability=REL)
@@ -191,7 +191,7 @@ class TestBuildAndGates:
     def test_float_coded_exports_parse(self):
         """The 115th-117th exports write party and district codes as floats
         ("200.0", "3.0"); they used to fail with no members in either party."""
-        state_pvi = score_calculator._state_pvi()
+        state_pvi = member_figures._state_pvi()
         rows = _synthetic_rows(state_pvi)
         for r in rows:
             r["party_code"] += ".0"
@@ -201,14 +201,14 @@ class TestBuildAndGates:
     def test_a_nan_party_code_reads_as_no_party(self):
         """A NaN code (some exports write "nan") is no party, not a crash
         that keeps the stale section."""
-        state_pvi = score_calculator._state_pvi()
+        state_pvi = member_figures._state_pvi()
         rows = _synthetic_rows(state_pvi)
         rows[0]["party_code"] = "nan"
         data, _ = voteview.build_chamber_ideal_points(rows, "senate", state_pvi, {}, reliability=REL)
         assert data["parties"][rows[0]["bioguide_id"]] is None
 
     def test_one_senator_per_state_fails_the_gate(self):
-        state_pvi = score_calculator._state_pvi()
+        state_pvi = member_figures._state_pvi()
         rows = _synthetic_rows(state_pvi)[::2]
         data, _ = voteview.build_chamber_ideal_points(rows, "senate", state_pvi, {}, reliability=REL)
         assert data["seats"] >= 45
@@ -251,31 +251,31 @@ class TestPersistence:
 
     def test_write_then_load_roundtrip(self, monkeypatch, tmp_path):
         _patch_path(monkeypatch, tmp_path)
-        score_calculator.write_member_ideal_points("senate", self._section())
-        loaded = score_calculator._member_ideal_points("senate")
+        member_figures.write_member_ideal_points("senate", self._section())
+        loaded = member_figures._member_ideal_points("senate")
         assert loaded["members"] == {"X000001": -0.35}
-        assert score_calculator._member_ideal_points("house") == {}
+        assert member_figures._member_ideal_points("house") == {}
 
     def test_merge_preserves_other_chamber_section(self, monkeypatch, tmp_path):
         """A House run must not clobber the Senate section — the two
         pipelines run independently (same contract as
         write_party_ideology_bounds)."""
         path = _patch_path(monkeypatch, tmp_path)
-        score_calculator.write_member_ideal_points("senate", self._section())
-        score_calculator.write_member_ideal_points("house", self._section())
+        member_figures.write_member_ideal_points("senate", self._section())
+        member_figures.write_member_ideal_points("house", self._section())
         raw = json.loads(path.read_text())
         assert "senate" in raw and "house" in raw and "_source" in raw
 
     def test_write_failure_never_raises(self, monkeypatch):
         monkeypatch.setattr(
-            score_calculator, "_MEMBER_IDEAL_POINTS_PATH",
+            member_figures, "_MEMBER_IDEAL_POINTS_PATH",
             "/nonexistent-dir/nope/member_ideal_points.json",
         )
-        score_calculator.write_member_ideal_points("senate", self._section())  # must not raise
+        member_figures.write_member_ideal_points("senate", self._section())  # must not raise
 
     def test_missing_file_loads_empty(self, monkeypatch, tmp_path):
         _patch_path(monkeypatch, tmp_path)
-        assert score_calculator._member_ideal_points("senate") == {}
+        assert member_figures._member_ideal_points("senate") == {}
 
 
 async def _record(asked, congress, rows):
@@ -289,7 +289,7 @@ class TestRefresh:
         Congress's export to tell the post-switch id apart; without one, it
         fetches nothing more."""
         _patch_path(monkeypatch, tmp_path)
-        state_pvi = score_calculator._state_pvi()
+        state_pvi = member_figures._state_pvi()
         rows = [{**r, "icpsr": str(1000 + i)} for i, r in enumerate(_synthetic_rows(state_pvi))]
         since = {**rows[0], "icpsr": "91000", "party_code": "328", "nominate_dim1": "0.9",
                  "nominate_number_of_votes": "40"}
@@ -302,7 +302,7 @@ class TestRefresh:
         monkeypatch.setattr(voteview, "fetch_member_rows", fake_rows)
         assert await voteview.refresh_member_ideal_points("senate", 119) is True
         assert asked == [119, 118]
-        assert score_calculator._member_ideal_points("senate")["members"][rows[0]["bioguide_id"]] == 0.9
+        assert member_figures._member_ideal_points("senate")["members"][rows[0]["bioguide_id"]] == 0.9
         asked.clear()
         monkeypatch.setattr(voteview, "fetch_member_rows",
                             lambda *a, **k: _record(asked, a[1], rows))
@@ -315,7 +315,7 @@ class TestRefresh:
         vote export's first roll calls decide; if that export can't be
         read either, the previous section is kept."""
         path = _patch_path(monkeypatch, tmp_path)
-        state_pvi = score_calculator._state_pvi()
+        state_pvi = member_figures._state_pvi()
         rows = [{**r, "icpsr": str(1000 + i)} for i, r in enumerate(_synthetic_rows(state_pvi))]
         since = {**rows[0], "icpsr": "91000", "party_code": "328", "nominate_dim1": "0.9",
                  "nominate_number_of_votes": "40"}
@@ -339,11 +339,11 @@ class TestRefresh:
         assert await voteview.refresh_member_ideal_points("senate", 119) is False
         firsts["rolls"] = {"1000": 1, "91000": 400}
         assert await voteview.refresh_member_ideal_points("senate", 119) is True
-        assert score_calculator._member_ideal_points("senate")["members"][rows[0]["bioguide_id"]] == 0.9
+        assert member_figures._member_ideal_points("senate")["members"][rows[0]["bioguide_id"]] == 0.9
 
     async def test_successful_refresh_writes_section(self, monkeypatch, tmp_path):
         path = _patch_path(monkeypatch, tmp_path)
-        state_pvi = score_calculator._state_pvi()
+        state_pvi = member_figures._state_pvi()
 
         async def fake_rows(chamber, congress, client=None):
             return _synthetic_rows(state_pvi)
@@ -352,22 +352,22 @@ class TestRefresh:
         assert await voteview.refresh_member_ideal_points("senate", 119) is True
         assert "senate" in json.loads(path.read_text())
         # scoring loader sees it immediately (cache invalidated on write)
-        section = score_calculator._member_ideal_points("senate")
+        section = member_figures._member_ideal_points("senate")
         assert section["fit"]["D"]["b"] > 0
         # v6.27: the section names its Congress and carries the shipped
         # reliability, or every section would read as current forever and
         # no position would be weighted.
         assert section["congress"] == 119
-        assert section["reliability"] == score_calculator._position_reliability("senate")
+        assert section["reliability"] == member_figures._position_reliability("senate")
         assert section["reliability"]["half_weight_votes"] > 0
         assert section["votes"]
 
-    async def test_an_early_congress_carries_the_last_scale_and_scores_near_50(self, monkeypatch, tmp_path):
+    async def test_an_early_congress_carries_the_last_scale_at_little_weight(self, monkeypatch, tmp_path):
         """Every record 5 votes thin: the section carries the chamber's last
         scale, so each position counts a fraction of a full record's and the
         component sits near 50 for everyone (the weights don't cancel)."""
         path = _patch_path(monkeypatch, tmp_path)
-        state_pvi = score_calculator._state_pvi()
+        state_pvi = member_figures._state_pvi()
         # A section carried before scale_congress was written names no scale
         # Congress; its own Congress stands in.
         path.write_text(json.dumps({"senate": {"members": {}, "extremity_p90": 0.2, "congress": 118,
@@ -380,32 +380,29 @@ class TestRefresh:
             return rows
 
         monkeypatch.setattr(voteview, "fetch_member_rows", fake_rows)
-        monkeypatch.setattr(score_calculator, "_position_reliability", lambda chamber: dict(REL))
+        monkeypatch.setattr(member_figures, "_position_reliability", lambda chamber: dict(REL))
         assert await voteview.refresh_member_ideal_points("senate", 119) is True
-        section = score_calculator._member_ideal_points("senate")
+        section = member_figures._member_ideal_points("senate")
         assert section["extremity_p90"] == 0.2 and section["scale_congress"] == 118
-        weight = score_calculator.position_confidence(5, section["reliability"])
-        assert weight < 0.1
-        # A position at the old scale's saturation scores 50 - 50 * weight, not 0.
-        assert abs(score_calculator.position_congruence_score(0.2, 0.2, weight) - 50) < 5
+        assert member_figures.position_confidence(5, section["reliability"]) < 0.1
 
     async def test_a_new_congress_keeps_the_last_ones_positions_for_the_flank_rule(self, monkeypatch, tmp_path):
         """A v6.27 section of the 118th becomes the 119th's "prior", kept
         through the 119th's later refreshes; a pre-v6.27 one (no
         reliability, so no weights) is not kept."""
         path = _patch_path(monkeypatch, tmp_path)
-        rows = _synthetic_rows(score_calculator._state_pvi())
+        rows = _synthetic_rows(member_figures._state_pvi())
 
         async def fake_rows(chamber, congress, client=None):
             return rows
 
         monkeypatch.setattr(voteview, "fetch_member_rows", fake_rows)
-        monkeypatch.setattr(score_calculator, "_position_reliability", lambda chamber: dict(REL))
+        monkeypatch.setattr(member_figures, "_position_reliability", lambda chamber: dict(REL))
         last = {"members": {"OLD": 0.4}, "votes": {"OLD": 600}, "congress": 118, "reliability": dict(REL),
                 "extremity_p90": 0.2}
         path.write_text(json.dumps({"senate": last}))
         assert await voteview.refresh_member_ideal_points("senate", 119) is True
-        prior = score_calculator._member_ideal_points("senate")["prior"]
+        prior = member_figures._member_ideal_points("senate")["prior"]
         assert prior == {"congress": 118, "members": {"OLD": 0.4}, "votes": {"OLD": 600}, "parties": {},
                      "reliability": dict(REL)}
         # A section that records parties passes them on: the flank rule
@@ -414,16 +411,16 @@ class TestRefresh:
             {"congress": 118, "members": {"OLD": 0.4}, "parties": {"OLD": "D"}, "reliability": dict(REL)}, 119,
         )["parties"] == {"OLD": "D"}
         assert await voteview.refresh_member_ideal_points("senate", 119) is True
-        assert score_calculator._member_ideal_points("senate")["prior"] == prior
+        assert member_figures._member_ideal_points("senate")["prior"] == prior
 
         path.write_text(json.dumps({"senate": {k: v for k, v in last.items() if k != "reliability"}}))
         assert await voteview.refresh_member_ideal_points("senate", 119) is True
-        assert "prior" not in score_calculator._member_ideal_points("senate")
+        assert "prior" not in member_figures._member_ideal_points("senate")
 
         # Only the Congress just before: a 117th section is not kept for the 119th.
         path.write_text(json.dumps({"senate": {**last, "congress": 117}}))
         assert await voteview.refresh_member_ideal_points("senate", 119) is True
-        assert "prior" not in score_calculator._member_ideal_points("senate")
+        assert "prior" not in member_figures._member_ideal_points("senate")
 
     async def test_fetch_failure_keeps_previous_data(self, monkeypatch, tmp_path):
         path = _patch_path(monkeypatch, tmp_path)
@@ -438,7 +435,7 @@ class TestRefresh:
 
     async def test_gate_failure_does_not_write(self, monkeypatch, tmp_path):
         path = _patch_path(monkeypatch, tmp_path)
-        state_pvi = score_calculator._state_pvi()
+        state_pvi = member_figures._state_pvi()
         bad = _synthetic_rows(state_pvi)
         for r in bad:
             r["nominate_dim1"] = f"{-float(r['nominate_dim1']):.4f}"  # sign flip
@@ -466,7 +463,7 @@ def test_a_member_listed_twice_is_read_on_their_latest_record():
     only it enters the fits and the seated count (one seat, one position);
     until Voteview places that record, they have no position, rather than
     being read on the old one."""
-    state_pvi = score_calculator._state_pvi()
+    state_pvi = member_figures._state_pvi()
     rows = [{**r, "icpsr": str(1000 + i)} for i, r in enumerate(_synthetic_rows(state_pvi))]
     bio = rows[0]["bioguide_id"]
     other = "200" if rows[0]["party_code"] == "100" else "100"
@@ -498,7 +495,7 @@ def test_a_member_listed_twice_is_read_on_their_latest_record():
 def test_a_latest_record_that_is_a_placeholder_is_no_position():
     """On Nokken-Poole rows, a switcher whose record since the switch is
     Voteview's 0, 0 placeholder has no position: never the old record."""
-    state_pvi = score_calculator._state_pvi()
+    state_pvi = member_figures._state_pvi()
     rows = [{**r, "icpsr": str(1000 + i), "nokken_poole_dim1": r["nominate_dim1"], "nokken_poole_dim2": "0.1"}
             for i, r in enumerate(_synthetic_rows(state_pvi))]
     bio = rows[0]["bioguide_id"]
@@ -549,7 +546,7 @@ async def test_an_unresolved_switcher_alerts_once_and_clears(monkeypatch, tmp_pa
     alert (the kept section stops being current at the next Congress); a
     clean refresh resolves it."""
     _patch_path(monkeypatch, tmp_path)
-    state_pvi = score_calculator._state_pvi()
+    state_pvi = member_figures._state_pvi()
     rows = [{**r, "icpsr": str(1000 + i)} for i, r in enumerate(_synthetic_rows(state_pvi))]
     since = {**rows[0], "icpsr": "91000"}
     sent, resolved = [], []

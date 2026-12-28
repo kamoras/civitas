@@ -34,7 +34,7 @@ import { TYPE } from "@/lib/typeStyles";
 export const metadata = pageMetadata({
   title: "Public API and MCP server",
   description:
-    "Civitas's scores, records of Congress, presidents, the Supreme Court, nominations and agencies, and document search as an open JSON API and an MCP server for AI assistants. No key, no account.",
+    "Members of Congress and the figures behind them, records of Congress, presidents, the Supreme Court, nominations and agencies, and document search as an open JSON API and an MCP server for AI assistants. No key, no account.",
   path: "/developers",
 });
 
@@ -253,9 +253,9 @@ export default async function DevelopersPage() {
             title="Public API and MCP server"
           >
             <p>
-              The scores, the records of Congress, presidents, the Supreme Court, nominations and
-              agencies, and the document search behind this site, as JSON for your own program and
-              as tools for an AI assistant.
+              Members of Congress and the figures behind them, records of Congress, presidents, the
+              Supreme Court, nominations and agencies, and the document search behind this site, as
+              JSON for your own program and as tools for an AI assistant.
             </p>
           </PageMasthead>
 
@@ -279,10 +279,7 @@ export default async function DevelopersPage() {
             </Summary>
 
             <Section id="start" title="Getting started">
-              <P>
-                Every endpoint is a GET that returns JSON. Serving senators from Georgia, ranked by
-                score:
-              </P>
+              <P>Every endpoint is a GET that returns JSON. Serving senators from Georgia:</P>
               <CopyText
                 text={`curl "${absoluteUrl(`${API}/senators?state=GA`)}"`}
                 label="example request"
@@ -308,29 +305,26 @@ export default async function DevelopersPage() {
                 <Box
                   title="Lists"
                   dek="Lists come in pages of entries, with the total and page counts."
-                  more="the fields, and rank"
+                  more="the fields"
                 >
                   <P>
                     Pages of <code className={CODE}>entries</code> with{" "}
                     <code className={CODE}>total</code>, <code className={CODE}>page</code>,{" "}
                     <code className={CODE}>perPage</code> and{" "}
-                    <code className={CODE}>totalPages</code>. A member&apos;s{" "}
-                    <code className={CODE}>rank</code> (deprecated, see below) is their place in the
-                    whole chamber by the composite score, whatever you filter by.
+                    <code className={CODE}>totalPages</code>. Members come by state, then district
+                    or name.
                   </P>
                 </Box>
                 <Box
                   title="Measures"
                   dek="Each breakdown's peerComparison is what the site shows: every measure against peers."
-                  more="facts, and the deprecated scores"
+                  more="facts, and how members are compared"
                 >
                   <P>
                     Each breakdown&apos;s <code className={CODE}>peerComparison</code> is what the
                     site shows: every measure against peers, with the word&apos;s rule, and each
                     dimension&apos;s <code className={CODE}>facts</code> are the figures behind it (
-                    <A href="/about/scores">how senators and representatives are compared</A>). A
-                    member&apos;s 0 to 100 scores are deprecated (see below); presidents&apos; are
-                    not.
+                    <A href="/about/scores">how senators and representatives are compared</A>).
                   </P>
                 </Box>
                 <Box
@@ -363,65 +357,36 @@ export default async function DevelopersPage() {
               </Boxes>
             </Section>
 
-            <Section id="deprecations" title="Deprecations">
+            <Section id="deprecations" title="What was removed">
               <Boxes>
                 <Box
-                  title="What stops being served"
-                  dek="The composite score, ranks and 0 to 100 scores are served through January 4, 2027, and not after."
-                  more="why, and every field"
+                  title="Scores and ranks"
+                  dek="The composite score, ranks and 0 to 100 scores were served through January 4, 2027, and are gone."
+                  more="every field, and what to read instead"
                 >
                   <p>
-                    The site stopped showing the composite score and ranking members by it in
-                    October 2026, and then presidents&apos; 0 to 100 scores: a weighted average of
-                    unlike measures carries a judgment its weights decide, and a rank turns a
-                    measurement into a verdict. Member pages then stopped showing the 0 to 100 part
-                    scores too, in favor of the figures behind them. These fields are served for one
-                    deprecation cycle, through{" "}
-                    <strong className="font-semibold">January 4, 2027</strong>; from the next day
-                    responses leave them out, and still match the schema below:
+                    Civitas no longer scores or ranks anyone: a weighted average of unlike measures
+                    carries a judgment its weights decide. These fields were deprecated in October
+                    2026 and removed after January 4, 2027:
                   </p>
                   <ul className="list-disc pl-6">
                     <li>
-                      <code className={CODE}>representationScore.overall</code> and{" "}
-                      <code className={CODE}>rank</code> on members (list, profile),{" "}
-                      <code className={CODE}>overall</code> on a breakdown and on each history
-                      snapshot.
+                      <code className={CODE}>overall</code>, <code className={CODE}>rank</code>,{" "}
+                      <code className={CODE}>trend</code>, <code className={CODE}>weights</code> and
+                      the four part scores on members, their breakdowns and their history, with each
+                      breakdown dimension&apos;s scores, weight and components.{" "}
+                      <code className={CODE}>representationScore</code> keeps how much record is
+                      behind the figures (<code className={CODE}>confidence</code>,{" "}
+                      <code className={CODE}>held</code>).
                     </li>
                     <li>
-                      A member&apos;s part scores: <code className={CODE}>fundingIndependence</code>
-                      , <code className={CODE}>constituentAlignment</code>,{" "}
-                      <code className={CODE}>legislativeEffectiveness</code> and{" "}
-                      <code className={CODE}>fundingDiversity</code> in{" "}
-                      <code className={CODE}>representationScore</code> and on each history
-                      snapshot, a breakdown&apos;s <code className={CODE}>weights</code>, and each
-                      breakdown dimension&apos;s scores, weight and components.
+                      <code className={CODE}>score</code> and <code className={CODE}>rank</code> on
+                      presidents.
                     </li>
-                    <li>
-                      <code className={CODE}>score</code> (the Presidential Score and its parts) and{" "}
-                      <code className={CODE}>rank</code> on presidents.
-                    </li>
-                    <li>
-                      The <code className={CODE}>rank</code>, <code className={CODE}>overall</code>{" "}
-                      and part-score columns of <code className={CODE}>senators.csv</code>,{" "}
-                      <code className={CODE}>representatives.csv</code> and{" "}
-                      <code className={CODE}>presidents.csv</code>, and the president score columns
-                      (<code className={CODE}>public_mandate</code>,{" "}
-                      <code className={CODE}>effectiveness</code>,{" "}
-                      <code className={CODE}>historical_legacy</code>,{" "}
-                      <code className={CODE}>dimensions_available</code>).
-                    </li>
+                    <li>The same columns of the CSV files.</li>
                   </ul>
-                </Box>
-                <Box
-                  title="What to read instead"
-                  dek="Responses with these fields send Deprecation and Sunset headers. Read peerComparison and facts instead."
-                  more="the headers and the replacement fields"
-                >
                   <p>
-                    Responses that carry them send <code className={CODE}>Deprecation</code>,{" "}
-                    <code className={CODE}>Sunset</code> and a <code className={CODE}>Link</code> to
-                    this notice, and the schema below marks the fields deprecated. Read a
-                    breakdown&apos;s <code className={CODE}>peerComparison</code> and each
+                    Read a breakdown&apos;s <code className={CODE}>peerComparison</code> and each
                     snapshot&apos;s <code className={CODE}>facts</code> instead, and for a president
                     the record fields (<code className={CODE}>avgApproval</code>,{" "}
                     <code className={CODE}>jobsCreatedMillions</code>,{" "}
@@ -435,18 +400,15 @@ export default async function DevelopersPage() {
 
             <Section id="downloads" title="Spreadsheets (CSV)">
               <P>
-                The leaderboards, a member&apos;s votes and every member&apos;s position on a roll
-                call are also CSV files, from the same data as the JSON: add{" "}
+                The member and president lists, a member&apos;s votes and every member&apos;s
+                position on a roll call are also CSV files, from the same data as the JSON: add{" "}
                 <code className={CODE}>.csv</code> as the endpoints below list. Each file names its
                 columns in its first row, and the reference describes every column.
               </P>
               <List>
                 {[
-                  ["senators.csv", "Every serving senator's scores, with the method version"],
-                  [
-                    "representatives.csv",
-                    "Every serving representative's scores, with the method version",
-                  ],
+                  ["senators.csv", "Every serving senator, with the method version"],
+                  ["representatives.csv", "Every serving representative, with the method version"],
                   ["presidents.csv", "Every president's record"],
                 ].map(([file, what]) => (
                   <Item key={file} label={what}>
@@ -475,7 +437,7 @@ export default async function DevelopersPage() {
                 >
                   <P>
                     The same API is an MCP server, so an assistant such as Claude can look up
-                    members, scores and documents itself. Every endpoint below is a tool of the same
+                    members, votes and documents itself. Every endpoint below is a tool of the same
                     name, answering exactly what the API does. It uses streamable HTTP and needs no
                     sign-in. An argument a tool doesn&apos;t take is refused by name rather than
                     ignored, so a misnamed filter can&apos;t come back looking applied.

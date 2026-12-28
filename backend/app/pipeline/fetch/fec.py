@@ -163,7 +163,7 @@ async def find_candidate(
         # campaign registration — and the crosswalk's order is not recency.
         # One member has an id for a 2022 run in another district they lost
         # and another for the current campaigns (FEC bulk cn22/cn26, checked
-        # 2026-09); taking the first id that resolves scored the 2022
+        # 2026-09); taking the first id that resolves read the 2022
         # committee. Among ids that resolve, the one with the latest
         # election is the current campaign; ties keep crosswalk order. (FEC
         # may link that id to no seat-winning election: with_seat_election.)
@@ -236,9 +236,8 @@ async def find_candidate(
         # files under the legal format: "Jane E. Doe" never matches
         # FEC's unpunctuated "DOE, JANE E". Audited live against the
         # FEC API: 28 of 100 sitting senators had zero donor/committee
-        # data from this class of false negative, flooring their funding
-        # scores at score_calculator's neutral-50 default — not
-        # "genuinely unmeasurable," just never fetched.
+        # data from this class of false negative, leaving their funding
+        # figures blank — not "genuinely unmeasurable," just never fetched.
         #
         # Fall back to last-name + EXACT first-name — still rejects a
         # same-surname different person (e.g. "Jane Doe" vs. FEC's
@@ -457,10 +456,10 @@ def select_recent_elections(
     Only elections that have been HELD count (general election day has
     passed — _is_completed_election). The campaign that won a member their
     current seat is the one they're serving under; a re-election campaign
-    still in progress is their NEXT mandate's, and scoring it mixed
+    still in progress is their NEXT mandate's, and reading it mixed
     members on complete races with members on half-finished ones —
     through most of an election year every House member and a third of the
-    Senate were scored on an in-progress cycle whose money arrives on a
+    Senate were read on an in-progress cycle whose money arrives on a
     different schedule (late small-dollar surges) from a finished one.
     A candidate with no completed election yet (an appointed senator
     before their first race) falls back to the in-progress one — it's the
@@ -472,7 +471,7 @@ def select_recent_elections(
     silently reaches back to an OLD LOSING RUN: measured against live FEC
     data for 25 current House members, one member (seated by a 2026
     special, years_in_office=0) has rows for 2026 ($1.8M, in
-    progress) and 2020 ($0.4M) — and would have been scored on the 2020
+    progress) and 2020 ($0.4M) — and would have been read on the 2020
     campaign, which did not win him anything. Omitting `office` keeps the
     unbounded behaviour, so a caller that cannot say which chamber never
     loses data over this.
@@ -553,7 +552,7 @@ def compute_recent_election_cycles(financials: list[dict], office: str) -> list[
 # _sort_financials_recent_first), so the rows arrive in no useful order and
 # a short page is an arbitrary subset of the candidate's elections. At
 # per_page=4 a long-serving member's most recent completed election was
-# often not among them, and the member was scored on whichever elections
+# often not among them, and the member was read on whichever elections
 # were: live on 2026-10-03, one Senate leader showed $5.0M raised against
 # the $68.1M FEC reports for 2019-20 alone, and House members of 13 to 45
 # years showed a twentieth of their 2023-24 receipts (one: $375K against
@@ -563,7 +562,7 @@ FINANCIALS_PER_PAGE = 100
 
 def financials_cache_key(candidate_id: str) -> str:
     """The ApiCache key for a candidate's totals rows (read by
-    scripts/rescore.py too). v2: rows fetched before FINANCIALS_PER_PAGE
+    the calibration scripts too). v2: rows fetched before FINANCIALS_PER_PAGE
     were a 4-row sample and must not be read as the candidate's history."""
     return f"candidate-financials-v2-{candidate_id}"
 
@@ -699,7 +698,7 @@ async def _top_receipts(
     504 "Query timed out" after 30s, every time, while each cycle alone
     answers in about 6s (measured 2026-10-10 on the two committees that
     failed that night) — and a member whose receipts can't be read keeps
-    the last run's scorecard.
+    the last run's figures.
 
     A large enough committee times out on one cycle too (2026-10-16: a
     Senate campaign's 2024 cycle, 504 after 30s on every try). Then the
@@ -853,7 +852,7 @@ COMMITTEE_CONTRIBUTIONS_URL = "https://www.fec.gov/files/bulk-downloads/{year}/p
 # Transaction types that are contributions to the candidate: 24K a
 # contribution, 24Z an in-kind one. Independent expenditures (24A/24E) and
 # communication costs (24F) are not money the campaign received; Funding
-# Independence leaves them out on purpose (score_calculator v6.13).
+# Independence leaves them out on purpose (member_figures v6.13).
 _DIRECT_CONTRIBUTION_TYPES = frozenset({"24K", "24Z"})
 _PAS2_CMTE, _PAS2_TYPE, _PAS2_AMOUNT, _PAS2_CAND = 0, 5, 14, 16
 

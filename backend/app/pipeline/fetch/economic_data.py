@@ -78,10 +78,10 @@ def calculate_jobs_created(
 
     Baseline is January of the term's SECOND calendar year, not
     inauguration January (2026-07 fix): the GDP
-    component of the same Effectiveness score excludes year 1 (the
+    figure for the same term excludes year 1 (the
     four-quarter end of the attribution lags Blinder & Watson 2016 test;
     see historical_gdp.compute_term_gdp_growth) — but jobs were counted
-    from inauguration month, so the two components of one score used
+    from inauguration month, so the two figures of one term used
     opposite attribution rules. Both now start the attribution clock at
     the same point. Endpoint stays January of the term-end year
     (matching calculate_gdp_adjusted, which also does not extend into
@@ -89,13 +89,13 @@ def calculate_jobs_created(
     GDP series' shape).
 
     For a term still in progress there is no term-end January yet — the
-    old code returned None, silently scoring the incumbent on a
+    old code returned None, silently measuring the incumbent on a
     different basis (no jobs component) than every completed term in
     the same ranking (the other half of that same attribution fix). The endpoint now falls
     back to the latest available month in the series: the headline
     nonfarm series (CES0000000001) is seasonally adjusted, so a
     non-January endpoint is comparable, and the per-year normalization
-    in the scorer already uses elapsed (not full) term years for an
+    in president_figures already uses elapsed (not full) term years for an
     in-progress term.
     """
     jan_values: dict[int, float] = {}

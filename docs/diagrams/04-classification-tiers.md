@@ -73,16 +73,9 @@ definition in code.
 | PAC and payment processors | `donor_classifier_ai.py` | Names containing "PAC" (an FEC filing convention) or matching a closed set of processor brands (ActBlue, WinRed, Anedot). ALL-CAPS FEC-formatted names score inconsistently against mixed-case prototypes. |
 | Claim actors with a capitalised word | `post_composer._looks_like_an_actor` (called by `is_acting_party`) | Admits a claim's actor span that is a capitalised name ahead of the kNN vote, which decides every span the rule refuses. It admits rather than filters, and stays because the vote alone, measured on the same labelled set and replay, lost more real claims than it recovered. |
 
-Two further structural lookups decode already-known facts rather than classify
-anything: the FEC entity-type-code map (`CCM` → `CandidateAffiliated`, decoding
-an enum FEC itself assigned) and each chamber's majority party for the
-effectiveness baselines. The sitting Congress's majority is counted from the
-roster every run (`score_calculator.derive_chamber_majority`, called by
-`live_references.live_les_reference` and carried on the LES reference; a Senate
-tie goes to the sitting president's party, `live_references.sitting_president_party`).
-Only bills from earlier Congresses read the historical record in
-`_SENATE_MAJORITY` / `_HOUSE_MAJORITY` (`score_calculator._bill_majority`),
-which is also the fallback when the roster can't settle it (a House tie).
+One further structural lookup decodes an already-known fact rather than
+classifying anything: the FEC entity-type-code map (`CCM` →
+`CandidateAffiliated`, an enum FEC itself assigned).
 
 ## Retrieval-augmented classification
 

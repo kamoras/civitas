@@ -9,8 +9,8 @@ The ETag used to be the identity of the newest completed nightly pipeline
 run. That was only right while all of the data changed with those runs, and
 it no longer does: the Action Center refreshes hourly, bill statuses every
 45 minutes, ballots and election coverage on their own schedules, holdings
-and the congress record in their own jobs, and startup rescores and admin
-edits between runs. Each of those changed the body under an unchanged ETag,
+and the congress record in their own jobs, and admin edits between
+runs. Each of those changed the body under an unchanged ETag,
 so a browser revalidating got a 304 and kept the old body until the next
 nightly run finished — a returning reader saw the Action Center as it was
 when they first opened it that day. Hashing the body can't go stale that

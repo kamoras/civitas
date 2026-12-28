@@ -2,11 +2,11 @@
 House pipeline — fetch, transform, analyze, and persist representative data.
 
 Runs as a separate pipeline from the Senate orchestrator. Shares analysis
-modules (bill classification, donor classification, score calculation) but
+modules (bill classification, donor classification, member figures) but
 uses House-specific data sources (clerk.house.gov for votes, office=H for FEC).
 
 Design choice: skip LLM narrative generation on the first pass because
-435 reps at ~2 min/call = ~14.5 hours. Scores, funding, and vote data are
+435 reps at ~2 min/call = ~14.5 hours. Funding and vote data are
 computed deterministically and don't need LLM calls.
 """
 
@@ -24,6 +24,7 @@ from app.database import SessionLocal
 from app.error_utils import record_exception
 from app.http_client import make_async_client
 from app.member_ids import assign_member_ids
+from app.measures import snapshot_facts_json
 from app.models import HousePipelineRun, PipelineStatus, Representative, ScoreSnapshot
 from app.pipeline.analyze.bill_analyzer import (
     classify_all_bills,
@@ -33,10 +34,6 @@ from app.pipeline.analyze.bill_learning import stamp_motion_type
 from app.pipeline.analyze.bill_stage import classify_bill_stage_from_actions, is_enacted
 from app.pipeline.analyze.commemorative import mark_commemorative
 from app.pipeline.analyze.cross_reference import detect_lobbying_matches
-from app.pipeline.analyze.ground_truth import (
-    check_ground_truth,
-    check_score_distribution,
-)
 from app.pipeline.analyze.party_line_record import party_line_records
 from app.pipeline.analyze.party_platform import (
     analyze_partisan_depth,
@@ -46,14 +43,7 @@ from app.pipeline.analyze.party_platform import (
     refine_with_vote_data,
 )
 from app.pipeline.analyze.policy_alignment import clear_alignment_cache
-from app.pipeline.analyze.score_calculator import (
-    calculate_confidence,
-    calculate_scores,
-    compute_overall_score,
-    explain_scores,
-    scoring_version,
-)
-from app.pipeline.analyze.signal_overlap import record_signal_overlap
+from app.pipeline.analyze.member_figures import calculate_confidence, member_figures, scoring_version
 from app.pipeline.analyze.sponsorship_analysis import (
     compute_bipartisanship_scores,
     compute_ideology_scores,
@@ -96,10 +86,8 @@ from app.pipeline.fetch.house_clerk import fetch_house_caucuses, fetch_house_swo
 from app.pipeline.fetch.lda import alert_if_lda_down, enrich_lobbying_matches_with_lda
 from app.pipeline.fetch.voteview import refresh_member_ideal_points
 from app.pipeline.live_references import (
-    bills_source,
-    live_constituent_reference_measured,
+    live_constituent_reference,
     live_funding_reference,
-    live_les_reference,
 )
 from app.pipeline.member_lifecycle import (
     CHAMBER_HOUSE,
@@ -111,9 +99,8 @@ from app.pipeline.progress_tracker import ProgressTracker
 from app.pipeline.run_checks import (
     alert_member_failures,
     alert_unread_sponsorship,
-    persist_ground_truth_failures,
+    check_inputs_arrived,
     record_member_holds,
-    run_calibration_check,
 )
 from app.pipeline.run_tracker import (
     STALE_PIPELINE_TIMEOUT,
@@ -152,7 +139,7 @@ HOUSE_PIPELINE_STEPS = [
     ("fetch_bills_votes",   "fetch",     "Fetch bills & votes"),
     ("classify_bills",      "analyze",   "Classify bills & recent votes"),
     ("sponsorship",         "analyze",   "Sponsorship leadership & ideology (SVD/PageRank)"),
-    ("fec_scoring",         "analyze",   "FEC data & scoring"),
+    ("fec_scoring",         "analyze",   "FEC data & figures"),
     ("snapshots",           "finalize",  "Snapshots & finalize"),
 ]
 
@@ -244,7 +231,7 @@ class _HouseRun:
     # _normalize
     reps: list[dict] = field(default_factory=list)
     # _fetch_bills_and_votes (unread_bills grows through the run: every
-    # record that couldn't be read, named in one alert after scoring)
+    # record that couldn't be read, named in one alert at the end)
     congress: int = 0
     bills_data: list[dict] = field(default_factory=list)
     bill_actions_map: dict[str, list] = field(default_factory=dict)
@@ -259,23 +246,19 @@ class _HouseRun:
     ideology_scores: dict[str, float] = field(default_factory=dict)
     ideology_bounds_by_party: dict[str, tuple[float, float]] = field(default_factory=dict)
     bipartisanship_scores: dict[str, float] = field(default_factory=dict)
-    attracted_bipartisanship_scores: dict[str, float] = field(default_factory=dict)
     carried_members: list[str] = field(default_factory=list)
     # _prepare_reps: the FEC committee master and every committee-to-
     # candidate contribution, loaded on the first member with receipts
     committee_master: dict[str, dict] | None = None
     committee_contributions: dict | None = None
-    les_reference: dict | None = None
     prepared_reps: list[tuple[dict, str]] = field(default_factory=list)
     success_count: int = 0
     fail_count: int = 0
     # (member id, exception) for each member that failed: one ops alert
-    # after the scoring pass (alert_member_failures)
+    # after the figures pass (alert_member_failures)
     member_failures: list[tuple[str, BaseException]] = field(default_factory=list)
-    # _score_reps: the Constituent Alignment reference the scores used,
-    # and whether this run measured it (the ground-truth gate reads both)
+    # _analyze_reps: the expected break rates the figures state
     constituent_reference: dict | None = None
-    constituent_reference_measured: bool = False
 
 
 async def _fetch_members(run: _HouseRun, client: httpx.AsyncClient) -> bool:
@@ -328,7 +311,7 @@ async def _normalize(run: _HouseRun, client: httpx.AsyncClient) -> None:
     # When each member took the seat, for Legislative Effectiveness's
     # mid-Congress proration (v6.23). The Clerk's list when it can be
     # read; otherwise the dates stored last, so one failed request
-    # doesn't score a special-election arrival against a full term.
+    # doesn't count a special-election arrival as having a full term.
     sworn_dates = await fetch_house_sworn_dates(client, run.db)
     if sworn_dates:
         for r in run.reps:
@@ -370,7 +353,7 @@ async def _fetch_bills_and_votes(run: _HouseRun, client: httpx.AsyncClient) -> N
     run.bill_actions_map = {}
 
     # Bills whose actions Congress.gov couldn't give this run: each
-    # degrades only itself (one alert after the scoring pass names
+    # degrades only itself (one alert after the figures pass names
     # them), never the run — one failed request used to stop the
     # whole step it sat in.
     run.unread_bills = []
@@ -538,7 +521,7 @@ async def _classify(run: _HouseRun, client: httpx.AsyncClient) -> None:
 
 
 async def _analyze_cosponsorship(run: _HouseRun, all_bills_for_analysis: list[dict], cosponsors_map: dict[str, list[dict]]) -> None:
-    """The chamber's leadership (PageRank), bipartisanship and ideology (SVD) scores from the key and sponsored bills' cosponsorship, and Voteview's ideal points refreshed. Sets leadership_scores, bipartisanship_scores, attracted_bipartisanship_scores, ideology_scores and ideology_bounds_by_party."""
+    """The chamber's leadership (PageRank), bipartisanship and ideology (SVD) scores from the key and sponsored bills' cosponsorship, and Voteview's ideal points refreshed. Sets leadership_scores, bipartisanship_scores, ideology_scores and ideology_bounds_by_party."""
     total_cosponsors = sum(len(v) for v in cosponsors_map.values())
     logger.info(
         "Cosponsorship data: %d bills with cosponsors (%d total cosponsorships)",
@@ -561,13 +544,6 @@ async def _analyze_cosponsorship(run: _HouseRun, all_bills_for_analysis: list[di
     run.bipartisanship_scores = compute_bipartisanship_scores(
         all_bills_for_analysis, cosponsors_map, rep_party_map,
     )
-    # Receive-only variant for Legislative Effectiveness's
-    # coalition-attraction component (score_calculator v6.11) —
-    # see senate_pipeline's identical call for the rationale.
-    run.attracted_bipartisanship_scores = compute_bipartisanship_scores(
-        all_bills_for_analysis, cosponsors_map, rep_party_map,
-        direction="receive",
-    )
     run.ideology_scores = compute_ideology_scores(
         all_bills_for_analysis, cosponsors_map, rep_bio_ids, rep_party_map,
     )
@@ -578,8 +554,8 @@ async def _analyze_cosponsorship(run: _HouseRun, all_bills_for_analysis: list[di
         [(run.ideology_scores.get(bio), rep_party_map.get(bio)) for bio in rep_bio_ids]
     )
     # Refresh this chamber's roll-call ideal points from
-    # Voteview (position-congruence component, score_calculator
-    # v6.11). Best-effort: never raises; a fetch/gate failure
+    # Voteview (the party-line record's flank rule reads them).
+    # Best-effort: never raises; a fetch/gate failure
     # keeps the last good /data/member_ideal_points.json section.
     await refresh_member_ideal_points("house", settings.CURRENT_CONGRESS)
     logger.info(
@@ -720,7 +696,7 @@ async def _sponsorship(run: _HouseRun, client: httpx.AsyncClient) -> None:
             if not bio_id:
                 continue
             sponsored = await fetch_member_sponsored(client, run.db, bio_id)
-            # None: the request failed with nothing cached — scored
+            # None: the request failed with nothing cached — counted
             # neutral on Legislative Effectiveness, not as zero bills.
             r["sponsoredBillsUnavailable"] = sponsored is None
             sp_list = []
@@ -756,7 +732,7 @@ async def _sponsorship(run: _HouseRun, client: httpx.AsyncClient) -> None:
             # sp_list is already bounded to the current + previous
             # congress (min_congress filter above), so this is a
             # generous safety net, not a real-world limit. A tighter
-            # cap here would silently truncate the scoring input —
+            # cap here would silently truncate the bill figures —
             # corrupting both Legislative Effectiveness's volume AND
             # advancement components (advancement is computed over
             # this same list), worse for longer-tenured, more
@@ -814,22 +790,20 @@ async def _sponsorship(run: _HouseRun, client: httpx.AsyncClient) -> None:
 
     # A member whose sponsored legislation wasn't read this run (the
     # request failed, or the step above stopped before reaching
-    # them) is scored on the bills an earlier run stored, never as
-    # having none; one stored by no run leaves the bill part
-    # unmeasured.
+    # them) keeps the bills an earlier run stored, never read as
+    # having none; one stored by no run has no bill figures.
     run.carried_members = carry_forward_sponsored_bills(run.db, Representative, run.reps)
 
-    # Commemorative bills (V&W's 1x tier) — before the LES reference
-    # is measured, since its stage totals are significance-weighted.
+    # Commemorative bills, which the profile's bill list marks.
     mark_commemorative([sp for r in run.reps for sp in r.get("sponsoredBills") or []])
 
     # A withheld or failed analysis leaves members out of these
-    # dicts; score them with last run's values, as the Senate does.
+    # dicts; keep last run's values, as the Senate does.
 
     backfill_withheld_sponsorship_scores(
         run.db, Representative, {r["bioguideId"] for r in run.reps if r.get("bioguideId")},
         run.leadership_scores, run.ideology_scores,
-        run.bipartisanship_scores, run.attracted_bipartisanship_scores,
+        run.bipartisanship_scores,
     )
 
 
@@ -1003,7 +977,7 @@ async def _prepare_one(run: _HouseRun, client: httpx.AsyncClient, idx: int, rep:
     # Donor-industry-vs-vote connections for the scorecard
     # (embeddings only, zero LLM — see
     # cross_reference.detect_lobbying_matches). Display only:
-    # no score reads them.
+    # no figure reads them.
     lobbying_matches = detect_lobbying_matches(
         rep["funding"].get("topDonors", []),
         all_votes,
@@ -1021,7 +995,7 @@ async def _prepare_one(run: _HouseRun, client: httpx.AsyncClient, idx: int, rep:
 
 async def _prepare_reps(run: _HouseRun, client: httpx.AsyncClient) -> None:
     """Phase 5, first pass: each member's votes on the key bills and recent roll calls, their FEC funding and their donor-vote matches, then their party-line record over the Congress. A member whose read fails keeps the last scorecard (member_failures). Sets les_reference, prepared_reps, success_count, fail_count and member_failures."""
-    logger.info("--- House Phase 5: FEC DATA + SCORING ---")
+    logger.info("--- House Phase 5: FEC DATA + FIGURES ---")
     run.progress.begin("fec_scoring", total=len(run.reps))
 
     # Clear embeddings cached by a prior run (senate or house) so
@@ -1032,19 +1006,10 @@ async def _prepare_reps(run: _HouseRun, client: httpx.AsyncClient) -> None:
     run.success_count = 0
     run.fail_count = 0
     # (member id, exception) for each rep that failed: one ops
-    # alert after the scoring pass (alert_member_failures).
+    # alert after the figures pass (alert_member_failures).
     run.member_failures = []
 
     recent_only = recent_not_covered_by_key_bills(run.classified_recent, run.house_roll_calls)
-
-    # This run's Legislative Effectiveness population reference, from
-    # every rep's stage-classified sponsored bills (phase 4b) — before
-    # anyone is scored. See live_references.live_les_reference.
-    run.les_reference = live_les_reference(
-        "house",
-        [(r.get("sponsoredBills") or [], r.get("party"), bills_source(r)) for r in run.reps],
-        run.db,
-    )
 
     run.prepared_reps = []
     lda_totals: dict[str, int] = {}
@@ -1052,7 +1017,7 @@ async def _prepare_reps(run: _HouseRun, client: httpx.AsyncClient) -> None:
         try:
             await _prepare_one(run, client, idx, rep, recent_only, lda_totals)
         except Exception as e:
-            # Same rollback rationale as the scoring pass below.
+            # Same rollback rationale as the figures pass below.
             run.db.rollback()
             logger.error("Failed to prepare rep %s: %s", rep.get("name", "?"), e)
             run.fail_count += 1
@@ -1060,22 +1025,20 @@ async def _prepare_reps(run: _HouseRun, client: httpx.AsyncClient) -> None:
 
     alert_if_lda_down(lda_totals, "house")
 
-    # Each rep's party-line record over the whole Congress (v6.20),
+    # Each rep's party-line record over the whole Congress,
     # before the reference is measured on it.
     for (rep, _), record in zip(run.prepared_reps, party_line_records(run.db, "house", [r for r, _ in run.prepared_reps])):
         rep["votingRecord"]["partyLineRecord"] = record
 
 
-def _score_one(run: _HouseRun, rep: dict, bio_id: str, funding_reference: dict) -> None:
-    """One member's sponsorship figures, scores, their arithmetic and partisan depth, saved. Raises on a failure; _score_reps records the member as failed."""
+def _analyze_one(run: _HouseRun, rep: dict, bio_id: str, funding_reference: dict) -> None:
+    """One member's sponsorship and page figures and partisan depth, saved. Raises on a failure; _analyze_reps records the member as failed."""
     # Set leadership/ideology from sponsorship analysis
     l_score = run.leadership_scores.get(bio_id)
     i_score = run.ideology_scores.get(bio_id)
     b_score = run.bipartisanship_scores.get(bio_id)
-    ab_score = run.attracted_bipartisanship_scores.get(bio_id)
     rep["leadershipScore"] = round(l_score, 4) if l_score is not None else None
     rep["bipartisanshipScore"] = round(b_score, 4) if b_score is not None else None
-    rep["attractedBipartisanshipScore"] = round(ab_score, 4) if ab_score is not None else None
     rep["ideologyScore"] = round(i_score, 4) if i_score is not None else None
     if l_score is not None and i_score is not None:
         rep["sponsorshipDescription"] = describe_senator_position(
@@ -1084,19 +1047,10 @@ def _score_one(run: _HouseRun, rep: dict, bio_id: str, funding_reference: dict) 
             ideology_bounds=run.ideology_bounds_by_party.get(rep.get("party", "I")),
         )
 
-    # Calculate scores
-    scored = {
-        **rep, "lesReference": run.les_reference, "fundingReference": funding_reference,
-        "constituentReference": run.constituent_reference,
+    measured = {
+        **rep, "fundingReference": funding_reference, "constituentReference": run.constituent_reference,
     }
-    scores = calculate_scores(scored)
-    # The same scores' arithmetic, kept with them: what the
-    # breakdown serves (services/_scorecard_common).
-    scores["breakdown"] = explain_scores(scored)
-    scores["confidence"] = calculate_confidence(
-        {**rep, "constituentReference": run.constituent_reference},
-    )
-    rep["representationScore"] = scores
+    rep["figures"] = {"breakdown": member_figures(measured), "confidence": calculate_confidence(measured)}
 
     # Partisan depth from the voting record and the
     # cosponsorship ideology prior, as for senators
@@ -1116,25 +1070,25 @@ def _score_one(run: _HouseRun, rep: dict, bio_id: str, funding_reference: dict) 
     run.success_count += 1
 
 
-def _score_reps(run: _HouseRun) -> None:
-    """Phase 5, second pass: the chamber's funding and Constituent Alignment references measured on the members prepared, then each member scored and saved. Then the alerts naming members that failed and records that went unread."""
-    # Scoring is a second pass so each chamber-relative reference is
-    # measured from the whole population BEFORE anyone is scored
-    # (the Senate pipeline already works this way). The PAC-share
-    # median needs every rep's funding, which the pass above fetches.
+def _analyze_reps(run: _HouseRun) -> None:
+    """Phase 5, second pass: the chamber's funding and expected-break references measured on the members prepared, then each member's figures worked out and saved. Then the alerts naming members that failed and records that went unread."""
+    # A second pass so each reference is measured from the whole population
+    # BEFORE any member is compared with it (the Senate pipeline already
+    # works this way). The House's small-gift median needs every rep's
+    # funding, which the pass above fetches.
     # Each measured on the members prepared, out of the whole House:
     # under the coverage floor the last full-coverage one is carried.
     funding_reference = live_funding_reference(
         "house", [r.get("funding") or {} for r, _ in run.prepared_reps],
-        parties=[r.get("party", "") for r, _ in run.prepared_reps], roster=len(run.reps),
+        roster=len(run.reps),
     )
-    run.constituent_reference, run.constituent_reference_measured = live_constituent_reference_measured(
+    run.constituent_reference = live_constituent_reference(
         "house", [r for r, _ in run.prepared_reps], roster=len(run.reps),
     )
 
     for rep, bio_id in run.prepared_reps:
         try:
-            _score_one(run, rep, bio_id, funding_reference)
+            _analyze_one(run, rep, bio_id, funding_reference)
 
         except Exception as e:
             # Roll back first, exactly as the Senate loop does
@@ -1160,44 +1114,12 @@ def _score_reps(run: _HouseRun) -> None:
 
 
 def _snapshots_and_checks(run: _HouseRun) -> None:
-    """Phase 6: a snapshot of each score this run saved, the calibration, ground-truth and signal-overlap checks, and partisan depth relabelled against the whole chamber."""
+    """Phase 6: a snapshot of each member's figures, the check that every feed produced something, and partisan depth relabelled against the whole chamber."""
     logger.info("--- House Phase 6: SNAPSHOTS ---")
     run.progress.begin("snapshots")
     _record_rep_snapshots(run.db, {member_id for member_id, _ in run.member_failures})
 
-    run_calibration_check("representative")
-
-    try:
-        # Same derived consistency + distribution gate as
-        # senate_pipeline.py. The House ran distribution-only while
-        # the gate was a hand-named Senate reference table; the
-        # derived checks are chamber-agnostic, so both run here now.
-        gt_failures = check_ground_truth(
-            run.db, model=Representative, constituent_reference=run.constituent_reference,
-            reference_measured=run.constituent_reference_measured,
-        ).get("failures", [])
-        gt_failures += check_score_distribution(run.db, model=Representative)
-        lines = "\n".join(
-            f"- {f.get('senator', '?')} {f.get('dimension', '?')}="
-            f"{f.get('score', '?')} expected {f.get('expected', '?')}"
-            for f in gt_failures
-        )
-        persist_ground_truth_failures(
-            run.db, run.house_run, gt_failures,
-            alert_title=f"House ground-truth gate failed ({len(gt_failures)})",
-            alert_body=(
-                f"House derived score-consistency checks failed "
-                f"(run #{run.house_run.id}):\n{lines}"
-            ),
-            dedupe_key=f"house-ground-truth-run-{run.house_run.id}",
-            condition="ground-truth-house",
-        )
-    except Exception:
-        logger.exception("House ground truth check failed (non-fatal)")
-
-    # Same component-overlap check as senate_pipeline.py.
-
-    record_signal_overlap(run.db, "house")
+    check_inputs_arrived(run.db, run.house_run, Representative, "house")
 
     run.progress.complete("snapshots")
 
@@ -1259,7 +1181,7 @@ async def run_house_pipeline() -> dict:
 
             await _prepare_reps(run, client)
 
-            _score_reps(run)
+            _analyze_reps(run)
 
             _snapshots_and_checks(run)
 
@@ -1317,9 +1239,9 @@ async def run_house_pipeline() -> dict:
 
 
 def _record_rep_snapshots(db: Session, failed: "set[str] | frozenset[str]" = frozenset()) -> None:
-    """Snapshot today's scores for the representatives this run scored:
+    """Snapshot today's figures for the representatives this run processed:
     serving members, except `failed` (see
-    senate_pipeline._record_score_snapshots)."""
+    senate_pipeline._record_snapshots)."""
 
     today = utcnow().date().isoformat()
     reps = [
@@ -1328,7 +1250,6 @@ def _record_rep_snapshots(db: Session, failed: "set[str] | frozenset[str]" = fro
     ]
     count = 0
     for r in reps:
-        overall = compute_overall_score(r)
         existing = (
             db.query(ScoreSnapshot)
             .filter(
@@ -1339,14 +1260,9 @@ def _record_rep_snapshots(db: Session, failed: "set[str] | frozenset[str]" = fro
             .first()
         )
         if existing:
-            existing.overall_score = overall
-            existing.score_1 = r.score_funding_independence
-            existing.score_2 = r.score_promise_persistence
-            existing.score_3 = r.score_constituent_alignment
-            existing.score_4 = r.score_funding_diversity
-            existing.score_5 = r.score_legislative_effectiveness
+            existing.facts = snapshot_facts_json(r.score_breakdown)
             # Same-day re-run after a code deploy: keep the version label
-            # in sync with the scores it describes (the Senate recorder
+            # in sync with the figures it describes (the Senate recorder
             # delete-and-recreates, which refreshes it implicitly).
             existing.algorithm_version = scoring_version()
         else:
@@ -1354,14 +1270,8 @@ def _record_rep_snapshots(db: Session, failed: "set[str] | frozenset[str]" = fro
                 entity_type="representative",
                 entity_id=r.id,
                 date=today,
-                overall_score=overall,
-                score_1=r.score_funding_independence,
-                score_2=r.score_promise_persistence,
-                score_3=r.score_constituent_alignment,
-                score_4=r.score_funding_diversity,
-                score_5=r.score_legislative_effectiveness,
                 algorithm_version=scoring_version(),
             ))
             count += 1
     db.commit()
-    logger.info("Recorded %d representative score snapshots", count)
+    logger.info("Recorded %d representative snapshots", count)

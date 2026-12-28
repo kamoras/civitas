@@ -51,7 +51,8 @@ export default function DataChapter() {
         </Point>
         <Point>
           AI sorts records into categories, finds claims in news articles and writes a few short,
-          labeled summaries. It never produces a score, and never writes anything about a ballot.
+          labeled summaries. It never produces a member&apos;s figure, and never writes anything
+          about a ballot.
         </Point>
         <Point>
           Every model runs on the same small computer as the site. No data is sent to an AI company.
@@ -137,7 +138,7 @@ export default function DataChapter() {
               </Fact>
               <Fact label="Cooperative Election Study">
                 Approval of each member among their own constituents, by party (2024 survey, Harvard
-                Dataverse): shown on profiles, not scored.
+                Dataverse): shown on profiles.
               </Fact>
               <Fact label="Financial disclosures">
                 STOCK Act trade reports and annual disclosures from the House Clerk and the
@@ -331,7 +332,7 @@ export default function DataChapter() {
       <Section id="ai" title="How AI is used, and where it isn’t">
         <P>
           Three kinds of model run here, each for what it&apos;s suited to. None ever produces a
-          score: every score is a published formula.
+          member&apos;s figure: every figure is a published formula.
         </P>
         <Boxes>
           <Box
@@ -1021,8 +1022,8 @@ export default function DataChapter() {
             automatically if a health check fails
           </Fact>
           <Fact label="Schedule">
-            Scores nightly; news hourly; in the 60 days before an election, ballot lists every 6
-            hours and race coverage every 15 minutes
+            Member figures nightly; news hourly; in the 60 days before an election, ballot lists
+            every 6 hours and race coverage every 15 minutes
           </Fact>
           <Fact label="Accessibility checks">
             axe-core over the state ballot page and its research panels on every change; Lighthouse

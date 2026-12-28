@@ -32,8 +32,7 @@ _LOG_METHODS = {"debug", "info", "warning", "error", "exception", "critical"}
 ALLOWED: dict[tuple[str, int], str] = {
     # The 1st Congress convened in 1789: every Congress's dates follow from it.
     ("api/congress.py", 1789): "first year Congress met",
-    ("pipeline/analyze/president_scorer.py", 1789): "first Congress, for a term's Congresses",
-    ("pipeline/analyze/score_calculator.py", 1789): "first Congress",
+    ("pipeline/analyze/president_figures.py", 1789): "first Congress, for a term's Congresses",
     ("pipeline/fetch/congress.py", 1789): "first Congress (congress_first_year, congress_for_year)",
     ("pipeline/fetch/district_pvi.py", 1789): "first Congress",
     ("services/_scorecard_common.py", 1789): "first Congress",
@@ -55,7 +54,7 @@ ALLOWED: dict[tuple[str, int], str] = {
     ("election_calendar.py", 2020): "Senate class 2 rotation base",
     ("election_calendar.py", 2022): "Senate class 3 rotation base",
     # Where a data series begins, a historical fact about the source.
-    ("pipeline/analyze/president_scorer.py", 1947): "first year of the postwar peer and price series",
+    ("pipeline/analyze/president_figures.py", 1947): "first year of the postwar peer and price series",
     ("pipeline/fetch/peer_gdp.py", 1946): "first bundled Maddison level",
     ("pipeline/president_pipeline.py", 1939): "BLS payroll series begins",
     ("pipeline/president_pipeline.py", 1790): "real GDP series begins",
@@ -67,7 +66,6 @@ ALLOWED: dict[tuple[str, int], str] = {
     ("forecast/training_polls.py", 1899): "Excel's date epoch",
     # The site's own history: dates already past that the site states.
     ("pipeline/congress_activity.py", 2025): "the floor archive's first day (the 119th Congress convened)",
-    ("api/public.py", 2026): "the date public API v1's deprecation was announced",
     # Numbers in this range that are not years.
     ("api/visits.py", 2000): "a load-time histogram bucket, ms",
     ("data_refresh.py", 1800): "a timeout, seconds",
@@ -96,11 +94,9 @@ ALLOWED_IN_TEXT: dict[tuple[str, int], str] = {
                                  "(the alert compares certified generals by rule, not by year)",
     ("api/public.py", 1939): "BLS payroll series begins",
     ("api/redistricting.py", 2020): "the 2020 census's residents, the column the file reports",
-    ("pipeline/analyze/president_scorer.py", 1824): "first national popular vote",
     ("pipeline/fetch/face_detection.py", 2023): "the vendored model's file name",
     ("pipeline/fetch/voteview.py", 2002): "Canes-Wrone, Brady & Cogan (2002), a citation",
     ("pipeline/fetch/voteview.py", 2010): "Bafumi & Herron (2010), a citation",
-    ("pipeline/analyze/president_scorer.py", 1943): "FDR's approval polls end",
     ("president_charts.py", 1804): "the 12th Amendment changed electoral voting",
     ("schemas.py", 1786): "the Nth Congress is elected in 1786 + 2N",
     ("api/visits.py", 2026): "the first whole day visits were confirmed (CONFIRMED_VISITS_SINCE)",
@@ -114,13 +110,11 @@ ALLOWED_IN_TEXT: dict[tuple[str, int], str] = {
     ("president_peers.py", 1824): "first national popular vote",
     ("president_peers.py", 1939): "payroll series begins",
     ("president_peers.py", 1947): "postwar series begin",
-    ("schemas.py", 2026): "the dates features were removed, and API v1's sunset",
-    ("schemas.py", 2027): "API v1's sunset date",
+    ("schemas.py", 2026): "the dates features were removed",
     ("services/presidential_support_service.py", 1996): "Papke & Wooldridge (1996)",
     ("services/presidential_support_service.py", 1927): "Wilson (1927)",
     ("services/presidential_support_service.py", 1998): "Agresti & Coull (1998)",
     ("services/presidential_support_service.py", 2019): "Yin, Hay & Roth (2019)",
-    ("pipeline/analyze/president_scorer.py", 1941): "FDR's approval polls begin",
     ("pipeline/fetch/peer_gdp.py", 2000): "the World Bank API's per_page",
     ("api/feedback.py", 2022): "GitHub's API version header",
     ("pipeline/analyze/action_center.py", 1970): "an empty-date sentinel",

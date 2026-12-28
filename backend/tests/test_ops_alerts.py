@@ -467,16 +467,15 @@ class TestEachAlertResolves:
             _alert_ingest_failures(db_session, [], "2026-11-03")
         resolve.assert_called_once_with("ballot-measure-ingest-2026-11-03")
 
-    def test_a_clean_ground_truth_gate_resolves_its_chamber(self):
+    def test_a_clean_input_check_resolves_its_chamber(self):
         from app.pipeline import run_checks
 
         run, db = MagicMock(), MagicMock()
-        with patch.object(run_checks, "resolve_ops_alert") as resolve, \
+        with patch("app.pipeline.analyze.input_integrity.check_inputs", return_value=[]), \
+             patch.object(run_checks, "resolve_ops_alert") as resolve, \
              patch.object(run_checks, "send_ops_alert") as send:
-            run_checks.persist_ground_truth_failures(
-                db, run, [], alert_title="t", alert_body="b", dedupe_key="k", condition="ground-truth-house",
-            )
-        resolve.assert_called_once_with("ground-truth-house")
+            run_checks.check_inputs_arrived(db, run, MagicMock(), "house")
+        resolve.assert_called_once_with("inputs-missing-house")
         send.assert_not_called()
 
 
@@ -570,5 +569,3 @@ class TestCheckSittingPresident:
         alert, resolve = self._check(db_session, None)
         alert.assert_not_called()
         resolve.assert_not_called()
-
-

@@ -536,7 +536,7 @@ def _migrate_presidents_schema_rebuild() -> None:
     IntegrityError the moment the pipeline writes a legitimate None to
     one of those three now-nullable columns, or _sync_roster inserts a
     new president row without the four now-removed ones. Every
-    president's scores are recomputed nightly from live sources — there
+    president's figures are recomputed nightly from live sources — there
     is no user-entered data in this table worth preserving through a
     migration — so the simplest correct fix is to drop the whole table
     when the old shape is detected and let the next run_president_
@@ -572,7 +572,7 @@ def _migrate_president_ids() -> None:
     hand-typed SEED_PRESIDENTS list used "bush-41". Without this rename,
     a production database seeded under the old id would get a second,
     duplicate president row from _sync_roster (president_pipeline.py)
-    instead of updating the existing one, and orphan that row's score
+    instead of updating the existing one, and orphan that row's snapshot
     history. Idempotent and a no-op on a fresh database that never had
     "bush-41" to begin with.
     """
@@ -591,7 +591,7 @@ def _migrate_president_ids() -> None:
         if new_exists:
             # Both rows exist (shouldn't happen outside a bad manual
             # edit) — drop the stale one rather than guess which to keep.
-            logger.warning("Both bush-41 and ghwbush-41 exist — merging bush-41's score history into ghwbush-41 and dropping the stale row")
+            logger.warning("Both bush-41 and ghwbush-41 exist — merging bush-41's snapshot history into ghwbush-41 and dropping the stale row")
             conn.execute(text("DELETE FROM presidents WHERE id = 'bush-41'"))
             if inspector.has_table("score_snapshots"):
                 # Move any bush-41 snapshot whose date doesn't already have

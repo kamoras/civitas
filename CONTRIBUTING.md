@@ -1,13 +1,13 @@
 # Contributing to Civitas
 
-Thanks for your interest in contributing. Civitas is a civic transparency project — contributions that improve data accuracy, scoring methodology, or public usability are especially welcome.
+Thanks for your interest in contributing. Civitas is a civic transparency project — contributions that improve data accuracy, methodology, or public usability are especially welcome.
 
 ## Before you start
 
 - Read the [Code of Conduct](CODE_OF_CONDUCT.md) — it covers the usual ground, plus a
   section on political subject matter that is specific to this project
-- Read the [README](README.md), then [docs/data-pipeline.md](docs/data-pipeline.md) and [docs/methodology/scoring.md](docs/methodology/scoring.md) to understand how the pipeline and scoring work
-- All scores are computed from public federal records. The platform is intentionally non-partisan — changes to scoring weights or methodology require clear academic or empirical justification
+- Read the [README](README.md), then [docs/data-pipeline.md](docs/data-pipeline.md) and [docs/methodology/scoring.md](docs/methodology/scoring.md) to understand how the pipeline and the figures work
+- Every figure is computed from public federal records. The platform is intentionally non-partisan — changes to methodology require clear academic or empirical justification
 - No user accounts, no tracking, no PII processing — contributions should preserve this
 
 ## Development setup
@@ -49,8 +49,8 @@ The first pipeline run takes several hours. Subsequent nightly runs are incremen
 backend/        FastAPI app + pipeline
   app/
     api/        HTTP endpoints
-    pipeline/   Data ingestion and scoring
-      analyze/  Score calculators, bill classifier, calibration
+    pipeline/   Data ingestion and analysis
+      analyze/  Member and president figures, bill classifier
     models.py   SQLAlchemy models
 frontend/       Next.js 16 app
   src/
@@ -82,7 +82,7 @@ resistance.
 ## What to contribute
 
 **High value:**
-- Improving score accuracy — especially edge cases where the algorithm produces counterintuitive results
+- Improving the accuracy of a figure, especially edge cases where a method gives a counterintuitive result
 - Adding test coverage for pipeline phases
 - Fixing data gaps (senators/reps with missing sponsored bills, platform data, etc.)
 - Performance improvements to the nightly pipeline
@@ -90,7 +90,7 @@ resistance.
 **Out of scope:**
 - User accounts, authentication flows, or any form of user tracking
 - Features that require cloud AI services (the LLM runs locally by design)
-- Partisan framing in UI copy or scoring logic
+- Partisan framing in UI copy or analysis logic
 
 ## Code style
 
@@ -104,9 +104,9 @@ No AI-generated comments explaining what code does. If a line needs a comment, t
 
 Civitas is built and reviewed by people. Do not submit code, prose, tests, labels or data that a model wrote and you have not read and understood in full; you are the author and you answer for every line. Unreviewed AI output ("slop") is closed without further review. Nothing in a commit, pull request or file may name an AI tool or model as author or co-author (no `Co-Authored-By` trailers, no "generated with" lines).
 
-## Scoring methodology changes
+## Methodology changes
 
-Changes to scoring weights (`config_definitions.py`), normalization anchors (`score_calculator.py`), or classification logic require a written rationale citing observable behavior or academic precedent. The methodology is documented in the About page and must be kept consistent.
+Civitas does not score or rank anyone, and a composite score will not be accepted. Changes to how a figure is measured (`member_figures.py`, `president_figures.py`), what it is compared with, or classification logic require a written rationale citing observable behavior or academic precedent. The methodology is documented in the About page and must be kept consistent.
 
 ## License
 

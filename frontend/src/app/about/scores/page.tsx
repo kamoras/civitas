@@ -172,17 +172,6 @@ export default function ScoresChapter() {
             </P>
           </Box>
           <Box
-            title="What the strips leave off"
-            dek="Top-donor and industry concentration are not on the strips. Both are ranks, not figures a reader can check against a filing."
-            more="where they are"
-          >
-            <P>
-              Two figures were left off the strips: the top-donor and industry concentration parts
-              of the funding score. Both are ranks within the chamber rather than plain figures a
-              reader can check against a filing, and both sit under the full method below.
-            </P>
-          </Box>
-          <Box
             title="The “Stands out” line"
             dek="It names the one figure furthest from the middle of the group, when that figure clears a fixed rule."
             more="the rule"
@@ -201,16 +190,15 @@ export default function ScoresChapter() {
           />
           <Box
             title="The dashed tick"
-            dek="The seat average where the score has one, else the peers' median. An average can sit to the right of most dots."
+            dek="The seat average where there is one, else the peers' median. An average can sit to the right of most dots."
             more="why most members sit below it"
           >
             <P>
-              The dashed tick on a strip is the seat average where the score has one: for votes
-              against the party, the average break rate of members of the same party in seats that
-              lean the same way. It is an average, not the middle: a few members break often and
-              most rarely, so most members sit below their seat average and the tick can sit to the
-              right of most of the dots. Where the score has no seat figure, the tick is the
-              peers&apos; median.
+              The dashed tick on a strip is the seat average where there is one: for votes against
+              the party, the average break rate of members of the same party in seats that lean the
+              same way. It is an average, not the middle: a few members break often and most rarely,
+              so most members sit below their seat average and the tick can sit to the right of most
+              of the dots. Where there is no seat figure, the tick is the peers&apos; median.
             </P>
           </Box>
           <Box
@@ -234,14 +222,12 @@ export default function ScoresChapter() {
           <Box
             title="No overall score"
             dek="No page adds the figures into one score or ranks members by them."
-            more="the API's old field"
+            more="the old score"
           >
             <P>
-              No page adds the figures into one score or ranks members by them. The public
-              API&apos;s <span className="font-mono text-[0.9em]">overall</span> field, left from an
-              older score, is deprecated and will be removed (
-              <A href="/developers">API reference</A>
-              ).
+              No page adds the figures into one score or ranks members by them. Civitas had one
+              until October 2026 and no longer computes it; what it was, version by version, is in
+              the <A href="/changelog">changelog</A>.
             </P>
           </Box>
           <Box
@@ -335,11 +321,8 @@ export default function ScoresChapter() {
               an industry&apos;s: the FEC&apos;s own registration of each committee decides that,
               not its name. A PAC a labor organization sponsors is labor money, and a company&apos;s
               PAC takes the SEC&apos;s industry code for that company when the SEC lists it; only
-              the rest is read from the name. The public API&apos;s breakdown also gives how
-              concentrated the money is across industries, as a Herfindahl-Hirschman index
-              <Cite id="rhoades1993" />, and how much of it the top ten donors gave
-              <Cite id="bonica2014" />. The member&apos;s own money and transfers from their own
-              committees are not counted as donors.
+              the rest is read from the name. The member&apos;s own money and transfers from their
+              own committees are not counted as donors.
             </P>
           </Box>
         </Boxes>

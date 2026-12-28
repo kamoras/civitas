@@ -168,7 +168,7 @@ export default function AccessibilityPage() {
                 >
                   <P>
                     Pages use landmarks (header, navigation, main) and headings in order. Tabs,
-                    dialogs, score bars and live loading and error messages carry their ARIA roles,
+                    dialogs, dot strips and live loading and error messages carry their ARIA roles,
                     and every filter button says whether it is on. Data tables have column headers
                     and a caption. Links that open a new tab say so. Decorative marks are hidden.
                   </P>
@@ -181,8 +181,8 @@ export default function AccessibilityPage() {
                   <P>
                     Every figure has a &ldquo;What this means&rdquo; button (it was a bare
                     &ldquo;[?]&rdquo; until 2026-10) whose explanation is in the page text itself,
-                    so a screen reader reads it with the button. Each of a member&apos;s three
-                    scores opens with a plain sentence giving that member&apos;s own figures. Each{" "}
+                    so a screen reader reads it with the button. Each of a member&apos;s boxes opens
+                    with a plain sentence giving that member&apos;s own figures. Each{" "}
                     <A href="/about">About</A> chapter opens with a short version before any method.
                   </P>
                 </Box>
@@ -229,7 +229,7 @@ export default function AccessibilityPage() {
                   title="Pop-up explanations"
                   dek={
                     <>
-                      A score&apos;s explanation opens on hover, focus or tap, stays open while the
+                      A figure&apos;s explanation opens on hover, focus or tap, stays open while the
                       pointer moves onto it, and closes with Escape wherever focus is.
                     </>
                   }
@@ -321,8 +321,8 @@ export default function AccessibilityPage() {
                     Each pull request builds the site and runs Lighthouse&apos;s accessibility audit
                     twice. The first run has no backend, so pages show the empty and error states a
                     visitor sees when a source is down (12 routes). The second uses a seeded
-                    fictional dataset, so profiles, score tables, documents and state ballots are
-                    audited with content (17 routes). Every route has to score 100.
+                    fictional dataset, so profiles, tables of figures, documents and state ballots
+                    are audited with content (17 routes). Every route has to score 100.
                   </P>
                 </Box>
                 <Box

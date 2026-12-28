@@ -102,8 +102,7 @@ logger = logging.getLogger(__name__)
 # (_build_data_centroids; the roll-call split where there was one) correct
 # residual content errors as real bill data accumulates, and the
 # pipeline's analysis-code fingerprint clears cached classifications so
-# these take effect cleanly. Validated downstream by ground_truth.py's
-# reference ranges + population-stdev floors on the next full run.
+# these take effect cleanly.
 R_PLATFORM_POSITIONS: dict[str, str] = {
     "TAXES": (
         "reduce taxes, cut tax rates, lower corporate tax, repeal estate tax, "

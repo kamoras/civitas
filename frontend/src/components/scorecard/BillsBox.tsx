@@ -25,7 +25,7 @@ function stageLabels(chamber: "senate" | "house"): string[] {
 }
 
 /** The bill counts in a sentence. Bills and joint resolutions only, the
- *  ones the score's own sentence counts: a simple resolution the chamber
+ *  ones the finding counts: a simple resolution the chamber
  *  agreed to (electing a member to a committee) is not a bill that passed. */
 function Lede({ facts, chamber }: { facts: EffectivenessFacts; chamber: "senate" | "house" }) {
   const { billsByStage, bills, resolutions } = facts;

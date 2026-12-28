@@ -88,7 +88,6 @@ from app.pipeline.analyze import story_actor, trend_poster
 from app.pipeline.analyze.action_center import get_action_refresh_state
 from app.pipeline.analyze.bill_learning import get_health_metrics
 from app.pipeline.analyze.ollama_client import get_llm_stats
-from app.pipeline.analyze.score_calibration import generate_calibration_report
 from app.pipeline.fetch import ballot_measure_pdf_sources, district_pvi
 from app.pipeline.fetch.agencies import run_agency_sync
 from app.pipeline_chain import chain_running
@@ -750,7 +749,7 @@ def admin_set_vacancy(
     roster catches up, or to correct one it got wrong. Note that the next
     reconciliation re-derives both fields from the roster, so restoring
     someone the roster still lists as gone will not stick. Historical
-    scores/data are never touched here, only the vacancy fields.
+    data is never touched here, only the vacancy fields.
 
     Marking someone vacant also starts their removal clock: once
     left_office_date is more than RETIREMENT_GRACE_DAYS old, the nightly
@@ -975,10 +974,9 @@ async def admin_dashboard(request: Request, db: Session = Depends(get_db)):
             "errorMessage": last_run.error_message,
             "errorDetail": last_run.error_detail,
             "progressSteps": dash_progress_steps,
-            # Reference-senator score checks from the end of the run —
-            # non-empty means scores shifted outside externally-verifiable
-            # ranges and the run needs investigation before being trusted.
-            "groundTruthFailures": json.loads(last_run.ground_truth_failures)
+            # Input checks from the run: non-empty means a source came back
+            # blank for a whole chamber (analyze/input_integrity.py).
+            "inputFailures": json.loads(last_run.ground_truth_failures)
             if getattr(last_run, "ground_truth_failures", None)
             else [],
         }
@@ -1176,7 +1174,7 @@ def admin_pipeline_status(db: Session = Depends(get_db)):
             "elapsedSeconds": _live_elapsed(last_house_run),
             "errorMessage": last_house_run.error_message,
             "errorDetail": last_house_run.error_detail,
-            "groundTruthFailures": json.loads(last_house_run.ground_truth_failures)
+            "inputFailures": json.loads(last_house_run.ground_truth_failures)
             if getattr(last_house_run, "ground_truth_failures", None)
             else [],
             "progressSteps": _parse_progress_steps(last_house_run),
@@ -1720,10 +1718,9 @@ def admin_trigger_house_pipeline(db: Session = Depends(get_db)):
     would run beside the chain's current link, and the chain runs House
     itself), or when a House run is already going (or holds the
     district-lines lease every House run takes), like /pipeline/trigger's
-    Senate check, naming what holds it. A District PVI refresh or the
-    startup rescore holding that lease (district_pvi.waits_for — so is a
-    lease a killed holder left, while the startup release re-checks it) is
-    not a refusal: the run waits for it (run_house_on_sitting_lines), and
+    Senate check, naming what holds it. A District PVI refresh holding
+    that lease (district_pvi.waits_for — so is a lease a killed holder
+    left, while the startup release re-checks it) is not a refusal: the run waits for it (run_house_on_sitting_lines), and
     the answer says so. Neither check is the lock — the run's own lease and
     run lock are (fetch/district_pvi.run_house_on_sitting_lines,
     run_house_pipeline), and a trigger that slips past both checks is
@@ -2232,30 +2229,5 @@ def admin_classification_health(db: Session = Depends(get_db)):
     return get_health_metrics(db)
 
 
-@router.get("/score-calibration", dependencies=[Depends(require_admin)])
-def get_score_calibration(entity_type: str = "senator"):
-    """Score distribution monitoring across consecutive pipeline runs.
-
-    Compares distributions between the two most recent snapshot dates.
-    Drift events are logged automatically during each pipeline run; this
-    endpoint surfaces the latest comparison for observability.
-
-    Query params:
-      entity_type: ``senator`` (default) or ``representative``
-    """
-
-    if entity_type not in ("senator", "representative"):
-        raise HTTPException(
-            status_code=400,
-            detail="entity_type must be 'senator' or 'representative'",
-        )
-
-    report = generate_calibration_report(entity_type)
-    if report is None:
-        raise HTTPException(
-            status_code=404,
-            detail=f"Fewer than 2 snapshot dates exist for entity_type={entity_type!r}",
-        )
-    return report
 
 

@@ -4,7 +4,7 @@ the sitting president.
 Runs as a sibling phase after the member pipelines (see scheduler.py's
 _nightly_pipeline) rather than inside senate_pipeline.py/house_pipeline.py —
 those functions are already large single units and this ingestion is
-independent of member scoring. See issue #45 for the source-selection
+independent of the member pipelines. See issue #45 for the source-selection
 rationale and the plan this was implemented from.
 
 FETCH -> match filer to a known senator/rep by name (the president's own
@@ -180,7 +180,7 @@ async def _industries(
     every trade name into the donor learning store, where its guesses
     became kNN reference examples for donor classification.
 
-    This field is UI-display-only, read by no scoring code.
+    This field is UI-display-only, read by no pipeline.
     """
     names = [_issuer_name(asset_name) for _t, asset_name, _at in assets]
     by_ticker, by_name = await issuer_industries(

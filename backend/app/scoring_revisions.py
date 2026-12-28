@@ -1,14 +1,13 @@
-"""Scoring revisions: accepted refits that move member scores (AGENTS.md 3a).
+"""Method revisions: accepted refits that move members' figures (AGENTS.md 3a).
 
-A refit of a scoring calibration's structure or threshold
-(position_confidence.json, commemorative_calibration.json) is installed by
-app/data_refresh.py only under the acceptance rule (app/acceptance.py). When
-one is, member scores move at the next run under the same code, so the
-scoring version moves with it, by itself: each installed refit is recorded
-here (`record`), and the version every score snapshot carries is the code's
-ALGORITHM_VERSION followed by the count of refits installed under it
-("v6.38.1" after the first). The score trend chart marks the change from
-the snapshots' own versions, /changelog lists each revision
+A refit of a calibration's structure or threshold (position_confidence.json,
+sponsorship_edge_weights.json, commemorative_calibration.json) is installed
+by app/data_refresh.py only under the acceptance rule (app/acceptance.py).
+When one is, the figures that read it move at the next run under the same
+code, so the method version moves with it, by itself: each installed refit is
+recorded here (`record`), and the version every snapshot carries is the
+code's ALGORITHM_VERSION followed by the count of refits installed under it
+("v6.38.1" after the first). /changelog lists each revision
 (GET /api/score-revisions) beside the code's versions, and the ops notice
 says what moved. A new ALGORITHM_VERSION starts its count again.
 
@@ -35,7 +34,7 @@ def revisions() -> list[dict]:
 
 
 def scoring_version(base: str) -> str:
-    """The version scores carry under the code's `base` version."""
+    """The version figures carry under the code's `base` version."""
     n = sum(1 for r in revisions() if r.get("base") == base)
     return f"{base}.{n}" if n else base
 

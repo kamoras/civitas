@@ -5,7 +5,6 @@ from sqlalchemy.orm import Session
 from app.api.response_helpers import (
     CACHE_TTL_DETAIL_S,
     CACHE_TTL_LIST_S,
-    PARTY_QUERY_PATTERN,
     cached_json as _cached_json,
     score_history_json,
 )
@@ -15,7 +14,6 @@ from app.services._scorecard_common import VOTE_PERIOD_PATTERN
 from app.peer_comparison import peer_comparison, with_drawing
 from app.services.holdings_service import HOLDING_CATEGORY_PATTERN, get_rep_holdings
 from app.services.representative_service import (
-    get_rep_leaderboard,
     get_rep_states_with_counts,
     get_rep_stock_trades,
     get_rep_votes,
@@ -33,29 +31,15 @@ def list_rep_states(db: Session = Depends(get_db)) -> JSONResponse:
     return _cached_json(data, max_age=CACHE_TTL_LIST_S)
 
 
-@router.get("/representatives/leaderboard")
-def list_rep_leaderboard(
-    page: int = Query(1, ge=1),
-    per_page: int = Query(50, ge=1, le=100),
-    party: str | None = Query(None, pattern=PARTY_QUERY_PATTERN),
-    sort: str = Query("score", pattern="^(score|pac_dollars|pac_pct|ideology|leadership)$"),
-    dir: str | None = Query(None, pattern="^(asc|desc)$"),
-    db: Session = Depends(get_db),
-) -> JSONResponse:
-    data = get_rep_leaderboard(db, page=page, per_page=per_page, party=party, sort=sort, direction=dir)
-    return _cached_json(data, max_age=CACHE_TTL_LIST_S)
-
-
 @router.get("/representatives/{rep_id}/history")
 def get_rep_history(rep_id: str, db: Session = Depends(get_db)) -> JSONResponse:
-    """Return historical score snapshots for a representative."""
+    """A representative's figures on each day they were recorded."""
     return score_history_json(db, "representative", resolve_member_id(db, resolve_member_id(db, rep_id)))
 
 
 @router.get("/representatives/{rep_id}/score-breakdown")
 def get_rep_score_breakdown_route(rep_id: str, db: Session = Depends(get_db)) -> JSONResponse:
-    """Return the full component-level derivation behind each of a
-    representative's scored dimensions — the "show the math" panel's data source."""
+    """Return the figures behind each part of a representative's page."""
     breakdown = get_representative_score_breakdown(db, resolve_member_id(db, rep_id))
     if breakdown is None:
         raise HTTPException(status_code=404, detail="Representative not found")

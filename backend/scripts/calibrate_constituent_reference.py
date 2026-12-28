@@ -1,14 +1,13 @@
-"""Regenerate app/data/constituent_reference.json — Constituent
-Alignment's bundled pre-first-run seat expectation.
+"""Regenerate app/data/constituent_reference.json, the bundled
+pre-first-run expected break rate.
 
-The seat-relative vote component compares a member's break rate with the
-break rate same-party members of their chamber show at the same seat lean.
-The pipeline measures that expectation from the members it is about to
-score on every run (score_calculator.compute_constituent_reference) and
+A member's break rate is stated beside the one same-party members of their
+chamber show at the same seat lean. The pipeline measures that expectation
+from the chamber's members on every run (member_figures.compute_constituent_reference) and
 writes /data/constituent_reference.json, which takes precedence; this
 bundled file only matters before a deployment's first run. It uses the
 SAME constituent_reference_inputs + compute_constituent_reference the
-pipeline does, on the same member dicts the score-breakdown API builds, so
+pipeline does, on the members as their stored rows give them, so
 the two can't differ. Per AGENTS.md §3a it writes the JSON directly —
 nothing is pasted into code.
 
@@ -25,18 +24,18 @@ import pathlib
 from app.database import SessionLocal
 from app.models import Representative, Senator
 from app.pipeline.analyze.population_reference import CONSTITUENT_REFERENCE
-from app.pipeline.analyze.score_calculator import (
+from app.pipeline.analyze.member_figures import (
     compute_constituent_reference,
     constituent_reference_inputs,
 )
-from app.services._scorecard_common import build_score_breakdown_entity
+from app.services._scorecard_common import member_from_rows
 
 OUT = pathlib.Path(__file__).resolve().parent.parent / "app" / "data" / "constituent_reference.json"
 
 
-def member_dicts(db, model, donation_attr: str) -> list[dict]:
+def member_dicts(db, model) -> list[dict]:
     rows = db.query(model).filter(model.is_current.is_(True)).all()
-    return [build_score_breakdown_entity(r, lobbying_donation_attr=donation_attr) for r in rows]
+    return [member_from_rows(r) for r in rows]
 
 
 def main() -> None:
@@ -45,7 +44,7 @@ def main() -> None:
         "_as_of": datetime.date.today().isoformat(),
         "_source": (
             "Pre-first-run fallback only: the pipeline recomputes this per chamber every run "
-            "(score_calculator.compute_constituent_reference) and writes "
+            "(member_figures.compute_constituent_reference) and writes "
             "/data/constituent_reference.json, which takes precedence. Each chamber's entry is "
             "either measured from the current members' stored votes by "
             "backend/scripts/calibrate_constituent_reference.py or kept from the previous file; "
@@ -57,8 +56,8 @@ def main() -> None:
     db = SessionLocal()
     try:
         chambers = {
-            "senate": member_dicts(db, Senator, "donation_to_senator"),
-            "house": member_dicts(db, Representative, "donation_to_representative"),
+            "senate": member_dicts(db, Senator),
+            "house": member_dicts(db, Representative),
         }
     finally:
         db.close()
@@ -74,7 +73,7 @@ def main() -> None:
                     f"WARNING {chamber}: too few full-confidence members to measure, and the "
                     f"previous entry isn't usable (missing, or measured on "
                     f"{(kept or {}).get('statistic')!r}, not {CONSTITUENT_REFERENCE.statistic!r}); "
-                    "left out — before its first measured run this chamber scores neutral"
+                    "left out — before its first measured run this chamber states no expected rate"
                 )
                 out["_provenance"][chamber] = "missing: no usable entry to keep"
                 continue

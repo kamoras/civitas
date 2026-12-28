@@ -1,9 +1,13 @@
 # Funding Independence: counting each signal once
 
+*Kept as a record. The 0 to 100 scores this note studies are no longer
+computed, and the script named below went with them; it is in git history at
+commit 208be445.*
+
 This note records why v6.13 removed two of Funding Independence's inputs and
 one fallback. Each was checked against FEC's own data rather than argued.
 Every number is printed by
-[`backend/scripts/audit_funding_components.py`](../../backend/scripts/audit_funding_components.py),
+`backend/scripts/audit_funding_components.py`,
 which downloads FEC's bulk files and runs every check.
 
 **Data.** FEC candidate summaries, independent-expenditure files and committee

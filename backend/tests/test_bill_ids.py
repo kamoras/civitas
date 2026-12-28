@@ -18,8 +18,6 @@ from app.database import get_db
 from app.models import KeyVote, RepKeyVote, Representative, RollCall, RollCallPosition, Senator
 
 API = pathlib.Path(__file__).resolve().parents[1] / "app" / "api"
-SCORES = dict(score_funding_independence=60, score_promise_persistence=50, score_constituent_alignment=55,
-              score_funding_diversity=40, score_legislative_effectiveness=70)
 
 
 @pytest.mark.parametrize("raw,canonical", [
@@ -61,9 +59,8 @@ def test_no_api_module_builds_json_another_way():
 @pytest.fixture
 def client(db_session):
     db_session.add_all([
-        Senator(id="jane-doe", name="Jane Doe", state="GA", party="D", **SCORES),
-        Representative(id="john-roe", name="John Roe", state="GA", district=5, party="R", bioguide_id="R000001",
-                       **SCORES),
+        Senator(id="jane-doe", name="Jane Doe", state="GA", party="D"),
+        Representative(id="john-roe", name="John Roe", state="GA", district=5, party="R", bioguide_id="R000001"),
         RollCall(id=1, chamber="senate", congress=119, session=1, number=5, date="2026-02-01",
                  question="On Passage of the Bill H.R. 1", result="Bill Passed", yeas=1, nays=0, bill_id="H.R. 1"),
         RollCallPosition(roll_call_id=1, member_id="S001", last_name="Doe", party="D", state="GA", position="Yea"),

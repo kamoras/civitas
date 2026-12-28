@@ -325,7 +325,7 @@ export default async function LimitationsChapter() {
 
       <P>
         Several items that used to be on this list were fixed outright; the{" "}
-        <A href="/changelog">scoring changelog</A> has the history.
+        <A href="/changelog">changelog</A> has the history.
       </P>
     </AboutPage>
   );

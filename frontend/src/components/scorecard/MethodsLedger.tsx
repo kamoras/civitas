@@ -7,7 +7,7 @@ import type {
   AlignmentFacts,
   EffectivenessFacts,
   FundingFacts,
-  RepresentationScoreBreakdown,
+  MemberBreakdown,
   ScoreBreakdownDimension,
 } from "@/types/scoreBreakdown";
 import type { RefId } from "@/components/about/references";
@@ -37,7 +37,7 @@ const METHODS: {
     key: "fundingIndependence",
     name: "Money",
     anchor: "funding",
-    cites: ["stratmann2005", "bonica2014", "rhoades1993"],
+    cites: ["stratmann2005"],
     source: () =>
       "FEC filings: committee totals and itemized contributions, with donors' industries classified by Civitas.",
     window: (chamber) =>
@@ -93,22 +93,6 @@ function recordText(key: Dimension, dim: ScoreBreakdownDimension | undefined): s
   return f.bills != null ? count(f.bills, "bill sponsored", "bills sponsored") : null;
 }
 
-/** Records that changed after the nightly run, which the next run reads. */
-function SinceNote({ dim }: { dim: ScoreBreakdownDimension | undefined }) {
-  const since = dim?.sinceScored;
-  if (!since) return null;
-  const when = since.scoredAt ? since.scoredAt.replace("T", " ").replace("Z", " UTC") : null;
-  const what =
-    since.billsChanged != null && since.billsChanged > 0
-      ? `${since.billsChanged} ${since.billsChanged === 1 ? "bill" : "bills"} changed`
-      : "Records changed";
-  return (
-    <p className="border-l-2 border-signal-amber/60 pl-3 text-small leading-relaxed text-ink-lo">
-      {what} after {when ? `the run of ${when}` : "the run"}; the next nightly run includes them.
-    </p>
-  );
-}
-
 /** The seat lean the expected break rate is read from and, for a House
  * seat, Civitas's own computed lean beside it: both the API's figures. A
  * House seat's is Cook's published PVI; a state's is computed by Civitas
@@ -153,10 +137,8 @@ export function SeatLean({
 /**
  * The profile's expert layer, one link from the header ("methods, data &
  * citation"): for each column, where its figures come from, over what
- * period, how much record is behind them, the research the method follows
- * and whether records changed since the nightly run; then the record as
- * JSON from the public API, and a reference to cite. No 0-100 score
- * (redesign 2026-10): those stay only in the deprecated API fields.
+ * period, how much record is behind them and the research the method follows;
+ * then the record as JSON from the public API, and a reference to cite.
  */
 export default function MethodsLedger({
   member,
@@ -166,7 +148,7 @@ export default function MethodsLedger({
 }: {
   member: Senator;
   chamber: "senate" | "house";
-  breakdown: RepresentationScoreBreakdown | null;
+  breakdown: MemberBreakdown | null;
   scoredOn?: { date: string; algorithmVersion: string | null } | null;
 }) {
   const ref = useRef<HTMLElement>(null);
@@ -287,7 +269,6 @@ export default function MethodsLedger({
                   ))}
                 </dd>
               </dl>
-              <SinceNote dim={dim} />
             </article>
           );
         })}

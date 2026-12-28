@@ -9,7 +9,7 @@ over the same years (Maddison through 2022, the World Bank after,
 measured October 2026; 64% with the thirteen countries a research note had
 picked before, docs/research/president-scores.md; Blinder & Watson 2016,
 AER 106(4), on oil shocks, productivity and world growth). Effectiveness
-scores US growth relative to the peers, which removes those shared shocks
+states US growth relative to the peers, which removes those shared shocks
 (president v8).
 
 Catch-up growth is set aside first. A poorer economy grows faster by

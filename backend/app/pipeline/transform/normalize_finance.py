@@ -107,7 +107,7 @@ def _is_candidate_line(receipt: dict) -> bool:
 
 def summarize_election_totals(recent_cycles: list[dict]) -> dict:
     """Dollar totals for one election window (select_recent_elections'
-    rows), shared by the pipeline and scripts/rescore.py so the two can't
+    rows), shared by the pipeline and the breakdown API so the two can't
     compute funding differently.
 
     `total_raised` is FEC's `receipts` — the headline figure, shown as

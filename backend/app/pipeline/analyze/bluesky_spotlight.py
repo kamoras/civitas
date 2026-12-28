@@ -3,15 +3,12 @@ account is configured (app.broadcast.publish).
 
 Once a day, picks a senator or representative who hasn't been spotlighted
 yet (cycling through everyone before repeating) and posts their most
-distinctive finding. No score or rank: member pages stopped showing both
-(redesign 2026-10), so a post stating them would quote a number the reader
-can't find on the page it links.
-
+distinctive finding. 
 The finding is the scorecard's own sentence (services/score_findings.py,
-served on the score breakdown) for the dimension where the member stands
-furthest from their chamber: the largest absolute z-score of that
-dimension's stored score among the chamber's scored members. Nothing is
-hand-picked. A line of five numbers drew 0.07 likes a post, the weakest of
+served on the score breakdown) for the part of the record where the member
+stands furthest from their chamber: the largest absolute z-score of the
+figure that sentence states, against what it compares it with, among the
+chamber's serving members. Nothing is hand-picked. A line of five numbers drew 0.07 likes a post, the weakest of
 every post type (2026-10-10).
 
 The text is a fixed template around that sentence. It used to be written
@@ -35,8 +32,10 @@ from datetime import UTC
 from sqlalchemy.orm import Session
 
 from app import broadcast
+from app.measures import past_committee
 from app.models import BskySenatorSpotlight, Representative, Senator
 from app.pipeline.analyze.bluesky_utils import BSKY_MAX_CHARS
+from app.score_keeping import load_breakdown
 from app.services.representative_service import get_representative_score_breakdown
 from app.services.senator_service import get_senator_score_breakdown
 from app.time_utils import utcnow
@@ -44,10 +43,10 @@ from app.time_utils import utcnow
 logger = logging.getLogger(__name__)
 
 
-def _scored_chamber_pool(db: Session, model) -> list:
+def _chamber_pool(db: Session, model) -> list:
     return (
         db.query(model)
-        .filter(model.score_funding_independence.isnot(None))
+        .filter(model.score_breakdown.isnot(None))
         .filter(model.is_current.is_(True))
         .all()
     )
@@ -78,10 +77,10 @@ def _pick_politician(db: Session, only: set[tuple[str, str]] | bool | None = Non
     AND representatives not yet spotlighted this cycle, combined into one
     pool (cycling through everyone before repeating).
 
-    Deliberately NOT biased toward the highest or lowest scorer: always
-    picking an extreme, framed as praise or criticism, produced a real
-    incident — a "praise" post about a senator's score read as badly out of
-    touch after negative news broke about him the same day. A random pick
+    Deliberately NOT biased toward the extremes: always picking one, framed
+    as praise or criticism, produced a real incident — a "praise" post
+    about a senator read as badly out of touch after negative news broke
+    about him the same day. A random pick
     stated as a plain finding (compose_spotlight) can't have the same
     failure mode.
     """
@@ -96,8 +95,8 @@ def _pick_politician(db: Session, only: set[tuple[str, str]] | bool | None = Non
     if only is False:
         return False, ""
     chambers = {
-        "senate": sorted(_scored_chamber_pool(db, Senator), key=lambda m: m.id),
-        "house": sorted(_scored_chamber_pool(db, Representative), key=lambda m: m.id),
+        "senate": sorted(_chamber_pool(db, Senator), key=lambda m: m.id),
+        "house": sorted(_chamber_pool(db, Representative), key=lambda m: m.id),
     }
     if only is not None:
         chambers = {c: [m for m in ms if (c, m.id) in only] for c, ms in chambers.items()}
@@ -133,28 +132,40 @@ def _identity(entity: "Senator | Representative", chamber: str) -> str:
     )
 
 
-# Breakdown key -> the stored score column it explains.
+def _beside(facts: dict, figure: str, expected: str) -> float | None:
+    """A figure less what the finding compares it with; the figure alone
+    when nothing was expected of the member."""
+    value = facts.get(figure)
+    return None if value is None else value - (facts.get(expected) or 0.0)
+
+
+# Breakdown key -> the figure its finding is about, from that part's facts.
 _DIMENSIONS = {
-    "fundingIndependence": "score_funding_independence",
-    "constituentAlignment": "score_constituent_alignment",
-    "legislativeEffectiveness": "score_legislative_effectiveness",
+    "fundingIndependence": lambda f: _beside(f, "smallDonorShare", "smallDonorExpectedShare"),
+    "constituentAlignment": lambda f: _beside(f, "breakRate", "expectedBreakRate"),
+    "legislativeEffectiveness": lambda f: past_committee({"legislativeEffectiveness": f}),
 }
 
 
+def _figures(entity: "Senator | Representative") -> dict[str, float | None]:
+    kept, _ = load_breakdown(entity)
+    return {key: read(((kept or {}).get(key) or {}).get("facts") or {}) for key, read in _DIMENSIONS.items()}
+
+
 def distinctiveness(entity: "Senator | Representative", pool: list) -> list[tuple[str, float]]:
-    """(dimension, |z|) for each scored dimension, most distinctive first:
-    how many standard deviations the member's stored score sits from the
-    mean of the chamber's scored members. A dimension with no spread, or
-    no score for the member, is left out. Ties keep _DIMENSIONS' order."""
+    """(dimension, |z|) for each part of the record, most distinctive first:
+    how many standard deviations the member's figure sits from the mean of
+    the chamber's. A part with no spread, or no figure for the member, is
+    left out. Ties keep _DIMENSIONS' order."""
+    mine, chamber = _figures(entity), [_figures(e) for e in pool]
     out = []
-    for key, column in _DIMENSIONS.items():
-        mine = getattr(entity, column)
-        values = [v for v in (getattr(e, column) for e in pool) if v is not None]
-        if mine is None or len(values) < 2:
+    for key in _DIMENSIONS:
+        values = [f[key] for f in chamber if f[key] is not None]
+        if mine[key] is None or len(values) < 2:
             continue
         sd = statistics.pstdev(values)
         if sd > 0:
-            out.append((key, abs(mine - statistics.fmean(values)) / sd))
+            out.append((key, abs(mine[key] - statistics.fmean(values)) / sd))
     return sorted(out, key=lambda kz: -kz[1])
 
 
@@ -165,7 +176,7 @@ def distinctive_finding(db: Session, entity: "Senator | Representative", chamber
     model = Senator if chamber == "senate" else Representative
     get = get_senator_score_breakdown if chamber == "senate" else get_representative_score_breakdown
     breakdown = get(db, entity.id) or {}
-    for key, _ in distinctiveness(entity, _scored_chamber_pool(db, model)):
+    for key, _ in distinctiveness(entity, _chamber_pool(db, model)):
         finding = (breakdown.get(key) or {}).get("finding")
         if finding:
             return finding

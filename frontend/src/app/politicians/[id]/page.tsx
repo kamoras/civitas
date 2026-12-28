@@ -1,7 +1,7 @@
 import { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import type { PoliticianProfile } from "@/types/politicians";
-import type { RepresentationScoreBreakdown } from "@/types/scoreBreakdown";
+import type { MemberBreakdown } from "@/types/scoreBreakdown";
 import type { PeerComparison } from "@/types/peers";
 import type { PresidentPeers } from "@/types/presidentPeers";
 import type { PresidentCharts } from "@/types/presidentCharts";
@@ -25,15 +25,12 @@ function fetchProfile(id: string): Promise<PoliticianProfile | null> {
   );
 }
 
-/** A member's score, component by component, with the numbers each
- * sentence on the scorecard states. Fetched here, beside the profile, so the
+/** A member's figures, with the numbers each sentence on the scorecard
+ * states. Fetched here, beside the profile, so the
  * scorecard renders whole on first paint instead of opening panels one click
- * at a time. Null when it fails: the scorecard then shows the scores alone.
- * Not for a president, whose page shows no score (fetchPeers instead). */
-async function fetchBreakdown(
-  branch: string,
-  id: string
-): Promise<RepresentationScoreBreakdown | null> {
+ * at a time. Null when it fails: the scorecard then shows the record alone.
+ * Not for a president (fetchPeers instead). */
+async function fetchBreakdown(branch: string, id: string): Promise<MemberBreakdown | null> {
   const segment = branch === "senate" ? "senators" : branch === "house" ? "representatives" : null;
   if (!segment) return null;
   try {
@@ -42,7 +39,7 @@ async function fetchBreakdown(
     });
     if (!res.ok) return null;
     const body = await res.json();
-    return body && typeof body === "object" ? (body as RepresentationScoreBreakdown) : null;
+    return body && typeof body === "object" ? (body as MemberBreakdown) : null;
   } catch {
     return null;
   }

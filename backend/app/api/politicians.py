@@ -12,18 +12,17 @@ record into a single response.
 
 NOTE: Senator/Representative.is_current marks a seat vacant (death,
 resignation, expulsion) without immediately deleting or hiding the
-departed member — scores stay intact and visible, with a vacancy banner
+departed member — figures stay intact and visible, with a vacancy banner
 instead. Set automatically by pipeline/member_lifecycle.py, which each
 night flags anyone missing from the Congress.gov roster and deletes
 anyone who left more than RETIREMENT_GRACE_DAYS ago; the admin panel can
 still set or clear it by hand. Departed members are excluded from the
-Senate/House leaderboards immediately, but stay in this directory for the
+chamber lists and comparisons immediately, but stay in this directory for the
 whole grace period. Presidents are never removed by any of that.
 """
 import json
 import logging
 import re
-import statistics
 from difflib import SequenceMatcher
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -44,9 +43,6 @@ from app.models import ActionIssue, ExploreDocument, Justice, President, Represe
 from app.ordinals import ordinal
 from app.photos import bioguide_photo, justice_photo, members_without_photo, president_photo
 from app.pipeline.fetch.president_portraits import stored_portraits
-from app.pipeline.analyze.president_scorer import compute_president_overall_score
-from app.pipeline.analyze.score_calculator import compute_overall_score
-from app.score_display import displayed_rank, displayed_score
 from app.services import member_boxes
 from app.services.holdings_service import get_rep_holdings, get_senator_holdings
 from app.services.representative_service import get_rep_stock_trades, get_representative_score_breakdown
@@ -61,47 +57,6 @@ router = APIRouter()
 
 def _cached_json(data, max_age: int = CACHE_TTL_DETAIL_S) -> JSONResponse:
     return cached_json(data, max_age=max_age)
-
-
-# ---------------------------------------------------------------------------
-# Score helpers — the shared scorers, at their own precision (the page rounds
-# once, for display; rounding here too turned 62.45 into 63 beside a
-# scorecard showing 62)
-# ---------------------------------------------------------------------------
-
-def _senator_overall(s) -> float | None:
-    """Overall score for a Senator or Representative — duck-typed, both
-    models expose the same score_* field names, so this one function
-    already covers both branches (see call sites below)."""
-    scores = [
-        s.score_funding_independence,
-        s.score_promise_persistence,
-        s.score_constituent_alignment,
-        s.score_funding_diversity,
-        s.score_legislative_effectiveness,
-    ]
-    # All zeros means not yet scored — pipeline components never produce all-zero
-    # (each returns 50 for missing data, never 0).
-    if all(v == 0.0 for v in scores):
-        return None
-    return compute_overall_score(s)
-
-
-def _president_overall(p: President) -> float | None:
-    scores = [
-        p.score_public_mandate, p.score_effectiveness, p.score_historical_legacy,
-    ]
-    # 2026-07 (#218 review S4): these four columns are nullable — a
-    # dimension that's genuinely inapplicable or not-yet-computed for
-    # this president is None, never 0.0 (see models.py's President
-    # comment). `v == 0.0` never matches None, so a fully-unscored
-    # president (fresh DB, before the first pipeline run) used to pass
-    # this guard and rank at compute_president_overall_score's defensive
-    # 0.0 fallback instead of being excluded; score_historical_legacy
-    # wasn't even in the checked list at all.
-    if all(v is None for v in scores):
-        return None
-    return compute_president_overall_score(p)
 
 
 # ---------------------------------------------------------------------------
@@ -158,7 +113,6 @@ def list_politicians(
         for s in query.order_by(Senator.name).all():
             if q_lower and q_lower not in s.name.lower():
                 continue
-            overall = _senator_overall(s)
             results.append({
                 "id": s.id,
                 "branch": "senate",
@@ -169,8 +123,7 @@ def list_politicians(
                 "district": None,
                 "role": "Senator",
                 "thumbnailUrl": bioguide_photo(s.bioguide_id, no_photo),
-                "hasScorecard": overall is not None,
-                "overallScore": overall,
+                "hasScorecard": s.score_breakdown is not None,
                 "activeIssueCount": len(issue_map.get(s.id, [])),
                 "isCurrent": s.is_current,
                 "vacancyReason": s.vacancy_reason,
@@ -187,7 +140,6 @@ def list_politicians(
         for r in query.order_by(Representative.name).all():
             if q_lower and q_lower not in r.name.lower():
                 continue
-            overall = _senator_overall(r)
             results.append({
                 "id": r.id,
                 "branch": "house",
@@ -198,8 +150,7 @@ def list_politicians(
                 "district": getattr(r, "district", None),
                 "role": "Representative",
                 "thumbnailUrl": bioguide_photo(r.bioguide_id, no_photo),
-                "hasScorecard": overall is not None,
-                "overallScore": overall,
+                "hasScorecard": r.score_breakdown is not None,
                 "activeIssueCount": len(issue_map.get(r.id, [])),
                 "isCurrent": r.is_current,
                 "vacancyReason": r.vacancy_reason,
@@ -213,7 +164,6 @@ def list_politicians(
                 continue
             if party and p.party != party:
                 continue
-            overall = _president_overall(p)
             results.append({
                 "id": p.id,
                 "branch": "president",
@@ -224,8 +174,7 @@ def list_politicians(
                 "district": None,
                 "role": f"President ({ordinal(p.number)})",
                 "thumbnailUrl": president_photo(p, stored_portraits(db)),
-                "hasScorecard": overall is not None,
-                "overallScore": overall,
+                "hasScorecard": True,
                 "activeIssueCount": len(issue_map.get(p.id, [])),
             })
 
@@ -246,10 +195,7 @@ def list_politicians(
                 "district": None,
                 "role": "Chief Justice" if is_chief else "Associate Justice",
                 "thumbnailUrl": justice_photo(j),
-                # Justices have a scorecard and no score (justice v3):
-                # null is "not scored", never 0.
                 "hasScorecard": True,
-                "overallScore": None,
                 "activeIssueCount": len(issue_map.get(j.id, [])),
             })
 
@@ -377,82 +323,14 @@ def _build_scorecard(branch: str, pid: str, db: Session) -> dict | None:
     return None
 
 
-def _chamber_rank(branch: str, entity, db: Session) -> dict | None:
-    """Where the profile stands on its leaderboard: {"rank", "of"}. The
-    leaderboard's order — the overall score as displayed (a whole number,
-    rounded half up), ties sharing a standard competition rank — so the
-    profile states the rank the leaderboard shows. None for whom the
-    leaderboard doesn't rank: a member no longer serving, a sitting
-    president (only completed terms are ranked: get_president_leaderboard),
-    any justice (justice v3 scores and ranks none), or anyone not scored."""
-    scores: dict[str, float] = {}
-    if branch == "president":
-        if entity.is_current:
-            return None
-        for p in db.query(President).filter(President.is_current == False).all():  # noqa: E712
-            scores[p.id] = compute_president_overall_score(p)
-    elif branch in ("senate", "house") and getattr(entity, "is_current", False):
-        scores = {m.id: compute_overall_score(m) for m in _serving(branch, db)}
-    if entity.id not in scores:
-        return None
-    return {"rank": displayed_rank(scores[entity.id], list(scores.values())), "of": len(scores)}
-
-
-def _serving(branch: str, db: Session) -> list:
-    model = Senator if branch == "senate" else Representative
-    return db.query(model).filter(model.is_current == True).all()  # noqa: E712
-
-
-# A party median is stated for a party with at least this many serving
-# members in the chamber: the median of one or two independents is just
-# their own scores.
-_PARTY_MEDIAN_MIN = 3
-
-
-def _chamber_field(branch: str, entity, db: Session) -> dict | None:
-    """The chamber the profile is ranked in, for the profile's "where this
-    member sits" strip: every serving member's overall score as displayed,
-    with their party; the medians of the member's party and of the chamber;
-    and the members ranked next above and below (the leaderboard's order,
-    ties by name), whose pages the profile links. The same field the rank is
-    taken over (_chamber_rank), so the strip, the rank and the leaderboard
-    agree. None where the profile has no chamber rank."""
-    if branch not in ("senate", "house") or not getattr(entity, "is_current", False):
-        return None
-    rows = sorted(((compute_overall_score(m), m) for m in _serving(branch, db)),
-                  key=lambda pair: (-pair[0], pair[1].name or ""))
-    ids = [m.id for _, m in rows]
-    if entity.id not in ids:
-        return None
-    field = [score for score, _ in rows]
-
-    def neighbour(i: int) -> dict | None:
-        if not 0 <= i < len(rows):
-            return None
-        score, m = rows[i]
-        return {"id": m.id, "name": m.name, "party": m.party, "state": m.state,
-                "district": getattr(m, "district", None),
-                "score": displayed_score(score), "rank": displayed_rank(score, field)}
-
-    shown = [displayed_score(score) for score in field]
-    party = [displayed_score(score) for score, m in rows if m.party == entity.party]
-    i = ids.index(entity.id)
-    return {
-        "party": entity.party,
-        # Lowest first, as the strip draws them left to right.
-        "scores": [{"score": shown[j], "party": rows[j][1].party} for j in reversed(range(len(rows)))],
-        "partyMedian": statistics.median(party) if len(party) >= _PARTY_MEDIAN_MIN else None,
-        "chamberMedian": statistics.median(shown),
-        "above": neighbour(i - 1),
-        "below": neighbour(i + 1),
-    }
-
-
 def _scored_on(branch: str, entity_id: str, db: Session) -> dict | None:
-    """The member's latest scoring run: its date and the scoring method's
-    version (the score snapshot the run wrote), for the profile's methods
+    """The latest run that updated the member: its date and the method's
+    version (the snapshot the run wrote), for the profile's methods
     section and its citation. None before the first run."""
-    entity_type = {"senate": "senator", "house": "representative", "president": "president"}.get(branch)
+    if branch == "president":  # no snapshots: the row itself is dated
+        updated = db.query(President.updated_at).filter(President.id == entity_id).scalar()
+        return {"date": updated.date().isoformat(), "algorithmVersion": None} if updated else None
+    entity_type = {"senate": "senator", "house": "representative"}.get(branch)
     if entity_type is None:
         return None
     snap = (
@@ -644,9 +522,6 @@ def get_politician(politician_id: str, db: Session = Depends(get_db)) -> JSONRes
         raise HTTPException(status_code=404, detail="Politician not found")
 
     branch, entity = result
-    overall = _senator_overall(entity) if branch in ("senate", "house") else (
-        _president_overall(entity) if branch == "president" else None  # justices: not scored
-    )
     scorecard = _build_scorecard(branch, politician_id, db)
     identity = _build_identity(branch, entity, db)
     record = _get_gov_record(politician_id, db)
@@ -659,11 +534,8 @@ def get_politician(politician_id: str, db: Session = Depends(get_db)) -> JSONRes
         "id": politician_id,
         "branch": branch,
         "identity": identity,
-        "hasScorecard": overall is not None or branch == "scotus",
-        "overallScore": overall,
+        "hasScorecard": branch not in ("senate", "house") or entity.score_breakdown is not None,
         "scorecard": scorecard,
-        "chamberRank": _chamber_rank(branch, entity, db),
-        "chamberField": _chamber_field(branch, entity, db),
         "scoredOn": _scored_on(branch, politician_id, db),
         "activeIssues": _get_active_issues(politician_id, db),
         "governmentRecord": record,

@@ -41,8 +41,8 @@ function yearOf(date?: string | null): string {
   return /^\d{4}/.test(date) ? date.slice(0, 4) : date;
 }
 
-const RECORD_NOTE = "The scores and data below reflect their record in office.";
-// A president has no score (2026-10): the page is the record of the term.
+const RECORD_NOTE = "The figures below reflect their record in office.";
+// A president's page is the record of the term.
 const PRESIDENT_RECORD_NOTE = "The record below covers the time in office.";
 
 export function formerOfficeNotice(input: OfficeStatusInput): OfficeStatusNotice {

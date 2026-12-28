@@ -222,12 +222,8 @@ export default function PresidentsAndJusticesChapter() {
               Until October 2026 each president had a 0 to 100 Presidential Score: the
               historians&apos; survey at 50%, approval and the economy at 25% each. With half the
               weight on the survey, the blend mostly restated the historians&apos; order, so the
-              page now shows their rank directly beside the two records. The open API still serves
-              the score, marked deprecated, until its version 2 (see the{" "}
-              <Link href="/developers#deprecations" className="underline underline-offset-2">
-                developer notes
-              </Link>
-              ).
+              page now shows their rank directly beside the two records. The score is no longer
+              computed.
             </P>
             <P>
               Earlier parts were dropped for lack of a real record: Independence and Follow-Through

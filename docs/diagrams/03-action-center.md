@@ -61,11 +61,11 @@ flowchart TB
     TIMELINE["<b>9. TIMELINE</b><br/>record daily TimelineEntry<br/>at week/month/year boundaries,<br/>LLM writes the period summary"]
     TIMELINE --> POST
 
-    POST["<b>10. BLUESKY</b><br/>new/updated issue posts: the verified lede, verbatim<br/>daily member spotlight (a template of the scores;<br/>sent to Bluesky in the posting window)<br/>repost + like matching posts from AP, NPR<br/>(≥ 0.78 until a link-labelled fit passes,<br/>under 24h old, max 3/run)"]
+    POST["<b>10. BLUESKY</b><br/>new/updated issue posts: the verified lede, verbatim<br/>daily member spotlight (a template of the figures;<br/>sent to Bluesky in the posting window)<br/>repost + like matching posts from AP, NPR<br/>(≥ 0.78 until a link-labelled fit passes,<br/>under 24h old, max 3/run)"]
 ```
 
 The daily spotlight also runs on the two early-abort paths (no articles
-fetched, none policy-relevant). It reads member scores, not the news, but it
+fetched, none policy-relevant). It reads members' stored figures, not the news, but it
 used to sit downstream of those aborts, so a bad hour of feeds silenced it
 too, and a run of such hours spanning a UTC day
 boundary dropped that day's spotlight for good (`post_daily_spotlight` asks

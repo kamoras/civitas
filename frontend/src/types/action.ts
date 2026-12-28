@@ -20,7 +20,6 @@ export interface RelatedSenator {
   name: string;
   state: string;
   party: "D" | "R" | "I";
-  overallScore: number;
   leadershipScore: number | null;
   chamber?: "senate" | "house";
   matchReason?: string | null;

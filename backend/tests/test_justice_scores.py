@@ -66,33 +66,31 @@ def test_each_justice_keeps_their_own_unshrunk_estimate():
     assert est["alone"].raw == pytest.approx(0.3, abs=0.06)
 
 
-def test_the_stored_fields_never_carry_a_score():
+def test_the_stored_fields_are_the_estimate_and_its_error():
     e = fit(simulate(np.random.default_rng(5), 0.12, n=1000))
     fields = _loyalty_fields(e, 2025, None)
-    assert fields["score_loyalty"] is None and fields["loyalty"] is None and fields["loyalty_se"] is None
     assert fields["appointer_effect"] == round(e.raw, 4) and fields["appointer_effect_se"] == round(e.se, 4)
     uncovered = _loyalty_fields(None, 2025, None)
-    assert uncovered["score_loyalty"] is None and uncovered["appointer_effect"] is None
+    assert uncovered["appointer_effect"] is None and uncovered["appointer_effect_se"] is None
 
 
-def test_no_justice_is_scored_or_ranked_even_with_a_v2_score_stored(db_session):
-    """A v2 score left in the database is never served; null is "not
-    scored", never 0; the list is by seniority, not by any number."""
+def test_no_justice_is_scored_or_ranked(db_session):
+    """The list is by seniority, not by any number, and an unmeasured
+    justice has no estimate rather than a zero."""
     db_session.add_all([
         Justice(id="junior", name="Junior Justice", last_name="Junior", is_active=True, date_start="2020-10-27",
-                score_loyalty=99.0, appointer_effect=-0.02, appointer_effect_se=0.05,
+                appointer_effect=-0.02, appointer_effect_se=0.05,
                 loyalty_votes_in=40, loyalty_votes_out=90, loyalty_rate_in=0.5, loyalty_rate_out=0.52),
         Justice(id="senior", name="Senior Justice", last_name="Senior", is_active=True, date_start="1991-10-23",
-                score_loyalty=10.0, appointer_effect=0.2, appointer_effect_se=0.05),
+                appointer_effect=0.2, appointer_effect_se=0.05),
         Justice(id="chief", name="Chief Justice", last_name="Chief", role_title="Chief Justice", is_active=True,
-                date_start="2005-09-29", score_loyalty=50.0),
+                date_start="2005-09-29"),
     ])
     db_session.commit()
     board = get_justice_leaderboard(db_session)
     assert [e.id for e in board] == ["chief", "senior", "junior"]
     assert all(e.score.loyalty is None and e.score.overall is None for e in board)
     junior = get_justice(db_session, "junior").model_dump(by_alias=True)
-    assert junior["score"] == {"loyalty": None, "overall": None}
     assert junior["loyalty"]["estimate"] == -0.02
     assert (junior["loyalty"]["ciLow"], junior["loyalty"]["ciHigh"]) == (-0.118, 0.078)
     assert get_justice(db_session, "chief").loyalty is None  # never measured: no estimate, no zero

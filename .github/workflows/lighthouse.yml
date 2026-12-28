@@ -5,7 +5,7 @@ name: Lighthouse
 #      the worst case a real visitor can hit;
 #   2. against a backend seeded with a small fictional dataset
 #      (backend/scripts/seed_ui_fixture.py), so the pages people actually
-#      read — score tables, profiles, document and ballot pages — are
+#      read — measure tables, profiles, document and ballot pages — are
 #      audited with content. Only (1) ran until 2026-09, so no page with
 #      data had ever been checked.
 # Every audited route must score 100 on accessibility and SEO in both, and
@@ -90,7 +90,7 @@ jobs:
           python scripts/seed_ui_fixture.py
           nohup uvicorn app.main:app --host 127.0.0.1 --port 8000 > /tmp/backend.log 2>&1 &
           for i in $(seq 90); do
-            curl -sf http://127.0.0.1:8000/api/senators/leaderboard > /dev/null && exit 0
+            curl -sf http://127.0.0.1:8000/api/senators/states > /dev/null && exit 0
             sleep 2
           done
           cat /tmp/backend.log

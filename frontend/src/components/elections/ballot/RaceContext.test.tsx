@@ -158,7 +158,7 @@ describe("RaceContext", () => {
             cand({
               ballotName: "One Example",
               incumbentChallenge: "I",
-              incumbentRecord: { id: "member-a", score: 61.2 },
+              incumbentRecord: { id: "member-a" },
             }),
           ],
         })}

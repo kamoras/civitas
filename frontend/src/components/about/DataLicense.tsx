@@ -8,7 +8,7 @@ export default function DataLicense() {
   return (
     <>
       <P>
-        What Civitas produces from the public record (the scores and their breakdowns, the
+        What Civitas produces from the public record (the figures on each member&apos;s page, the
         classifications, the computed district lean, the API&apos;s answers and the CSV files) is
         shared under{" "}
         <a
@@ -49,7 +49,7 @@ export default function DataLicense() {
         </Item>
         <Item label="Figures used with citation">
           Voteview&apos;s positions, the C-SPAN Historians Survey and the American Presidency
-          Project&apos;s approval series state no open license. Civitas&apos;s scores computed from
+          Project&apos;s approval series state no open license. Civitas&apos;s figures computed from
           them are Civitas&apos;s; to reuse the source figures themselves, go to the source and
           follow its terms.
         </Item>
@@ -64,12 +64,12 @@ export default function DataLicense() {
         </Item>
       </List>
       <P>
-        To cite a score, name the member, the score, the scoring version and the date it was
+        To cite a figure, name the member, the figure, the method version and the date it was
         computed (each profile&apos;s &ldquo;methods, data &amp; citation&rdquo; gives all four, as
         does the API&apos;s{" "}
         <code className="font-mono text-small text-ink-hi">algorithmVersion</code> and{" "}
         <code className="font-mono text-small text-ink-hi">scoredOn</code>), and link the
-        record&apos;s page. How each score is computed:{" "}
+        record&apos;s page. How each figure is measured:{" "}
         <A href="/about/scores">how senators and representatives are compared</A>.
       </P>
     </>

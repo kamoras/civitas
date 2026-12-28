@@ -1,33 +1,21 @@
-"""President data pipeline — fetches live/historical data and computes
-every scored dimension for every president in one unified pass.
+"""President data pipeline: reads each presidency's record from its sources,
+stores it, and measures the averages a president's figures are shown beside.
 
-2026-07: rewritten from a two-cohort (DYNAMIC_PRESIDENTS/ECONOMICS_ONLY_
-PRESIDENTS) design with a hand-set seed fallback for anyone outside those
-cohorts. Both the seed fallback and the narrow cohorts are gone:
-  - Effectiveness's GDP component now covers the full presidency
-    (historical_gdp.py, MeasuringWorth's 1790-present real-GDP series)
-    layered under BEA/FRED's live 1930/1947-onward series for the modern
-    era — same "average annual growth over the term" figure regardless
-    of which source computed it.
-  - Public Mandate now covers every president who ever won a
-    presidential election (presidential_approval.py for Truman-33
-    onward, presidential_elections.py's historical margins before that).
-  - Jobs data (BLS, 1939 onward) remains genuinely limited to its real
-    window — not stale caps, real
-    data-availability walls. A dimension or component missing for a given
-    president is never defaulted; see president_scorer.py's
-    _blend_live_components and compute_president_overall_score.
+  - GDP: historical_gdp.py (MeasuringWorth, 1790 to the present), and since
+    1947 growth per person beside the peer economies (peer_gdp.py).
+  - Jobs: BLS payrolls, from 1939.
+  - Approval: presidential_approval.py from Truman on; before polling, the
+    margins of the president's own elections (presidential_elections.py).
+  - The historians' survey: cspan_historians_survey.py.
 
-Every president gets every dimension recalculated on every run (not just
-a live-eligible subset) — the fetchers above make that correct now,
-where it wasn't before this rewrite.
+A figure with no source for a president stays NULL. The figures themselves
+are worked out on request from the stored inputs (president_figures,
+president_service.get_president_score_breakdown).
 
-Identity data (name/party/term dates/number) is no longer hand-typed
-either: `_sync_roster` creates/updates every President row from
-presidential_roster.py's live UCSB fetch on every run, so a fresh/empty
-database gets fully populated by this pipeline's first pass rather than
-by a separate seed step (database.py's init_db creates zero president
-rows now).
+Identity data (name, party, term dates, number) is never hand-typed:
+`_sync_roster` creates and updates every President row from
+presidential_roster.py's live UCSB read on every run, so an empty database is
+filled by this pipeline's first pass.
 """
 
 import logging
@@ -37,10 +25,8 @@ from datetime import date, datetime
 from sqlalchemy.orm import Session
 
 from app.http_client import make_async_client
-from app.models import President, ScoreSnapshot
-from app.pipeline.analyze.president_scorer import (
-    PRESIDENT_ALGORITHM_VERSION,
-    compute_president_overall_score,
+from app.models import President
+from app.pipeline.analyze.president_figures import (
     approval_by_group,
     compute_president_reference,
     keep_fuller,
@@ -48,7 +34,6 @@ from app.pipeline.analyze.president_scorer import (
     macro_reference,
     macro_window,
     peer_comparable,
-    recalculate_president_scores,
     stored_approval_groups,
     stored_macro,
     FULL_TERM_DAYS,
@@ -94,7 +79,7 @@ logger = logging.getLogger(__name__)
 
 # BLS payroll data starts 1939 — presidents whose full term falls after
 # that get a real jobs-created figure; earlier presidents' Effectiveness
-# is computed from GDP growth alone (see _effectiveness_core).
+# has GDP growth alone (see economy_facts).
 _BLS_COVERAGE_START_YEAR = 1939
 
 
@@ -126,9 +111,9 @@ def _sync_roster(db: Session, roster, eo_data: dict) -> int:
     (already run this pipeline pass) rather than a second roster-page
     scrape, since that table already lists it per-president.
 
-    Runs before the score-computation loop below so a fresh/empty DB
+    Runs before the per-president loop below so a fresh/empty DB
     gets its president rows populated in the same pass that first
-    computes their scores — no separate seed step, no startup-time
+    reads their figures — no separate seed step, no startup-time
     network fetch (see database.py's init_db, which now creates zero
     president rows and simply waits for this pipeline's first run).
 
@@ -140,8 +125,8 @@ def _sync_roster(db: Session, roster, eo_data: dict) -> int:
     IntegrityError on the shared session's *next* autoflush, which
     aborted the entire batch and rolled back every president already
     queued in this run, not just the one that failed. Confirmed live:
-    this left the presidents table (and therefore /leaderboard) fully
-    empty, the same failure class the score-computation loop below
+    this left the presidents table fully
+    empty, the same failure class the per-president loop below
     already isolates per-president for (#218 review S5) — this
     function was the one place still missing that isolation.
     """
@@ -213,9 +198,9 @@ class _PresidentRun:
     polarization_by_congress: dict[int, float] = field(default_factory=dict)
     election_margin_data: dict[str, float] = field(default_factory=dict)
     historical_legacy_data: dict[str, int] = field(default_factory=dict)
-    # (president, live inputs, term years) for each president whose inputs
-    # were stored, and the presidents that failed either pass.
-    to_score: list[tuple] = field(default_factory=list)
+    # Years in office of each president whose inputs were stored, and how
+    # many failed.
+    term_years: dict[str, float] = field(default_factory=dict)
     failed: int = 0
 
 
@@ -226,8 +211,8 @@ def _shorter_than_a_term(p: President) -> bool:
 
 
 async def run_president_pipeline(db: Session) -> dict:
-    """Fetch live/historical data and recalculate every dimension for
-    every president.
+    """Fetch and store every president's record, then measure the averages
+    they are compared with.
 
     Returns summary dict with counts.
     """
@@ -236,7 +221,7 @@ async def run_president_pipeline(db: Session) -> dict:
     async with make_async_client() as client:
         logger.info("Fetching executive-order counts (UCSB, all presidents)...")
         eo_data = await fetch_historical_eo_counts(db)
-        # Not scored: each president's public-domain portrait for the page
+        # Each president's public-domain portrait for the page
         # (served through /photo/president/<id>); an outage keeps the last set.
         await fetch_president_portraits(client, db)
         logger.info("EO data fetched for %d presidents", len(eo_data))
@@ -255,25 +240,23 @@ async def run_president_pipeline(db: Session) -> dict:
         await _read_sources(run, client)
         await _read_approval(run)
 
-    # Two passes: store every president's inputs first, then measure the
-    # population statistics the z-scored dimensions compare against
-    # (compute_president_reference), then score. Scoring inside the fetch
-    # loop is what forced those statistics to be hand-typed constants.
+    # Every president's inputs first, then the averages over all of them.
     for president in presidents:
         try:
-            inputs = _store_inputs(run, president)
+            _store_inputs(run, president)
+            president.updated_at = utcnow()
             db.commit()
-            run.to_score.append(inputs)
+            run.term_years[president.id] = _term_years(president.term_start, president.term_end)
         except Exception:
-            # Per-president isolation, same rationale as the scoring pass.
+            # One president at a time: a single bad row (an unparseable
+            # term_start) must not leave every later one un-updated.
             logger.exception("President pipeline failed to update %s's inputs", president.id)
             db.rollback()
             run.failed += 1
 
-    updated = _score(run, _measure_reference(run))
+    _measure_reference(run)
+    updated = len(run.term_years)
     logger.info("President pipeline complete: %d presidents updated, %d failed", updated, run.failed)
-
-    _record_president_snapshots(db)
 
     return {
         "updated": updated,
@@ -300,10 +283,10 @@ async def _read_sources(run: _PresidentRun, client) -> None:
     logger.info("Fetching unemployment and consumer prices (FRED/BLS)...")
     run.unemployment_by_year = await fetch_annual_series(client, db, UNEMPLOYMENT)
     cpi_by_year = await fetch_annual_series(client, db, CONSUMER_PRICES)
-    # Not scored: every election's electoral vote (National Archives)
+    # Every election's electoral vote (National Archives)
     # and popular margin, for the president page's elections chart.
     await fetch_elections(db)
-    # Not scored: kept for the president page's jobs chart
+    # Kept for the president page's jobs chart
     # (app/president_charts.py), which reads it stored.
     await fetch_annual_series(client, db, PAYROLLS)
     run.inflation_series = inflation_by_year(cpi_by_year) if cpi_by_year else None
@@ -345,7 +328,7 @@ async def _read_sources(run: _PresidentRun, client) -> None:
 
 async def _read_approval(run: _PresidentRun) -> None:
     """Each polling-era presidency's approval polls (the American Presidency
-    Project), reduced to the figures Public Mandate reads."""
+    Project), reduced to the figures the page states."""
     logger.info("Fetching approval-poll history from UCSB American Presidency Project...")
     run.slugs = await approval_slugs(run.db, run.presidents)
     for pid, slug in run.slugs.items():
@@ -357,7 +340,7 @@ async def _read_approval(run: _PresidentRun) -> None:
         if values:
             run.approval_avg[pid] = sum(values) / len(values)
             # Last-quartile-minus-first-quartile average approval —
-            # see calc_public_mandate's docstring for why this (not a
+            # president_figures.approval_window, the same split (not a
             # linear regression slope) and why it's compared against
             # the population's own average trend rather than zero.
             q = max(1, len(values) // 4)
@@ -372,52 +355,34 @@ async def _read_approval(run: _PresidentRun) -> None:
     logger.info("Approval data fetched for %d presidents", len(run.approval_avg))
 
 
-# Every stored field the two steps below write is only OVERWRITTEN when this
-# run's fetch actually returned something for this president; `live` is then
-# built from the (possibly just-updated, possibly untouched) stored value.
-# 2026-07 fix (#218 review B2): the previous version built `live` straight
-# from this run's fetch results, so a single-night source outage
-# (UCSB/Federal Register/C-SPAN down, cache past its TTL) wrote None over a
-# real previously-computed score instead of just leaving it as last night's
-# value — "couldn't fetch this run" must mean "keep what we had," never
-# "score reads as inapplicable now."
+# A stored field is only OVERWRITTEN when this run's fetch returned something
+# for this president (2026-07, #218 review B2): "couldn't fetch this run"
+# means "keep what we had", never "no longer known".
 
 
-def _store_inputs(run: _PresidentRun, president: President) -> tuple[President, dict, float]:
-    """Store what this run read for one president and return the inputs
-    the scoring pass reads: (president, live inputs, term years)."""
+def _store_inputs(run: _PresidentRun, president: President) -> None:
+    """Store what this run read for one president."""
     term_start_year = int(president.term_start[:4])
     term_end_year = int(president.term_end[:4]) if president.term_end else utcnow().year
-    live: dict = {"term_start_year": term_start_year}
 
-    # eo_count is informational only (2026-07) — Competence, the
-    # dimension it used to feed, was removed entirely (see
-    # PRESIDENT_SCORE_WEIGHTS's comment in config_definitions.py), so
-    # this no longer goes into `live`, just the profile's raw stat.
     eo = eo_entry(run.eo_data, president.id, president.name) or None
     if eo is not None:
         president.eo_count = eo["total_orders"]
 
-    _store_economy(run, president, live, term_start_year, term_end_year)
-    _store_approval(run, president, live, term_start_year, term_end_year)
+    _store_economy(run, president, term_start_year, term_end_year)
+    _store_approval(run, president, term_start_year, term_end_year)
 
     if president.id in run.historical_legacy_data:
         president.historical_legacy_score = run.historical_legacy_data[president.id]
-    if president.historical_legacy_score is not None:
-        live["historical_legacy_score"] = president.historical_legacy_score
-
-    return president, live, _term_years(president.term_start, president.term_end)
 
 
-def _store_economy(run: _PresidentRun, president: President, live: dict,
+def _store_economy(run: _PresidentRun, president: President,
                    term_start_year: int, term_end_year: int) -> None:
-    """Effectiveness's inputs: GDP growth, growth beside the peer economies,
+    """The economy over the term: GDP growth, growth beside the peer economies,
     unemployment and inflation, and jobs created."""
     gdp_growth = compute_term_gdp_growth(run.gdp_by_year, term_start_year, term_end_year)
     if gdp_growth is not None:
         president.gdp_growth_avg = gdp_growth
-    if president.gdp_growth_avg is not None:
-        live["gdp_growth_avg"] = president.gdp_growth_avg
 
     # Kept as stored when the World Bank couldn't be fetched this run.
     peer = (
@@ -429,9 +394,6 @@ def _store_economy(run: _PresidentRun, president: President, live: dict,
         president.gdp_growth_per_person = peer["us"]
         president.gdp_growth_peer_median = peer["peers"]
         president.gdp_growth_relative = peer["relative"]
-    live["gdp_growth_per_person"] = president.gdp_growth_per_person
-    live["gdp_growth_peer_median"] = president.gdp_growth_peer_median
-    live["gdp_growth_relative"] = president.gdp_growth_relative
 
     # Unemployment and inflation over the credited years, for a term
     # from 1947 on; kept as stored when this run couldn't read them.
@@ -445,17 +407,14 @@ def _store_economy(run: _PresidentRun, president: President, live: dict,
             president.inflation_start = window["infl_start"]
             president.inflation_average = window["infl_avg"]
             president.economy_years = window["years"]
-    live["macro"] = stored_macro(president)
 
     if president.id in run.jobs_data:
         president.jobs_created_millions = run.jobs_data[president.id]
-    if president.jobs_created_millions is not None:
-        live["jobs_created_millions"] = president.jobs_created_millions
 
 
-def _store_approval(run: _PresidentRun, president: President, live: dict,
+def _store_approval(run: _PresidentRun, president: President,
                     term_start_year: int, term_end_year: int) -> None:
-    """Public Mandate's inputs: approval (by party too) and the term's
+    """What the public said: approval (by party too) and the term's
     polarization, or the election margin for a president before polling."""
     pid = president.id
     if pid in run.approval_avg:
@@ -463,11 +422,11 @@ def _store_approval(run: _PresidentRun, president: President, live: dict,
         president.approval_trend = run.approval_trend.get(pid)
         president.approval_start = run.approval_start.get(pid)
     elif pid not in run.slugs and pid in run.election_margin_data:
-        # Election margin is only ever the Public Mandate basis for
+        # Election margin is only ever stored for
         # a president with no approval-polling source at all
         # (pre-Truman) — never a stand-in for a modern president
         # whose approval fetch merely failed this run, which would
-        # silently flip that president's scoring basis night to
+        # silently flip what that president's page shows night to
         # night (#218 review B2).
         president.election_margin = run.election_margin_data[pid]
 
@@ -484,17 +443,7 @@ def _store_approval(run: _PresidentRun, president: President, live: dict,
     if polarization is not None:
         president.term_polarization = polarization
 
-    if president.avg_approval is not None:
-        live["avg_approval"] = president.avg_approval
-        live["approval_trend"] = president.approval_trend
-        live["approval_start"] = president.approval_start
-        live["is_current"] = president.is_current
-        live["approval_groups"] = stored_approval_groups(president)
-        live["polarization"] = president.term_polarization
-    elif president.election_margin is not None:
-        live["election_margin"] = president.election_margin
-
-    # Informational only — not part of any scored dimension. NULL
+    # NULL
     # (not stale) once a president leaves office and the recent-90-
     # day window has no new polls to populate it; kept as stored
     # when this run couldn't read the president's polls.
@@ -502,17 +451,15 @@ def _store_approval(run: _PresidentRun, president: President, live: dict,
         president.recent_avg_approval = run.recent_approval.get(pid)
 
 
-def _measure_reference(run: _PresidentRun) -> dict:
-    """The population statistics the scores compare against, measured on
+def _measure_reference(run: _PresidentRun) -> None:
+    """The averages the figures are shown beside, measured on
     the stored inputs and persisted, a stat this run measured on fewer
     presidencies than the stored one keeping the stored one."""
     presidents = run.presidents
     # Margins come from this run's fetch for EVERY elected presidency (the
     # population the 2026-07 constants were measured over) — the stored
-    # election_margin column only holds the pre-polling-era ones that are
-    # scored on it. A stat this run couldn't measure (a source down) keeps
+    # election_margin column only holds the pre-polling-era ones. A stat this run couldn't measure (a source down) keeps
     # its last persisted value rather than disappearing from the reference.
-    term_years = {p.id: years for p, _, years in run.to_score}
     measured = compute_president_reference([
         {
             "id": p.id, "name": p.name, "avg_approval": p.avg_approval,
@@ -530,7 +477,7 @@ def _measure_reference(run: _PresidentRun) -> dict:
             "gdp_growth_relative": p.gdp_growth_relative,
             "term_start_year": int(p.term_start[:4]) if p.term_start else None,
             "jobs_created_millions": p.jobs_created_millions,
-            "term_years": term_years.get(p.id, 0.0),
+            "term_years": run.term_years.get(p.id, 0.0),
             "term_days": term_days(p.term_start, p.term_end),
         }
         for p in presidents
@@ -587,111 +534,3 @@ def _measure_reference(run: _PresidentRun) -> dict:
         }
     reference = PRESIDENT_REFERENCE.with_live("presidents", keep_fuller(previous, measured)).get("presidents")
     logger.info("President reference: %s", reference)
-    return reference
-
-
-def _score(run: _PresidentRun, reference: dict) -> int:
-    """Score every president whose inputs were stored, each committed on its
-    own. Returns how many were scored."""
-    updated = 0
-    for president, live, term_years in run.to_score:
-        try:
-            new_scores = recalculate_president_scores(president.id, live, term_years, reference)
-            president.score_public_mandate = new_scores["score_public_mandate"]
-            president.score_effectiveness = new_scores["score_effectiveness"]
-            # Agency Alignment was removed in president v7; the column is
-            # dropped in a later release (expand, then contract).
-            president.score_agency_alignment = None
-            president.score_historical_legacy = new_scores["score_historical_legacy"]
-            president.updated_at = utcnow()
-            run.db.commit()
-            updated += 1
-
-            logger.info(
-                "  %s: mandate=%s effectiveness=%s legacy=%s",
-                president.id,
-                new_scores["score_public_mandate"],
-                new_scores["score_effectiveness"],
-                new_scores["score_historical_legacy"],
-            )
-        except Exception:
-            # Per-president isolation (matches senate_pipeline.py's
-            # per-member pattern, #218 review S5): a single bad roster row
-            # (e.g. an unparseable term_start) used to raise out of this
-            # loop entirely, leaving every later president unrecalculated
-            # for the night. Committing per-president above (rather than
-            # once after the whole loop) means this rollback only reverts
-            # the ONE president that failed, not everyone processed so far.
-            logger.exception("President pipeline failed for %s — leaving existing scores unchanged", president.id)
-            run.db.rollback()
-            run.failed += 1
-    return updated
-
-
-def _record_president_snapshots(db: Session) -> None:
-    """Snapshot today's scores for every president so we can compute trends.
-
-    ScoreSnapshot (models.py) is a generic table already shared by
-    senators ("senator") and representatives ("representative") — this is
-    the first writer for "president". Runs for every president, not just
-    a live-eligible subset: even a historical president whose scores
-    rarely change still gets a daily row, same as how senators/reps are
-    snapshotted regardless of whether their score happened to move that
-    day — the trend chart needs a continuous line, not gaps.
-
-    Per-row upsert (not delete-then-insert): mirrors house_pipeline.py's
-    _record_rep_snapshots rather than senate_pipeline.py's
-    _record_score_snapshots, which briefly deletes the day's rows before
-    reinserting — an upsert never leaves the table without today's data
-    mid-write.
-
-    ScoreSnapshot's score_1..score_5 columns are NOT nullable (shared
-    schema with senators/reps) — a President dimension that's None
-    (genuinely inapplicable for that president, see president_scorer.py)
-    is stored as 0.0 in the snapshot specifically, same as how compute_
-    president_overall_score's own renormalization already treats it as
-    absent from the weighted average. The authoritative "does this apply"
-    answer always lives on the President row's own nullable column, never
-    on the snapshot. score_5 = Historical Legacy (added 2026-07). score_3
-    = Competence until it was removed entirely (2026-07, see
-    PRESIDENT_SCORE_WEIGHTS's comment in config_definitions.py) — always
-    0.0 from that point on, the slot is simply retired rather than
-    reindexing every other dimension's historical snapshot data.
-    """
-    today = utcnow().date().isoformat()
-    presidents = db.query(President).all()
-    count = 0
-    for p in presidents:
-        overall = compute_president_overall_score(p)
-        existing = (
-            db.query(ScoreSnapshot)
-            .filter(
-                ScoreSnapshot.entity_type == "president",
-                ScoreSnapshot.entity_id == p.id,
-                ScoreSnapshot.date == today,
-            )
-            .first()
-        )
-        if existing:
-            existing.overall_score = overall
-            existing.score_1 = p.score_public_mandate or 0.0
-            existing.score_2 = p.score_effectiveness or 0.0
-            existing.score_3 = 0.0
-            existing.score_4 = 0.0
-            existing.score_5 = p.score_historical_legacy or 0.0
-        else:
-            db.add(ScoreSnapshot(
-                entity_type="president",
-                entity_id=p.id,
-                date=today,
-                overall_score=overall,
-                score_1=p.score_public_mandate or 0.0,
-                score_2=p.score_effectiveness or 0.0,
-                score_3=0.0,
-                score_4=0.0,
-                score_5=p.score_historical_legacy or 0.0,
-                algorithm_version=PRESIDENT_ALGORITHM_VERSION,
-            ))
-            count += 1
-    db.commit()
-    logger.info("Recorded %d new president score snapshots (%d total presidents)", count, len(presidents))

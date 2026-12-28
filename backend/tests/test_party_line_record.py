@@ -7,7 +7,7 @@ import json
 from app.models import RepKeyVote, Representative, RepSponsoredBill, RollCall, RollCallPosition
 from app.pipeline.analyze import party_line_record
 from app.pipeline.analyze.party_line_record import measure_key, party_line_records
-from app.pipeline.analyze.score_calculator import party_break_rate
+from app.pipeline.analyze.member_figures import party_break_rate
 from app.services.representative_service import build_rep_response, get_representative_score_breakdown
 
 # Five Republicans from the center (R0) to the flank (R4), five Democrats.

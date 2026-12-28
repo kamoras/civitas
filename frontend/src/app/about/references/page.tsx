@@ -6,7 +6,7 @@ import { REFERENCES } from "@/components/about/references";
 export const metadata = pageMetadata({
   title: "References",
   description:
-    "The political science, statistics and machine-learning research behind Civitas's scoring and classification methods.",
+    "The political science, statistics and machine-learning research behind Civitas's measurement and classification methods.",
   path: "/about/references",
 });
 

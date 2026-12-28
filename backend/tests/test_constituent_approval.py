@@ -1,13 +1,11 @@
-"""Senators' approval among the state's other-party voters and independents
-(Constituent Alignment's approval part, v6.29)."""
+"""Senators' approval among the state's other-party voters and independents (v6.29)."""
 
 from datetime import datetime
 
 import pytest
 
-from app.pipeline.analyze import constituent_approval, score_calculator
+from app.pipeline.analyze import constituent_approval, member_figures
 from app.services import constituent_survey
-from app.pipeline.analyze.score_calculator import _constituent_alignment_core
 
 PVI = {"AA": 10, "BB": -10, "CC": 0, "DD": 5, "EE": -5, "FF": 15}
 PRIORS = {
@@ -39,7 +37,7 @@ def survey(monkeypatch):
     return data
 
 
-def test_a_senator_rated_better_by_the_other_side_scores_higher(survey):
+def test_a_senator_rated_better_by_the_other_side_reads_higher(survey):
     able = constituent_approval.senate_approval("AA", "Avery Able", "D", 6, PVI)
     cole = constituent_approval.senate_approval("CC", "Casey Cole", "D", 6, PVI)
     assert able["z"] > 0 > cole["z"]
@@ -53,52 +51,31 @@ def test_no_reading_for_a_senator_seated_after_the_survey_or_unrated(survey, fre
     assert constituent_approval.senate_approval("AA", "Avery Able", "I", 6, PVI) is None
 
 
-def _core(monkeypatch, approval, district=None):
-    monkeypatch.setattr(score_calculator, "senate_approval", lambda *a, **k: approval)
-    return _constituent_alignment_core({}, [], {}, state="AA", party="D", district=district,
-                                       name="Avery Able", years_in_office=6)
+def _facts(**member):
+    return member_figures.member_figures({"state": "AA", "party": "D", "name": "Avery Able", "yearsInOffice": 6,
+                                          **member})["constituentAlignment"]["facts"]
 
 
-def test_approval_moves_the_score_around_the_typical_senator(monkeypatch):
-    base = _core(monkeypatch, None)["score"]
-    typical = {"index": 0.0, "z": 0.0, "groups": [("R", 0.15, 0.15), ("I", 0.45, 0.45)], "survey": "Test survey"}
-    assert _core(monkeypatch, typical)["score"] == base  # typical approval adds nothing, as unrated
-    high = {**typical, "z": 1.0}
-    core = _core(monkeypatch, high)
-    approval = next(c for c in core["components"] if c["label"] == "Constituent approval")
-    # As much as position congruence can move the score: its weight times
-    # the part's distance from 50.
-    expected = base + score_calculator.POSITION_CONGRUENCE_WEIGHT * (approval["score"] - 50)
-    assert abs(core["score"] - min(expected, 100)) <= 1
-    assert core["facts"]["approval"]["z"] == 1.0
-    low = _core(monkeypatch, {**typical, "z": -1.0})
-    assert low["score"] < base
+def test_a_senators_approval_is_beside_the_typical_senators(survey, monkeypatch):
+    monkeypatch.setattr(member_figures, "_state_pvi", lambda: PVI)
+    groups = {g["group"]: g for g in _facts()["approval"]["groups"]}
+    assert groups["R"]["approve"] > groups["R"]["typical"]
+    assert _facts(name="Someone Else")["approval"] is None  # unrated
 
 
-def test_an_unrated_senator_lists_the_part_as_not_measured(monkeypatch):
-    core = _core(monkeypatch, None)
-    approval = [c for c in core["components"] if c["label"] == "Constituent approval"]
-    assert approval and approval[0]["score"] is None and approval[0]["weight"] == 0.0
-    assert core["facts"]["approval"] is None
-
-
-def test_house_members_are_never_scored_on_approval(monkeypatch):
+def test_a_house_member_has_no_such_comparison(monkeypatch):
     calls = []
-    monkeypatch.setattr(score_calculator, "senate_approval", lambda *a, **k: calls.append(a))
-    core = _constituent_alignment_core({}, [], {}, state="AA", party="D", district=3, name="Avery Able", years_in_office=6)
-    assert calls == [] and all(c["label"] != "Constituent approval" for c in core["components"])
+    monkeypatch.setattr(member_figures, "senate_approval", lambda *a, **k: calls.append(a))
+    assert _facts(district=3)["approval"] is None and calls == []
 
 
 def test_the_scorecard_and_the_breakdown_state_one_approval_figure(survey, monkeypatch):
-    """The profile's approval (constituent_survey) and the score breakdown's
-    (score_calculator's facts) read one reading at one precision, so a
+    """The profile's approval (constituent_survey) and the breakdown's
+    (member_figures's facts) read one reading at one precision, so a
     share never reads 11% on one and 12% on the other."""
     survey["members"][0]["by_party"]["R"]["shrunk"] = 0.1148
     survey["members"][0]["by_party"]["I"]["shrunk"] = 0.4808
     shown = constituent_survey.constituent_approval("senate", "AA", "Avery Able", "D", 6)
-    monkeypatch.setattr(score_calculator, "_state_pvi", lambda: PVI)
-    core = _constituent_alignment_core({}, [], {}, state="AA", party="D", district=None,
-                                       name="Avery Able", years_in_office=6)
-    facts = {g["group"]: g["approve"] for g in core["facts"]["approval"]["groups"]}
+    monkeypatch.setattr(member_figures, "_state_pvi", lambda: PVI)
+    facts = {g["group"]: g["approve"] for g in _facts()["approval"]["groups"]}
     assert {g["party"]: g["approve"] for g in shown["by_party"]} == facts == {"R": 0.1148, "I": 0.4808}
-

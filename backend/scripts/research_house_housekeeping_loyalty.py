@@ -11,7 +11,7 @@
    window house_pipeline uses), counts the housekeeping ones, and compares
    each member's break rate on them under the old label and the new one.
    Constituent Alignment does not read these flags when the party-line
-   record exists (score_calculator.party_break_rate); see 2.
+   record exists (member_figures.party_break_rate); see 2.
 
 2. Motions to commit (--commit). Constituent Alignment reads the
    party-line record over the whole Congress (party_line_record.py), which

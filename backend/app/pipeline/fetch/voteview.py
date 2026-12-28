@@ -1,7 +1,7 @@
 """Roll-call member ideal points — per-run ingestion from Voteview.
 
 Feeds Constituent Alignment's position-congruence component
-(score_calculator v6.11): each member's roll-call ideal point scored
+(member_figures v6.11): each member's roll-call ideal point read
 against what a same-party member of a comparably-leaning seat typically
 holds. Fully automated, like every other data source on this platform —
 each chamber's pipeline refreshes its own section of
@@ -9,10 +9,10 @@ each chamber's pipeline refreshes its own section of
 run, read-merge-write, never aborting the run. There is no offline
 generation step: the component is inert only until the first successful
 ingest, and a fetch/gate failure on a later run keeps the last good data
-rather than degrading scores (missing/stale data is never punitive). Since
+rather than degrading figures (missing/stale data is never punitive). Since
 v6.27 that holds within a Congress: each section records its Congress, and
-the score reads it only for roll calls of that Congress (principle 6), so
-once a new Congress's roll calls are being scored the component is left
+the figures read it only for roll calls of that Congress (principle 6), so
+once a new Congress's roll calls are being read the position is left
 out until its Voteview export passes the gates, as when no data exists.
 
 Source: Voteview / Lewis et al., "Voteview: Congressional Roll-Call
@@ -54,7 +54,7 @@ Office," APSR 96:1 — district-relative ideological extremity):
     occupy, which would penalize every swing-seat member structurally.
 
     extremity_p90 (per chamber, across both parties) is the saturation
-    scale: the most out-of-step ~decile spans the scoring component's
+    scale: the most out-of-step ~decile spans the position scale's
     full range. Data-derived, recomputed on every ingest. Pooled, not one
     per party: the two predicted election results equally well and the
     test of which unit voters respond to was inconclusive (research note
@@ -63,7 +63,7 @@ Office," APSR 96:1 — district-relative ideological extremity):
     Thin records (v6.27): a Nokken-Poole position estimated from few roll
     calls is mostly noise (research note section 14). Each member's count
     of scaled roll calls is stored under "votes", and the section stores the
-    measured reliability (score_calculator._position_reliability, from
+    measured reliability (member_figures._position_reliability, from
     scripts/calibrate_position_confidence.py; position_confidence turns it
     into a weight in [0, 1], 1 for a full record). A row with no count (or
     0) but a career DW-NOMINATE position has no "votes" entry and gets the
@@ -71,7 +71,7 @@ Office," APSR 96:1 — district-relative ideological extremity):
     just sworn in) is recorded as 0 votes and sits at 50. A row whose
     Nokken-Poole coordinates are both exactly 0 is Voteview's placeholder
     for a member it could not scale, not an estimate: it is left out, and
-    the score reads that member as having no position (50). The fits are
+    that member is read as having no position. The fits are
     taken over every member (a stated choice): no constant offset of a thin
     record's position is detected (position_confidence.json's thin_offset).
     extremity_p90 is taken over full records only; early in a Congress,
@@ -83,24 +83,24 @@ Office," APSR 96:1 — district-relative ideological extremity):
     positions, but this Congress's count is the current term's evidence
     either way. A new Congress's section keeps the last Congress's
     positions under "prior" (previous_positions), read only by the flank
-    rule in party_line_record, never scored.
+    rule in party_line_record.
 
 Independents (party_code 328) are included in the per-member positions
-(score_calculator scores them against the fit of the party they caucus
+(member_figures reads them against the fit of the party they caucus
 with) but excluded from the regressions.
 
 Ingestion gates (same guard-the-ingestion role as fetch_state_pvi.py's):
-a swapped column or sign flip here would silently mis-score every
+a swapped column or sign flip here would silently misplace every
 member's position congruence, so a gated failure keeps the previous
 run's data and flags the run rather than writing bad numbers. Gating is
 PER CHAMBER, not per party, deliberately: both parties' fits must pass
 together, or neither is written. A platform whose core claim is being
-nonpartisan cannot ship a scoring component that only one party can
+nonpartisan cannot ship a figure that only one party can
 structurally earn — even when the underlying reason is a real,
 measured data fact rather than any political virtue, the asymmetry
 itself is the problem. If either party's data doesn't support the
 construct, BOTH parties in that chamber fall back to the existing
-seat-relative vote-alignment component alone (score_calculator.py) — the
+seat-relative vote-alignment component alone (member_figures.py) — the
 same footing they've always had.
 
 Measured, not assumed: when this gate was written (2026-07), Senate
@@ -159,7 +159,7 @@ METHOD_DESC = (
     "(-residual for D, +residual for R); extremity_p90 = 90th percentile "
     "of |extremity| across the chamber's D+R members with full records "
     "(Voteview's 0,0 placeholders excluded). votes = each member's "
-    "count of scaled roll calls; the score weights a position's extremity "
+    "count of scaled roll calls; the calibration weights a position's extremity "
     "by position_confidence(votes, reliability); with too few full "
     "records the chamber's last scale is carried. prior, parties and "
     "switched = the last Congress's positions, each member's party and "
@@ -247,14 +247,14 @@ def _ols(xs: list[float], ys: list[float]) -> tuple[float, float, float]:
     return a, b, r2
 
 
-# (CSV column, name shown in score breakdowns), in order of preference.
+# (CSV column, name shown in breakdowns), in order of preference.
 POSITION_COLUMNS = (("nokken_poole_dim1", "Nokken-Poole"), ("nominate_dim1", "DW-NOMINATE"))
 
 
 def _position_column(rows: list[dict]) -> tuple[str, str]:
     """The congress-specific Nokken-Poole column when Voteview has published
     it for at least 90% of the members with any estimate, else DW-NOMINATE —
-    one column for the whole chamber, so every member is scored on the same
+    one column for the whole chamber, so every member is read on the same
     scale as the regression they are compared against."""
     def count(col):
         return sum(1 for r in rows if (r.get(col) or "").strip())
@@ -389,8 +389,8 @@ def build_chamber_ideal_points(
 ) -> tuple[dict, list[str]]:
     """One chamber's {members, votes, fit, extremity_p90, ...} section from
     parsed Voteview rows, plus build-stage failure strings (empty = clean).
-    `reliability` (score_calculator._position_reliability) is stored for the
-    score's weight. It doesn't filter the fits (no constant offset of a thin
+    `reliability` (member_figures._position_reliability) is stored for the
+    weight. It doesn't filter the fits (no constant offset of a thin
     position is detected: position_confidence.json's thin_offset). The
     saturation scale is the 90th percentile of the full records'
     extremities (reliability's reference_votes or more, which count in
@@ -498,7 +498,7 @@ def build_chamber_ideal_points(
 
 
 def ingestion_gates(chamber: str, data: dict) -> list[str]:
-    """Structural + fidelity checks — guard the ingestion, not the scores."""
+    """Structural + fidelity checks — guard the ingestion, not the figures."""
     failures = []
     members = data["members"]
     # Seats, not rows: a Congress's export also lists every member who left
@@ -550,7 +550,7 @@ def with_carried_scale(data: dict, previous: dict) -> dict:
 
 def previous_positions(previous: dict, congress: int | None) -> dict | None:
     """The last Congress's positions, kept beside a new Congress's section
-    for party_line_record's flank rule only (never scored: principle 6).
+    for party_line_record's flank rule only (principle 6).
     Early in a Congress every new position rests on a few roll calls, and
     a lone defector's side of their party is then unreliable; the last
     Congress's full record is the better evidence of it until the new one
@@ -637,11 +637,11 @@ async def refresh_member_ideal_points(
 
     Returns True on a successful write, False otherwise. NEVER raises and
     never writes gated-bad data: any failure keeps the previous run's
-    section on the volume (the scoring loader's stale-data posture), logs
+    section on the volume (the figures loader's stale-data posture), logs
     why, and lets the pipeline run continue — best-effort side artifact,
     never aborting the pipeline run.
     """
-    from app.pipeline.analyze.score_calculator import (
+    from app.pipeline.analyze.member_figures import (
         _district_pvi, _member_ideal_points, _position_reliability, _state_pvi,
         write_member_ideal_points,
     )

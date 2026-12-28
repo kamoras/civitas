@@ -15,7 +15,7 @@ interface ModalProps {
 // Generic overlay dialog — first Modal/Dialog component in the codebase
 // (previously every "more detail" surface was squeezed into an inline
 // expand/collapse or MetricTooltip's small anchored popover, which is fine
-// for a one-line hint but unreadable for anything longer, like score-breakdown
+// for a one-line hint but unreadable for anything longer, like method
 // math). Portaled to document.body so it isn't clipped by an ancestor's
 // narrow/overflow-hidden container the way an inline panel nested in a `w-48`
 // column would be.

@@ -3,7 +3,7 @@
 import { useCallback, useState, type ReactNode } from "react";
 import type { Senator } from "@/types/senator";
 import type { Committee } from "@/types/politicians";
-import type { RepresentationScoreBreakdown } from "@/types/scoreBreakdown";
+import type { MemberBreakdown } from "@/types/scoreBreakdown";
 import { PARTY_LABELS } from "@/lib/partyStyles";
 import { absoluteUrl } from "@/lib/site";
 import { houseSeatLabel } from "@/lib/elections";
@@ -56,17 +56,13 @@ const DRAWER_TITLE: Record<DrawerView, string> = {
 
 /**
  * A senator's or representative's page: who they are and how to reach them,
- * then where they stand among peers measure by measure (no composite score
- * or rank: redesign 2026-10), then the record behind it, money, votes and
- * bills side by side,
- * each led by the breakdown's one-sentence finding and then the evidence
- * behind its number (no expanding to find it; only the method, the
- * components, weights and statistics, sits behind "How this is computed"),
- * then their holdings, then what is on record but not scored. Every full list opens in
- * a drawer over the page. On a phone the columns stack into cards.
+ * then where they stand among peers measure by measure, then the record
+ * behind it, money, votes and bills side by side, each led by the
+ * breakdown's one-sentence finding and then the evidence behind it, then
+ * their holdings, then what else is on record. Every full list opens in a
+ * drawer over the page. On a phone the columns stack into cards.
  *
- * Every number stated comes from the API: the stored scores, the score
- * breakdown's components and `facts` (the scorer's own figures), and the
+ * Every number stated comes from the API: the breakdown's `facts` and the
  * member's records. The page only lays them out.
  */
 export default function MemberScorecard({
@@ -88,7 +84,7 @@ export default function MemberScorecard({
 }: {
   member: Senator;
   chamber: "senate" | "house";
-  breakdown: RepresentationScoreBreakdown | null;
+  breakdown: MemberBreakdown | null;
   thumbnailUrl?: string | null;
   stateName?: string | null;
   district?: number | null;
@@ -117,7 +113,7 @@ export default function MemberScorecard({
       : `states that lean like ${stateName ?? member.state}`;
 
   // What every section's share image says it is from: the member. No
-  // headline score: the composite is not shown (redesign 2026-10).
+  // headline figure.
   const shareSubject: ShareSubject = {
     title: member.name,
     subtitle: [

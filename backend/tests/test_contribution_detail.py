@@ -15,7 +15,6 @@ from unittest.mock import patch
 
 import pytest
 
-from app.pipeline.analyze.score_calculator import _top_donor_concentration
 from app.pipeline.fetch import fec
 from app.pipeline.transform import normalize_finance as nf
 from app.pipeline.transform.occupation_industry import industry_of_occupation, normalize_title
@@ -151,22 +150,6 @@ def test_a_missing_source_falls_back_to_the_samples_not_to_zero():
     assert by["TECH"] == 3_000
 
 
-def test_a_small_gift_campaign_has_a_measurable_low_concentration():
-    """A campaign of small gifts listed only a few dozen big donors, which used
-    to read as too few to measure, a neutral 50. Over all outside money the top ten are
-    a sliver, which is the point."""
-    funding = {"totalContributions": 33_229_708, "topDonors": [{"total": 16_000, "type": "Org/Employees"}] * 48}
-    share, _, pool = _top_donor_concentration(funding)
-    assert pool == 33_229_708 and share < 0.005
-
-
-def test_own_money_is_not_outside_money():
-    funding = {"totalContributions": 1_000_000, "topDonors": [
-        {"total": 500_000, "type": "Self-Funded"}, {"total": 50_000, "type": "PAC"}]}
-    share, _, pool = _top_donor_concentration(funding)
-    assert pool == 500_000 and share == 0.1
-
-
 # ── The bulk file ──
 
 PAS2 = "\n".join([
@@ -239,15 +222,9 @@ def test_employer_money_is_employees_whatever_the_name_classifier_says():
     assert (row["type"], row["industry"]) == ("Org/Employees", "EDUCATION")
 
 
-def test_the_candidates_own_money_is_its_own_row_and_not_outside_money():
+def test_the_candidates_own_money_is_its_own_row():
     loaned = [{**FINANCIALS[0], "contributions": 10_000_000, "loans_made_by_candidate": 4_000_000,
                "candidate_contribution": 50_000}]
     f = nf.normalize_finance({"name": "DOE, JANE", "office": "S"}, loaned, [], [], ai_classifications=AI, detail=_detail())
     by = {row["industry"]: row["total"] for row in f["industryBreakdown"]}
     assert by["CANDIDATE_FUNDS"] == 4_050_000
-    # The base is contributions ($10M, the candidate's own $50K among
-    # them) plus the candidate's $4M of loans; outside money is $9.95M.
-    funding = {"totalContributions": f["totalContributions"], "industryBreakdown": f["industryBreakdown"],
-               "topDonors": [{"total": 100_000, "type": "PAC"}] * 10}
-    share, _, pool = _top_donor_concentration(funding)
-    assert pool == 9_950_000 and share == pytest.approx(1_000_000 / 9_950_000)

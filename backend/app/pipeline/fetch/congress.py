@@ -155,7 +155,7 @@ def congress_for_year(year: int) -> int:
     A new Congress convenes on Jan 3 of each odd year, so within the ~2 days
     before that in an odd January this is off by one — immaterial for the
     staleness guard it backs (advisory ops alert), but do not use it as a
-    scored input without accounting for the convening date.
+    input without accounting for the convening date.
     """
     return 1 + (year - 1789) // 2
 
@@ -182,14 +182,14 @@ def expected_current_congress(now=None) -> int:
     Jan 1 or midnight.
 
     Readers: three surfaces that want the
-    Congress in office rather than the scored one — api/bills.py's bill
+    Congress in office rather than the one the run reads — api/bills.py's bill
     record route (refusing a Congress that hasn't convened),
     api/action.py's related-bill links (the Congress a bill with none
     recorded is linked under) and congress_activity.py's Congress-record
     sync. Their switch moved from a calendar-year rule to
     noon ET on Jan 3 with the rest; that is benign: for the hours between
     midnight and noon on Jan 3 they treat the outgoing Congress as current,
-    which it is. The scored windows read settings.CURRENT_CONGRESS instead
+    which it is. The run's windows read settings.CURRENT_CONGRESS instead
     (app.config.scoring_congress), so an archived-DB re-run stays
     reproducible when it is pinned (ARCHIVE_MODE).
     """
@@ -249,7 +249,7 @@ async def fetch_significant_bills(
                 # A failed listing is not a Congress with no significant
                 # bills (their votes are the key votes Constituent Alignment
                 # reads): the last list read stands in, and with none the
-                # run stops here rather than score on a partial one.
+                # run stops here rather than work from a partial one.
                 stale = _last_read(db, cache_key, f"significant-bill listing ({congress} {bill_type})")
                 if stale is not None:
                     return stale
@@ -414,7 +414,7 @@ async def fetch_member_detail(
     )
     if data is None:
         # The last read stands in: without it the member's terms (years in
-        # office, which scoring reads) fall back to the shorter list record.
+        # office) fall back to the shorter list record.
         return _last_read(db, cache_key, f"member {bioguide_id}")
     if data.get("member"):
         api_cache_set(db, "congress", cache_key, data["member"])
@@ -425,7 +425,7 @@ async def fetch_member_detail(
 def _recent_congresses_only(bills: list[dict]) -> list[dict]:
     """Keep only bills from the current congress ("current term"; see AGENTS.md).
 
-    Scoring (LE volume, promise derivation, key-vote selection) operates
+    The run (bill counts, promise derivation, key-vote selection) works
     on the recent window; feeding career-length sponsorship lists into
     the analyze phase is what blew pipeline run 69 up to 24h (58,435
     bills for 100 senators, ~8h analyze, plus thousands of unbounded
@@ -444,7 +444,7 @@ async def fetch_member_sponsored(
     Returns only bills from the current congress; see _recent_congresses_only
     for why. Returns None when the request fails and no earlier response is
     cached: an empty list means the member sponsored nothing, and a failed
-    request used to return one too — scoring the member as "0 substantive
+    request used to return one too — counting the member as "0 substantive
     bills, confirmed inactivity" for that run.
     """
     cache_key = f"member-sponsored-v2-{bioguide_id}"
@@ -604,7 +604,7 @@ async def fetch_bill(
 
 
 class CongressUnavailable(ExpectedSourceFailure, RuntimeError):
-    """Congress.gov could not be read for something a score depends on (a
+    """Congress.gov could not be read for something a figure depends on (a
     bill's actions decide its stage and whether it became law). Raised, not
     cached as [], so the run keeps the stored record instead of saving a
     bill as never acted on."""
@@ -1070,7 +1070,7 @@ async def fetch_recent_roll_calls(
 
     `max_age_hours` overrides the default cache TTL — see fetch_roll_call_
     vote's docstring for why the near-real-time early-signal poller needs
-    a much shorter one than the nightly scoring caller. Forwarded to each
+    a much shorter one than the nightly caller. Forwarded to each
     underlying fetch_roll_call_vote call too.
     """
     cache_key = f"recent-rollcalls-{congress}-{session_number}-{count}-v{ROLL_CALL_PARSE_VERSION}"
@@ -1131,7 +1131,7 @@ async def fetch_house_roll_call_vote(
     `max_age_hours` overrides the default cache TTL — see
     fetch_roll_call_vote's (Senate) docstring for why the near-real-time
     early-signal poller needs a much shorter one than the nightly
-    scoring caller.
+    caller.
     """
     cache_key = (
         f"rollcall-house-{year}-{roll_call_number}"
@@ -1271,7 +1271,7 @@ async def fetch_recent_house_roll_calls(
 
     `max_age_hours` overrides the default cache TTL — see
     fetch_recent_roll_calls's (Senate) docstring for why the near-real-time
-    early-signal poller needs a much shorter one than the nightly scoring
+    early-signal poller needs a much shorter one than the nightly
     caller. Forwarded to each underlying fetch_house_roll_call_vote call too.
     """
     cache_key = f"recent-house-rollcalls-{year}-{count}-v{ROLL_CALL_PARSE_VERSION}.{HOUSE_ROLL_CALL_PARSE_REVISION}"

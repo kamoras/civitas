@@ -110,7 +110,7 @@ describe("incumbency badge", () => {
       <CandidateCard
         candidate={candidate({
           incumbentChallenge: "I",
-          incumbentRecord: { id: "C001131", score: 50, district: 35, seat: "TX-35" },
+          incumbentRecord: { id: "C001131", district: 35, seat: "TX-35" },
         })}
         redrawnSeat
         resultsMode

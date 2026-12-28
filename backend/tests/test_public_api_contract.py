@@ -11,13 +11,12 @@ so drift in either direction fails here.
 import csv as csv_module
 import io as io_module
 import json
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app import schemas as schemas_module
 from app.api import public, public_mcp
 from app.api.router import api_router
 from app.database import get_db
@@ -42,7 +41,6 @@ from app.models import (
 )
 from app.pipeline.lexical_index import ensure_lexical_index
 from app.schemas import (
-    PublicSenatorRowSchema,
     PublicAgencyDetailSchema,
     PublicAgencyListSchema,
     PublicApiIndexSchema,
@@ -63,7 +61,7 @@ from app.schemas import (
     PublicPresidentialSupportSchema,
     PublicRepresentativePageSchema,
     PublicRepresentativeProfileSchema,
-    PublicScoreBreakdownSchema,
+    PublicBreakdownSchema,
     PublicSearchResponseSchema,
     PublicSenatorPageSchema,
     PublicSenatorProfileSchema,
@@ -71,11 +69,7 @@ from app.schemas import (
 )
 from app.services import explore_search
 
-SCORES = dict(
-    score_funding_independence=60, score_promise_persistence=50, score_constituent_alignment=55,
-    score_funding_diversity=40, score_legislative_effectiveness=70,
-    score_confidence='{"fundingIndependence": "high"}',
-)
+QUALITY = dict(score_confidence='{"fundingIndependence": "high"}')
 
 
 @pytest.fixture
@@ -85,18 +79,14 @@ def client(db_session, fixed_ranking, monkeypatch):
     # channel, through the real hybrid_search and its real result shape.
     monkeypatch.setattr(explore_search, "search_explore_documents", lambda *a, **k: [])
     db_session.add_all([
-        Senator(id="S000001", name="Jane Doe", state="GA", party="D", **SCORES),
-        Senator(id="S000002", name="Ann Poe", state="OH", party="R",
-                **{**SCORES, "score_funding_independence": 95}),
+        Senator(id="S000001", name="Jane Doe", state="GA", party="D", **QUALITY),
+        Senator(id="S000002", name="Ann Poe", state="OH", party="R", **QUALITY),
         Representative(id="R000001", name="John Roe", state="GA", district=5, party="R", bioguide_id="R000001",
                        party_line_record='{"congress": 119, "votes": 1, "breaks": [{"rollCall": "house-119-1-7", '
-                                         '"vote": "Yea"}], "flankBreaks": []}', **SCORES),
-        Representative(id="R000002", name="Kay Loe", state="WY", district=0, party="D",
-                       **{**SCORES, "score_funding_independence": 95}),
-        ScoreSnapshot(entity_type="senator", entity_id="S000001", date="2026-09-01",
-                      overall_score=58.2, score_1=60, score_2=50, score_3=55, score_4=40, score_5=70),
-        ScoreSnapshot(entity_type="representative", entity_id="R000001", date="2026-09-01",
-                      overall_score=58.2, score_1=60, score_2=50, score_3=55, score_4=40, score_5=70),
+                                         '"vote": "Yea"}], "flankBreaks": []}', **QUALITY),
+        Representative(id="R000002", name="Kay Loe", state="WY", district=0, party="D", **QUALITY),
+        ScoreSnapshot(entity_type="senator", entity_id="S000001", date="2026-09-01"),
+        ScoreSnapshot(entity_type="representative", entity_id="R000001", date="2026-09-01"),
         ExploreDocument(doc_type="Final Rule", source="Federal Register", title="Wildfire smoke rule",
                         summary="Standards for wildfire smoke.", body="Wildfire smoke exposure.",
                         date="2026-01-01", chamber="Regulatory"),
@@ -139,11 +129,11 @@ def client(db_session, fixed_ranking, monkeypatch):
     ])
     db_session.add_all([
         President(id="example-2", name="Avery Example", party="F", number=2, term_start="1797-03-04",
-                  term_end="1801-03-04", score_public_mandate=40, score_effectiveness=50, score_historical_legacy=60),
+                  term_end="1801-03-04"),
         President(id="sample-3", name="Blair Sample", party="DR", number=3, term_start="1801-03-04",
-                  term_end="1809-03-04", score_public_mandate=70, score_effectiveness=60, score_historical_legacy=80),
+                  term_end="1809-03-04"),
         President(id="placeholder-99", name="Pat Placeholder", party="R", number=99, term_start="2025-01-20",
-                  is_current=True, score_public_mandate=55, score_effectiveness=50),
+                  is_current=True),
         Justice(id="jane_q_placeholder", name="Jane Q. Placeholder", last_name="Placeholder",
                 date_start="2020-10-27", is_active=True),
         JusticeVote(justice_id="jane_q_placeholder", case_id="2024-001", case_name="Smoke v. Fire", case_term="2024",
@@ -188,8 +178,8 @@ def _body(client, path, **params):
     ("/representatives", {"state": "GA"}, PublicRepresentativePageSchema),
     ("/representatives/R000001", {}, PublicRepresentativeProfileSchema),
     ("/representatives/R000001/history", {}, PublicHistorySchema),
-    ("/senators/S000001/breakdown", {}, PublicScoreBreakdownSchema),
-    ("/representatives/R000001/breakdown", {}, PublicScoreBreakdownSchema),
+    ("/senators/S000001/breakdown", {}, PublicBreakdownSchema),
+    ("/representatives/R000001/breakdown", {}, PublicBreakdownSchema),
     ("/senators/S000001/votes", {}, PublicMemberVotesSchema),
     ("/representatives/R000001/votes", {}, PublicMemberVotesSchema),
     ("/bills/HR.1/votes", {}, PublicBillVotesSchema),
@@ -243,7 +233,7 @@ def test_a_congress_whose_roll_calls_are_not_held_says_so(client, db_session):
     ("/senators/old-s/history", "S000001", PublicHistorySchema),
     ("/representatives/old-r", "R000001", PublicRepresentativeProfileSchema),
     ("/representatives/old-r/history", "R000001", PublicHistorySchema),
-    ("/senators/old-s/breakdown", "S000001", PublicScoreBreakdownSchema),
+    ("/senators/old-s/breakdown", "S000001", PublicBreakdownSchema),
 ])
 def test_a_renamed_id_answers_under_the_current_one(client, db_session, path, member, schema):
     """As documented on the id parameter: an id a member had before a
@@ -255,6 +245,17 @@ def test_a_renamed_id_answers_under_the_current_one(client, db_session, path, me
     schema.model_validate(body)
     assert body["id"] == member
     assert body.get("siteUrl", f"/politicians/{member}").endswith(f"/politicians/{member}")
+
+
+@pytest.mark.parametrize("chamber,member", [("senators", "S000001"), ("representatives", "R000001")])
+def test_the_lists_are_by_state_whatever_the_filters(client, chamber, member):
+    """By state then district or name, never by a figure, and a filtered
+    row is the same row."""
+    everyone = _body(client, f"/{chamber}")["entries"]
+    assert [e["state"] for e in everyone] == sorted(e["state"] for e in everyone) and len(everyone) == 2
+    (only,) = _body(client, f"/{chamber}", state="ga")["entries"]
+    assert only == next(e for e in everyone if e["id"] == member)
+    assert only["siteUrl"].endswith(f"/politicians/{member}")
 
 
 def test_states_match_their_documented_schema(client):
@@ -269,44 +270,12 @@ def test_state_counts_are_serving_members_only(client, db_session):
     counted, it gave a state with a newly seated successor three senators
     (live, 2026-10-08) while /senators listed two."""
     db_session.add_all([
-        Senator(id="S000009", name="Old Doe", state="GA", party="D", is_current=False, **SCORES),
-        Representative(id="R000009", name="Old Roe", state="GA", district=6, party="R", is_current=False, **SCORES),
+        Senator(id="S000009", name="Old Doe", state="GA", party="D", is_current=False, **QUALITY),
+        Representative(id="R000009", name="Old Roe", state="GA", district=6, party="R", is_current=False, **QUALITY),
     ])
     db_session.commit()
     ga = next(s for s in _body(client, "/states") if s["code"] == "GA")
     assert (ga["senatorCount"], ga["representativeCount"]) == (1, 1)
-
-
-@pytest.mark.parametrize("chamber,member,state", [("senators", "S000001", "GA"), ("representatives", "R000001", "GA")])
-def test_rank_is_chamber_wide_whatever_the_filters(client, chamber, member, state):
-    """Both lists rank the same way: second of two nationally stays second
-    when the state filter leaves it alone on the page."""
-    everyone = _body(client, f"/{chamber}")["entries"]
-    assert [e["rank"] for e in everyone] == [1, 2] and everyone[1]["id"] == member
-    (only,) = _body(client, f"/{chamber}", state=state.lower())["entries"]
-    assert (only["id"], only["rank"]) == (member, 2)
-    assert only["siteUrl"].endswith(f"/politicians/{member}")
-
-
-@pytest.mark.parametrize("model,chamber,extra", [(Senator, "senators", {}),
-                                                 (Representative, "representatives", {"district": 1})])
-def test_rank_is_the_one_the_site_shows(client, db_session, model, chamber, extra):
-    """Ranked as displayed: two members whose scores round to the same
-    whole number share a rank, the higher unrounded score listed first.
-    The Senate list ranked on the unrounded score (63 of 100 senators off
-    their site rank, 2026-10-11); the House list ordered a tie by name."""
-    db_session.add_all([
-        model(id="X000001", name="Aaa Placeholder", state="TX", party="R", **extra,
-              **{**SCORES, "score_funding_independence": 95}),
-        model(id="X000002", name="Zzz Placeholder", state="TX", party="R", **extra,
-              **{**SCORES, "score_funding_independence": 95.5}),
-    ])
-    db_session.commit()
-    rows = _body(client, f"/{chamber}")["entries"]
-    overall = [r["representationScore"]["overall"] for r in rows]
-    assert overall == sorted(overall, reverse=True)
-    assert [(r["id"], r["rank"]) for r in rows[:2]] == [("X000002", 1), ("X000001", 1)]
-    assert round(overall[0]) == round(overall[1]) and overall[0] > overall[1]
 
 
 @pytest.mark.parametrize("close,open_", [("2026-10-13", True), ("2026-10-11", True), ("2026-10-10", False), ("", False)])
@@ -386,7 +355,7 @@ def test_spec_documents_exactly_the_public_routes(client, monkeypatch):
 
 
 @pytest.mark.parametrize("chamber,member", [("senators", "S000001"), ("representatives", "R000001")])
-def test_list_rows_and_profiles_carry_the_same_score_block(client, chamber, member):
+def test_list_rows_and_profiles_carry_the_same_data_grades(client, chamber, member):
     """List rows published "confidence": null for every member (live,
     2026-10-03), while the profile carried the grades."""
     row = next(e for e in _body(client, f"/{chamber}")["entries"] if e["id"] == member)
@@ -459,11 +428,10 @@ class TestCallerMistakes:
 
 @pytest.mark.parametrize("chamber,member,entity", [("senators", "S000001", "senator"),
                                                    ("representatives", "R000001", "representative")])
-def test_profiles_and_history_name_the_scoring_version(client, db_session, chamber, member, entity):
-    """A score is citable to its method: /breakdown named the version and
+def test_profiles_and_history_name_the_method_version(client, db_session, chamber, member, entity):
+    """A figure is citable to its method: /breakdown named the version and
     date, the profile and /history (what most clients read) named neither."""
-    db_session.add(ScoreSnapshot(entity_type=entity, entity_id=member, date="2026-10-01", overall_score=60,
-                                 score_1=60, score_2=50, score_3=55, score_4=40, score_5=70,
+    db_session.add(ScoreSnapshot(entity_type=entity, entity_id=member, date="2026-10-01",
                                  algorithm_version="v6.35"))
     db_session.commit()
     profile = _body(client, f"/{chamber}/{member}")
@@ -484,7 +452,7 @@ def test_votes_are_every_position_the_member_recorded(client, db_session):
     """Every position on the chamber's roll calls, not the profile's stored
     selection (key_votes held 202 of a senator's 915 positions on
     2026-10-16): total is the member's positions, and a roll call the
-    scoring run stored no vote row for is there too, with its party split."""
+    nightly run stored no vote row for is there too, with its party split."""
     db_session.add_all([
         RollCall(id=50, chamber="senate", congress=119, session=1, number=6, date="2026-02-02",
                  question="On the Motion to Table", result="Motion to Table Agreed to", yeas=1, nays=0),
@@ -504,7 +472,7 @@ def test_votes_are_every_position_the_member_recorded(client, db_session):
     assert newest["countedAsBreak"] is None  # no party-line record stored for this senator
 
 
-def test_a_house_aye_against_the_party_is_the_scores_break(client):
+def test_a_house_aye_against_the_party_is_the_records_break(client):
     (vote,) = _body(client, "/representatives/R000001/votes")["entries"]
     assert (vote["vote"], vote["votedWithParty"], vote["countedAsBreak"]) == ("Yea", False, True)
     assert vote["billId"] == "HR.3" and vote["policyArea"] is None
@@ -524,6 +492,8 @@ def test_paging_through_every_position(client, db_session):
     seen = [e["rollCall"]["number"] for e in first["entries"] + last["entries"]]
     assert seen == [103, 102, 101, 5]
     assert first["entries"][0]["vote"] == "Not Voting"
+
+
 def test_a_tie_the_vice_president_broke_is_stated(client, db_session):
     """A tie broken by the Vice President (who is no member, so the yeas and
     nays stay equal) carries the tie-breaker, as /developers documents."""
@@ -559,11 +529,10 @@ def test_roll_calls_are_listed_newest_first_and_a_congress_not_held_says_so(clie
     assert (past["entries"], past["covered"]) == ([], False)
 
 
-def test_presidents_rank_the_former_and_list_a_sitting_one_unranked(client):
+def test_presidents_are_listed_newest_first(client):
     entries = _body(client, "/presidents")["entries"]
-    assert [(e["id"], e["rank"]) for e in entries] == [("sample-3", 1), ("example-2", 2), ("placeholder-99", None)]
-    assert entries[0]["siteUrl"].endswith("/politicians/sample-3")
-    assert _body(client, "/presidents/placeholder-99")["rank"] is None
+    assert [e["id"] for e in entries] == ["placeholder-99", "sample-3", "example-2"]
+    assert entries[1]["siteUrl"].endswith("/politicians/sample-3")
 
 
 def test_a_justices_cases_and_record(client):
@@ -620,34 +589,6 @@ def test_agencies_and_open_comment_periods(client, monkeypatch):
     assert _body(client, "/comment-periods")["entries"] == []
 
 
-@pytest.mark.parametrize("path", ["/senators", "/senators/S000001", "/senators/S000001/breakdown",
-                                  "/senators/S000001/history", "/presidents"])
-def test_composite_responses_carry_deprecation_and_sunset(client, path):
-    """The composite (overall, rank) is deprecated: headers say so, and the
-    OpenAPI schema marks the fields."""
-    res = client.get(f"/api/public/v1{path}")
-    assert res.status_code == 200
-    assert res.headers["Deprecation"].startswith("@")
-    assert res.headers["Sunset"].endswith("GMT")
-    assert 'rel="deprecation"' in res.headers["Link"]
-
-
-def test_unrelated_responses_carry_no_deprecation(client):
-    assert "Deprecation" not in client.get("/api/public/v1/states").headers
-
-
-def test_composite_fields_are_marked_deprecated_in_the_schema():
-    assert PublicScoreBreakdownSchema.model_json_schema()["properties"]["overall"]["deprecated"] is True
-    assert PublicSenatorRowSchema.model_json_schema()["properties"]["rank"]["deprecated"] is True
-
-
-def test_president_scores_are_marked_deprecated_in_the_schema():
-    """Presidents' 0-100 scores, parts and rank went off the site too."""
-    props = PublicPresidentSchema.model_json_schema()["properties"]
-    assert props["score"]["deprecated"] is True and props["rank"]["deprecated"] is True
-    assert "not after" in props["score"]["description"]
-
-
 def _csv_rows(client, path, **params):
     resp = client.get(f"/api/public/v1{path}", params=params)
     assert resp.status_code == 200, resp.text
@@ -658,8 +599,8 @@ def _csv_rows(client, path, **params):
 
 
 @pytest.mark.parametrize("path,template,columns", [
-    ("/senators.csv", "/senators.csv", public._score_columns(False)),
-    ("/representatives.csv", "/representatives.csv", public._score_columns(True)),
+    ("/senators.csv", "/senators.csv", public._member_columns(False)),
+    ("/representatives.csv", "/representatives.csv", public._member_columns(True)),
     ("/presidents.csv", "/presidents.csv", public._PRESIDENT_COLUMNS),
     ("/senators/S000001/votes.csv", "/senators/{senator_id}/votes.csv", public._VOTE_COLUMNS),
     ("/representatives/R000001/votes.csv", "/representatives/{rep_id}/votes.csv", public._VOTE_COLUMNS),
@@ -674,18 +615,15 @@ def test_every_csv_has_its_documented_columns_and_license(client, monkeypatch, p
     assert all(f"`{name}`" in description for name, _ in columns)
 
 
-def test_score_csv_is_the_leaderboard_with_its_method(client, db_session):
-    db_session.add(ScoreSnapshot(entity_type="senator", entity_id="S000001", date="2026-10-01", overall_score=60,
-                                 score_1=60, score_2=50, score_3=55, score_4=40, score_5=70,
+def test_the_member_csv_is_the_list_with_its_method(client, db_session):
+    db_session.add(ScoreSnapshot(entity_type="senator", entity_id="S000001", date="2026-10-01",
                                  algorithm_version="v6.35"))
     db_session.commit()
     rows = _csv_rows(client, "/senators.csv")
-    listed = _body(client, "/senators")["entries"]
-    assert [(r["id"], int(r["rank"])) for r in rows] == [(e["id"], e["rank"]) for e in listed]
+    assert [r["id"] for r in rows] == [e["id"] for e in _body(client, "/senators")["entries"]]
     doe = next(r for r in rows if r["id"] == "S000001")
     assert (doe["algorithm_version"], doe["scored_on"], doe["funding_independence_data"]) == ("v6.35", "2026-10-01",
                                                                                                "high")
-    assert float(doe["overall"]) == next(e for e in listed if e["id"] == "S000001")["representationScore"]["overall"]
 
 
 def test_votes_csv_names_bills_in_the_one_spelling(client, db_session):
@@ -719,69 +657,3 @@ def test_the_index_and_spec_name_the_data_license(client, monkeypatch):
 def test_csv_downloads_are_not_mcp_tools():
     names = set(public_mcp._operations())
     assert "senators_csv" not in names and "list_senators" in names and "get_roll_call" in names
-
-
-def _deprecated_sent(model) -> set[str]:
-    """Every deprecated field a validated response actually carried."""
-    found = set()
-
-    def walk(v):
-        if isinstance(v, schemas_module.BaseModel):
-            for name, info in type(v).model_fields.items():
-                if schemas_module.is_deprecated(info) and name in v.model_fields_set:
-                    found.add(f"{type(v).__name__}.{name}")
-                walk(getattr(v, name))
-        elif isinstance(v, (list, tuple)):
-            for x in v:
-                walk(x)
-        elif isinstance(v, dict):
-            for x in v.values():
-                walk(x)
-    walk(model)
-    return found
-
-
-@pytest.mark.parametrize("path,schema", [
-    ("/senators", PublicSenatorPageSchema),
-    ("/senators/S000001", PublicSenatorProfileSchema),
-    ("/senators/S000001/history", PublicHistorySchema),
-    ("/representatives/R000001/breakdown", PublicScoreBreakdownSchema),
-    ("/presidents", PublicPresidentListSchema),
-    ("/presidents/example-2", PublicPresidentSchema),
-])
-def test_deprecated_fields_stop_being_served_after_the_sunset(client, freeze_utcnow, path, schema):
-    """Through API_V1_SUNSET the deprecated fields are served with their
-    headers; from the next day they are not, by themselves, and the body
-    still matches its documented schema."""
-    sunset = datetime.fromisoformat(schemas_module.API_V1_SUNSET)
-    freeze_utcnow(sunset + timedelta(hours=12))
-    before = client.get(f"/api/public/v1{path}")
-    assert _deprecated_sent(schema.model_validate(before.json())) and "Sunset" in before.headers
-    freeze_utcnow(sunset + timedelta(days=1, hours=1))
-    after = client.get(f"/api/public/v1{path}")
-    assert after.status_code == 200 and "Sunset" not in after.headers
-    assert not _deprecated_sent(schema.model_validate(after.json()))
-
-
-def test_deprecated_csv_columns_stop_after_the_sunset(client, freeze_utcnow):
-    sunset = datetime.fromisoformat(schemas_module.API_V1_SUNSET)
-    freeze_utcnow(sunset + timedelta(days=1, hours=1))
-    header = client.get("/api/public/v1/senators.csv").text.splitlines()[0].split(",")
-    assert "overall" not in header and "rank" not in header and "id" in header
-    header = client.get("/api/public/v1/presidents.csv").text.splitlines()[0].split(",")
-    assert "public_mandate" not in header and "avg_approval" in header
-
-
-@pytest.mark.parametrize("path", ["/senators", "/representatives"])
-def test_the_composite_trend_goes_with_the_composite(client, freeze_utcnow, path):
-    """A row's trend is the composite's movement (direction, change, the
-    earlier score): deprecated with it, and left out after the sunset."""
-    props = PublicSenatorRowSchema.model_json_schema()["$defs"]["ScoreTrendSchema"]["properties"]
-    assert all(props[f]["deprecated"] is True for f in ("direction", "change", "previousScore"))
-    sunset = datetime.fromisoformat(schemas_module.API_V1_SUNSET)
-    freeze_utcnow(sunset + timedelta(hours=12))
-    trend = client.get(f"/api/public/v1{path}").json()["entries"][0]["trend"]
-    assert {"change", "previousScore"} <= set(trend)
-    freeze_utcnow(sunset + timedelta(days=1, hours=1))
-    trend = client.get(f"/api/public/v1{path}").json()["entries"][0].get("trend", {})
-    assert not {"direction", "change", "previousScore"} & set(trend)

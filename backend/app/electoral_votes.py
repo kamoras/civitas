@@ -5,7 +5,7 @@ art. II, §1, cl. 2), so its electoral votes are its House seats plus two.
 The seats are the apportionment the district table is gated on (every seat
 of the House Clerk's member list exactly once, fetch/district_pvi.py),
 read through the same keys the roster sync validates districts against
-(score_calculator.get_district_pvi_map). The District of Columbia appoints
+(member_figures.get_district_pvi_map). The District of Columbia appoints
 as many electors as the least populous state, never more (amend. XXIII,
 §1): three. A presidential general is held every fourth year from 1788
 (3 U.S.C. §1 and the four-year term, art. II, §1, cl. 1).
@@ -14,7 +14,7 @@ as many electors as the least populous state, never more (amend. XXIII,
 from collections import Counter
 
 from app.census_lines import apportionment, census_year, seated_by
-from app.pipeline.analyze.score_calculator import get_district_pvi_map
+from app.pipeline.analyze.member_figures import get_district_pvi_map
 from app.state_names import STATE_NAMES
 
 # The fewest electors any state has: two senators and one representative.

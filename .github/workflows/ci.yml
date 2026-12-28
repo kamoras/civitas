@@ -130,7 +130,7 @@ jobs:
         run: |
           pip install "ruff==0.16.9"
           # scripts/ too, not just app/. It was excluded, and a plain
-          # NameError sat in scripts/rescore.py's return statement — past
+          # NameError sat in a one-off script's return statement — past
           # every line of work the script does, so it only ever surfaced
           # after a full run. One-off calibration scripts are exactly the
           # code nobody re-runs often enough to find that by hand.

@@ -39,11 +39,11 @@ Independents and Republicans approving) for every president from Truman.
 It is parsed for one use (president v9): telling a president's approval
 apart from the polarization of the era they served in. Approval among the
 other party fell from about 49% under Eisenhower to 5% under Biden while
-approval among the president's own party rose, so raw approval ranked
+approval among the president's own party rose, so raw approval ordered
 presidents partly by era (r = -0.40 with the parties' distance in
 Congress, 14 completed presidencies). Each party group's approval is
 compared with what that group gave presidents under the same polarization
-(president_scorer.partisan_reference). A partisan *gap* is never scored or
+(president_figures.partisan_reference). A partisan *gap* is never judged or
 shown as the president's doing: the 2026-07 objection to that (a gap can
 reflect opposition that was coming regardless of merit) stands, and this
 use removes that environment rather than attributing it.

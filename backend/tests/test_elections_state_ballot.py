@@ -445,13 +445,12 @@ class TestIncumbentRecordLink:
     def test_house_incumbent_links_by_exact_district(self, db_session):
         _race(db_session, "2026-HOUSE-GA-6", "GA", office="H", district=6)
         _candidate(db_session, "H1", "2026-HOUSE-GA-6", "MCBRIDE, LUCY", incumbent_challenge="I")
-        _representative(db_session, "R-MCBRIDE", "Lucy McBride", "GA", 6, score_funding_independence=70.0)
+        _representative(db_session, "R-MCBRIDE", "Lucy McBride", "GA", 6)
         db_session.commit()
 
         data = _body(elections.state_ballot("GA", db_session))
         cand = data["houseRaces"][0]["candidates"][0]
         assert cand["incumbentRecord"]["id"] == "R-MCBRIDE"
-        assert isinstance(cand["incumbentRecord"]["score"], float)
 
     def test_a_member_the_fec_codes_a_challenger_is_linked_by_the_crosswalk(self, db_session):
         """After a special election the FEC codes the sitting member's own
@@ -724,7 +723,7 @@ class TestIncumbentRecordLink:
     def test_senate_incumbent_links_by_unique_last_name_within_state(self, db_session):
         _race(db_session, "2026-SEN-GA", "GA")
         _candidate(db_session, "S1", "2026-SEN-GA", "BRENNAN, JON", incumbent_challenge="I")
-        _senator(db_session, "SEN-BRENNAN", "Jon Brennan", "GA", score_funding_independence=80.0)
+        _senator(db_session, "SEN-BRENNAN", "Jon Brennan", "GA")
         # A senator from a DIFFERENT state must never match.
         _senator(db_session, "SEN-OTHER", "Someone Brennan", "TX")
         db_session.commit()
@@ -829,25 +828,6 @@ class TestIncumbentRecordLink:
             r["candidates"][0]["incumbentRecord"] is not None for r in data["houseRaces"]
         )
 
-    def test_incumbent_score_matches_the_shared_compute_overall_score_formula(self, db_session):
-        """Not a separately-derived number — the exact same formula the
-        leaderboard and profile page use, so a score can't read
-        differently depending which page shows it."""
-        from app.pipeline.analyze.score_calculator import compute_overall_score
-
-        _race(db_session, "2026-SEN-GA", "GA")
-        _candidate(db_session, "S1", "2026-SEN-GA", "BRENNAN, JON", incumbent_challenge="I")
-        senator = _senator(
-            db_session, "SEN-BRENNAN", "Jon Brennan", "GA",
-            score_funding_independence=65.0, score_constituent_alignment=40.0,
-        )
-        db_session.commit()
-
-        data = _body(elections.state_ballot("GA", db_session))
-        assert data["senateRaces"][0]["candidates"][0]["incumbentRecord"]["score"] == (
-            compute_overall_score(senator)
-        )
-
 
 class TestIncumbentRecordOnceTheElectedCongressSits:
     """The 2026 results window can include January 3, 2027. From noon that
@@ -886,7 +866,7 @@ class TestIncumbentRecordOnceTheElectedCongressSits:
         _representative(db_session, "R-OTHER", "Sam Other", "UT", 3)
         record = self._on_jan_3(db_session, monkeypatch, congress)["houseRaces"][0]["candidates"][0]["incumbentRecord"]
         if linked:
-            assert record == {"id": "R-MOVER", "score": record["score"], "district": 1, "seat": "UT-1"}
+            assert record == {"id": "R-MOVER", "district": 1, "seat": "UT-1"}
         else:
             assert record is None
 
@@ -1391,13 +1371,13 @@ def test_a_redrawn_states_house_race_takes_the_new_lines_lean(db_session):
     D+12 on the new). The race carries the new lines' number from the
     120th Congress's pinned table, flagged as a district figure — never
     the old seat's, and no longer the statewide stand-in."""
-    from app.pipeline.analyze import score_calculator
+    from app.pipeline.analyze import member_figures
 
     _race(db_session, "2026-HOUSE-UT-1", "UT", office="H", district=1)
     db_session.commit()
     house = _body(elections.state_ballot("UT", db_session))["houseRaces"][0]
     assert (house["pvi"], house["pviLevel"]) == (-12, "district")
-    assert score_calculator.get_district_pvi_map()["UT-1"] == 10
+    assert member_figures.get_district_pvi_map()["UT-1"] == 10
 
 
 def test_a_redrawn_state_with_no_table_for_its_lines_takes_the_flagged_statewide_lean():

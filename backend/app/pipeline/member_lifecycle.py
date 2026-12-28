@@ -25,7 +25,7 @@ Court. Both functions take an explicit chamber and only ever touch
 Senator/Representative rows — a former president is permanent site
 content (they remain rankable against the historical field, which is the
 only comparison that means anything for that office; see
-president_service.get_president_leaderboard), and there is no roster feed
+president_service), and there is no roster feed
 to reconcile them against in the first place.
 """
 

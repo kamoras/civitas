@@ -16,7 +16,7 @@ per-senator vote block) through the real helpers.
 """
 
 from app.pipeline.analyze.cross_reference import select_key_votes
-from app.pipeline.analyze.score_calculator import _constituent_alignment_core
+from app.pipeline.analyze.member_figures import party_break_rate
 from app.pipeline.senate_pipeline import (
     _key_bill_votes_only,
     _recent_not_covered_by_key_bills,
@@ -104,14 +104,13 @@ class TestRecentRollCallsCountOnce:
         # both breaks are selected as key votes (the +3 bonus) — once each
         assert sum(1 for v in record["keyVotes"] if v["votedWithParty"] is False) == 2
 
-    def test_constituent_alignment_matches_the_true_record(self):
+    def test_the_break_rate_matches_the_true_record(self):
         classified, rc_map = _recent_fixture()
         record = _senator_record([], {}, classified, rc_map)
         truth = {
             "keyVotes": dedupe_votes(_all(record)), "recentVotes": [], "effectiveParty": "R",
         }
-        scored = _constituent_alignment_core(record, [], {}, "PA", "R")["score"]
-        assert scored == _constituent_alignment_core(truth, [], {}, "PA", "R")["score"]
+        assert party_break_rate(record) == party_break_rate(truth)
 
     def test_votes_sharing_a_document_stay_distinct(self):
         # Cloture and passage on the same document: one billId, two roll

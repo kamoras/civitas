@@ -1,50 +1,16 @@
 import re
-from datetime import date, datetime
+from datetime import datetime
 from typing import Annotated, Any, Literal, get_args
 
 from pydantic import AliasChoices, BaseModel, BeforeValidator, ConfigDict, Field, computed_field, model_validator
 
 from app.config_definitions import BILL_STAGES
-from app.time_utils import utcnow
 
 
 def to_camel(string: str) -> str:
     components = string.split("_")
     return components[0] + "".join(x.title() for x in components[1:])
 
-
-
-# Public API v1's composite fields (a member's `overall` and `rank`, a
-# president's `rank`): the site stopped showing the composite in 2026-10
-# (AGENTS.md section 3). Served for one deprecation cycle, through
-# API_V1_SUNSET, marked deprecated in the OpenAPI schema (and so on
-# /developers), with Deprecation and Sunset headers on the responses that
-# carry them; from the day after, api/public.py stops serving them by itself
-# (strip_deprecated), which is why every deprecated field defaults to None:
-# a response without it still matches its documented schema.
-API_V1_SUNSET = "2027-01-04"
-_DEPRECATED = f"Deprecated: the composite is no longer shown on the site (2026-10); served through {API_V1_SUNSET}, not after. "
-_DEPRECATED_FIELD = {"deprecated": True}
-# Presidents' 0-100 scores, parts included, stopped being shown in 2026-10,
-# after the members' composite: the same cycle, worded for them.
-_DEPRECATED_PRESIDENT = (f"Deprecated: presidents' 0-100 scores are no longer shown on the site (2026-10); served "
-                         f"through {API_V1_SUNSET}, not after. ")
-# A member's 0-100 part scores and how they are built: member pages stopped
-# showing them too (2026-10), so they go with the composite.
-_DEPRECATED_PART = (f"Deprecated: member pages no longer show 0-100 scores (2026-10); served through "
-                    f"{API_V1_SUNSET}, not after. Read the breakdown's peerComparison and each dimension's facts "
-                    f"instead. ")
-
-
-def v1_deprecated_served(today: date | None = None) -> bool:
-    """Whether public API v1's deprecated fields are still served: through
-    API_V1_SUNSET, never after."""
-    return (today or utcnow().date()) <= date.fromisoformat(API_V1_SUNSET)
-
-
-def is_deprecated(info) -> bool:
-    """Whether a model field is marked deprecated (json_schema_extra)."""
-    return isinstance(info.json_schema_extra, dict) and info.json_schema_extra.get("deprecated") is True
 
 
 class CamelModel(BaseModel):
@@ -76,7 +42,7 @@ class DonorSchema(CamelModel):
     pac_analysis: str | None = None
     # FEC committee_type code ("Q"=Qualified/multicandidate, "N"=Nonqualified,
     # ...) for this donor's own committee, when the donor is one. Reported,
-    # not scored (the PAC-utilization signal that read it left in v6.22).
+    # and compared with nothing.
     committee_type: str | None = None
 
 
@@ -90,47 +56,34 @@ class IndustryDonationSchema(CamelModel):
                                                         "0-100 (the profile's industry list draws it)")
 
 
-class HeldScoreSchema(CamelModel):
-    failed_on: str = Field(description="The run (YYYY-MM-DD) that could not score the member")
+class HeldFiguresSchema(CamelModel):
+    failed_on: str = Field(description="The run (YYYY-MM-DD) that could not read the member's record")
     source: str | None = Field(description="What that run could not read (\"FEC filings\", \"Congress.gov\"), or "
                                            "null when the failure names no source")
-    scored_on: str | None = Field(description="The run (YYYY-MM-DD) whose scores the member keeps")
-    algorithm_version: str | None = Field(description="The scoring version of that run")
+    scored_on: str | None = Field(description="The run (YYYY-MM-DD) whose figures the member keeps")
+    algorithm_version: str | None = Field(description="The method version of that run")
 
 
-class RepresentationScoreSchema(CamelModel):
-    funding_independence: float = Field(default=None, description=_DEPRECATED_PART + "0-100: how free the member is from PAC and large-donor dependence. "
-                                       "Weighted into overall", json_schema_extra=_DEPRECATED_FIELD)
-    promise_persistence: float | None = Field(
+class RecordQualitySchema(CamelModel):
+    """How much record backs a member's figures. Served as
+    `representationScore`, the name it had when it carried scores, so
+    existing clients still find it."""
+    promise_persistence: None = Field(
         None,
-        description="Always null. It measured campaign promises kept, and campaign-promise tracking was removed in 2026-07 (its LLM evaluations were unreliable); the stored value since then was a constant, not a measurement. Kept so existing clients still find the field")
-    constituent_alignment: float = Field(default=None, description=_DEPRECATED_PART + "0-100: how the member's votes compare with what the seat's partisan lean "
-                                       "predicts. Weighted into overall", json_schema_extra=_DEPRECATED_FIELD)
-    funding_diversity: float = Field(default=None, description=_DEPRECATED_PART + "0-100, informational: how widely funding spreads across industries and "
-                                       "donor kinds", json_schema_extra=_DEPRECATED_FIELD)
-    legislative_effectiveness: float = Field(
-        0.0, description=_DEPRECATED_PART + "0-100: how far the member's bills advance, and the coalitions they "
-                                            "draw. Weighted into overall", json_schema_extra=_DEPRECATED_FIELD)
-    # Backend-computed overall (score_calculator.compute_overall_score) — the
-    # frontend must never recompute this from the sub-scores itself (see
-    # lib/representation.ts's removed weightedScore).
-    overall: float = Field(0.0, description=_DEPRECATED + "The weighted overall score, 0-100 (weights: the API "
-                                                         "index's scoreWeights)", json_schema_extra=_DEPRECATED_FIELD)
+        description="Always null. It measured campaign promises kept, and campaign-promise tracking was removed in "
+                    "2026-07 (its LLM evaluations were unreliable). Kept so existing clients still find the field")
     confidence: dict[str, str] | None = Field(
-        None, description='How much data backs each sub-score, by its name: "high", "medium" or "low". Also '
-                          'constituentAlignmentVotePart, how that score\'s vote part was scored: "full"; '
-                          '"shrunk:<share kept>" or "shrunk-neutral:<share kept>" (few votes, pulled toward the '
-                          'party\'s typical score or toward 50); "typical:few-votes"; or "neutral:<reason>" (scored 50). And '
-                          'legislativeEffectivenessBills, where that score\'s bills came from: "fetched:<date>" (read '
-                          'that day), "carried:<date>" (this run couldn\'t read them; the bills read on that date) or '
-                          '"unavailable" (none known, so the bill part is not measured)')
-    held: HeldScoreSchema | None = Field(
-        None, description="Set when the latest run could not score the member, so these scores are an earlier "
-                          "run's (scoredOn, algorithmVersion), which other members' may not share")
+        None, description='How much record backs each part of the member\'s figures (the breakdown\'s dimensions), by '
+                          'its name: "high", "medium" or "low". Also legislativeEffectivenessBills, where the bills '
+                          'came from: "fetched:<date>" (read that day), "carried:<date>" (the latest run couldn\'t '
+                          'read them; the bills read on that date) or "unavailable" (none known, so there are no '
+                          'bill figures)')
+    held: HeldFiguresSchema | None = Field(
+        None, description="Set when the latest run could not read the member's record, so the figures are an earlier "
+                          "run's (scoredOn, algorithmVersion)")
     thin_data: list[str] = Field(
         default_factory=list,
-        description="Weighted dimensions whose confidence is \"low\": too little source data for the dimension "
-                    "to be more than a pull toward a neutral 50")
+        description="Parts of the record whose confidence is \"low\": too little behind the figure to say much")
 
 
 class PolicyAreaDetail(CamelModel):
@@ -163,13 +116,13 @@ class FundingSchema(CamelModel):
     total_raised: float = Field(description="All receipts, in dollars")
     # Denominator for PAC / small-donor shares (contributions + candidate
     # self-loans; see normalize_finance.summarize_election_totals). None on
-    # records scored before it existed — clients fall back to total_raised.
+    # records stored before it existed — clients fall back to total_raised.
     total_contributions: float | None = Field(
         None, description="Contributions (and candidate loans), in dollars: what the shares are taken over; "
-                          "null on a record scored before it was kept")
+                          "null on a record stored before it was kept")
     election_year: int | None = Field(
         None, description="The election these figures are from (the member's most recent completed one); null "
-                          "on a record scored before it was kept")
+                          "on a record stored before it was kept")
     # Read from the pipeline's "totalFromPACs" key; written as "totalFromPacs",
     # the spelling every other response (the leaderboards) uses.
     total_from_pacs: float = Field(
@@ -755,8 +708,7 @@ class ConstituentApprovalPartySchema(CamelModel):
 
 class ConstituentApprovalSchema(CamelModel):
     """How the member's own constituents rated them in the CES, by the
-    respondent's party (services/constituent_survey.py). Scored for senators
-    (Constituent Alignment's approval part, v6.29); context for House members."""
+    respondent's party (services/constituent_survey.py)."""
     survey: str
     fielded: str = Field(description="When the survey was in the field, YYYY-MM/YYYY-MM")
     surveyed_as: str = Field(description="The name the survey asked about")
@@ -787,7 +739,7 @@ class _PersonDetailBase(CamelModel):
     initials: str
     leadership_title: str | None = Field(None, description="A party leadership post, if the member holds one")
     committees: list[CommitteeSchema] = []
-    representation_score: RepresentationScoreSchema
+    representation_score: RecordQualitySchema
     funding: FundingSchema
     voting_record: VotingRecordSchema
     lobbying_matches: list[LobbyingMatchSchema] = Field(
@@ -812,10 +764,10 @@ class _PersonDetailBase(CamelModel):
     website_url: str = ""
     contact_form_url: str = ""
     algorithm_version: str | None = Field(
-        None, description="The scoring version that stored the member's scores (the newest history snapshot's); "
+        None, description="The method version behind the member's figures (the newest history snapshot's); "
                           "null when none is recorded")
     scored_on: str | None = Field(
-        None, description="When the member's stored scores were computed, YYYY-MM-DD; null when none is recorded")
+        None, description="When the member's figures were last updated, YYYY-MM-DD; null when none is recorded")
     office_phone: str = ""
     office_address: str = ""
 
@@ -837,18 +789,7 @@ class PaginatedRepresentativesSchema(CamelModel):
     total_pages: int
 
 
-class ScoreTrendSchema(CamelModel):
-    """The overall score against the member's score about a week earlier."""
-    direction: Literal["up", "down", "stable", "new", "reset"] = Field(
-        "new", description=_DEPRECATED + '"new": no earlier score; "reset": earlier scores only under another '
-                           "scoring version or Congress, so not comparable", json_schema_extra=_DEPRECATED_FIELD)
-    change: float = Field(0.0, description=_DEPRECATED + "Points since the earlier score; 0 when new or reset",
-                          json_schema_extra=_DEPRECATED_FIELD)
-    previous_score: float | None = Field(None, description=_DEPRECATED + "The earlier overall score; null when new "
-                                         "or reset", json_schema_extra=_DEPRECATED_FIELD)
-
-
-class LeaderboardEntrySchema(CamelModel):
+class MemberRowSchema(CamelModel):
     id: str
     name: str
     state: str
@@ -856,7 +797,7 @@ class LeaderboardEntrySchema(CamelModel):
     years_in_office: int = Field(description="Years served in this chamber, by the calendar years of the member's terms; "
                                              "time out of the chamber isn't counted")
     initials: str
-    representation_score: RepresentationScoreSchema
+    representation_score: RecordQualitySchema
     total_raised: float = Field(description="All receipts of the most recent completed election campaign, in dollars")
     total_contributions: float | None = Field(
         None, description="Its contributions (and candidate loans), in dollars: what the shares are taken over")
@@ -868,7 +809,6 @@ class LeaderboardEntrySchema(CamelModel):
         None, description="The largest industry in the profile's funding.industryBreakdown, as words; small "
                           "donors, unattributed individuals, party and candidate committees and unclassified "
                           "money are not industries and never this; null when there is none")
-    trend: ScoreTrendSchema = Field(default_factory=ScoreTrendSchema)
     # SVD-based, cosponsorship-derived (Tauberer 2012) — 0 = most-left,
     # 1 = most-right, computed without party labels as input. None when
     # too little cosponsorship data exists to compute it (see
@@ -887,12 +827,10 @@ class LeaderboardEntrySchema(CamelModel):
     # disproportionate cosponsor weight. None when too little
     # cosponsorship data exists to compute it.
     leadership_score: float | None = Field(None, description=_LEADERSHIP)
-    # score_display.thin_dimensions: shown on the leaderboard so a rank built
-    # on a shrunk-to-neutral dimension isn't read as a measurement.
     thin_data: list[str] = Field(
         default_factory=list,
-        description="Weighted dimensions (keys of representationScore) whose confidence is \"low\": too little "
-                    "source data for the dimension to be more than a pull toward a neutral 50")
+        description="Parts of the record (the breakdown's dimensions) whose confidence is \"low\": too little behind "
+                    "the figure to say much")
 
 
 # --- Public API v1 (api/public.py) ---
@@ -910,10 +848,6 @@ class _PublicModel(CamelModel):
 
 
 _SITE_URL = Field(description="This record's page on Civitas")
-_RANK = Field(default=None, json_schema_extra=_DEPRECATED_FIELD, description=_DEPRECATED + "Place in the whole chamber by overall score, whatever the filters, as the site shows it: "
-                          "scores are compared as displayed, rounded to a whole number, and members who show the "
-                          "same score share a rank (1, 2, 2, 4)")
-
 
 class PublicLicenseSchema(_PublicModel):
     name: str = Field(description="The license, in words")
@@ -924,7 +858,8 @@ class PublicApiIndexSchema(_PublicModel):
     name: str
     version: str
     rate_limit: str = Field(description="The rate limit, in words")
-    score_weights: dict[str, float] = Field(description="How the sub-scores weigh into representationScore.overall")
+    score_weights: dict[str, float] = Field(description="Always empty: members are no longer scored (2026-10). Kept so existing clients still "
+                                                         "find the field")
     endpoints: dict[str, str] = Field(description='"METHOD path" -> what it returns')
     docs: str = Field(description="The documentation page")
     openapi: str = Field(description="This API's OpenAPI 3 description")
@@ -937,7 +872,7 @@ class PublicStateSchema(_PublicModel):
     code: str = Field(description="Two-letter state code")
     name: str
     senator_count: int = Field(description="Serving senators")
-    representative_count: int = Field(description="Serving representatives (delegates aren't scored)")
+    representative_count: int = Field(description="Serving representatives (delegates aren't counted)")
 
 
 class PublicLeanInputSchema(_PublicModel):
@@ -1009,24 +944,21 @@ class PublicDistrictLeanSchema(_PublicModel):
     site_url: str = _SITE_URL
 
 
-class PublicSenatorRowSchema(LeaderboardEntrySchema):
+class PublicSenatorRowSchema(MemberRowSchema):
     model_config = _PublicModel.model_config
-    rank: int = _RANK
     site_url: str = _SITE_URL
 
 
-class PublicRepresentativeRowSchema(LeaderboardEntrySchema):
+class PublicRepresentativeRowSchema(MemberRowSchema):
     model_config = _PublicModel.model_config
-    rank: int = _RANK
     district: int = Field(description="Congressional district; 0 for an at-large seat")
     site_url: str = _SITE_URL
 
 
-_ALGORITHM_VERSION = Field(description="The scoring version that stored the member's scores (the newest "
-                                        "history snapshot's), as the changelog names it; null when none is "
-                                        "recorded")
-_SCORED_ON = Field(description="When the member's stored scores were computed, YYYY-MM-DD (the newest "
-                               "history snapshot); null when none is recorded")
+_ALGORITHM_VERSION = Field(description="The method version behind the member's figures (the newest history "
+                                        "snapshot's), as the changelog names it; null when none is recorded")
+_SCORED_ON = Field(description="When the member's figures were last updated, YYYY-MM-DD (the newest history "
+                               "snapshot); null when none is recorded")
 
 
 class PublicSenatorProfileSchema(SenatorSchema):
@@ -1118,7 +1050,7 @@ class PublicMemberVoteSchema(_PublicModel):
                                   "of impeachment, the candidate's name in an election of the Speaker")
     voted_with_party: bool | None = Field(description="Whether the vote sided with the member's party's majority "
                                                       "on a roll call the parties split on (partyLeaning R or D), "
-                                                      "read as the scoring run reads it: the member's caucus party, "
+                                                      "read as the nightly run reads it: the member's caucus party, "
                                                       "and the majority leader's vote to be able to move to "
                                                       "reconsider is no signal. Null when the vote carries no "
                                                       "party signal (a bipartisan or housekeeping roll call, or a "
@@ -1130,12 +1062,12 @@ class PublicMemberVoteSchema(_PublicModel):
                     "null for a housekeeping question (a quorum call, a motion to table or adjourn) or when either "
                     "party cast fewer than three Yea/Nay votes")
     counted_as_break: bool | None = Field(
-        description="Whether Constituent Alignment counted this vote as a break with the party: a break toward the "
+        description="Whether the member's break rate counts this vote as a break with the party: a break toward the "
                     "other party, each measure once at its latest roll call (breaks from the party's flank and "
-                    "repeat votes on one measure are not counted). The trues on every page are the score's whole "
+                    "repeat votes on one measure are not counted). The trues on every page are the whole "
                     "list. Null when the member has no party-line record")
     policy_area: str | None = Field(description="One of the index's policy areas (Civitas's classification), for the "
-                                                "votes the scoring run stored with one; null for the rest")
+                                                "votes the nightly run stored with one; null for the rest")
     roll_call: PublicRollCallSchema = Field(description="The roll call this vote was cast in")
 
 
@@ -1182,28 +1114,20 @@ class PublicSnapshotFactsSchema(_PublicModel):
     bills: int | None = Field(description="Bills sponsored this Congress")
 
 
-class PublicScoreSnapshotSchema(_PublicModel):
-    date: str = Field(description="When the scores were computed, YYYY-MM-DD")
-    overall: float = Field(default=None, description=_DEPRECATED + "0-100, like the sub-scores here; read `facts` instead",
-                           json_schema_extra=_DEPRECATED_FIELD)
-    funding_independence: float = Field(default=None, description=_DEPRECATED_PART + "0-100", json_schema_extra=_DEPRECATED_FIELD)
-    promise_persistence: float | None = Field(None, description="Always null: see representationScore")
-    constituent_alignment: float = Field(default=None, description=_DEPRECATED_PART + "0-100", json_schema_extra=_DEPRECATED_FIELD)
-    funding_diversity: float = Field(default=None, description=_DEPRECATED_PART + "0-100", json_schema_extra=_DEPRECATED_FIELD)
-    legislative_effectiveness: float = Field(default=None, description=_DEPRECATED_PART + "0-100",
-                                             json_schema_extra=_DEPRECATED_FIELD)
-    algorithm_version: str | None = Field(description="The scoring version that computed this snapshot; a "
-                                                      "change between two snapshots is a method change, not "
-                                                      "only a change in the record. Null for snapshots taken "
-                                                      "before versions were recorded")
+class PublicSnapshotSchema(_PublicModel):
+    date: str = Field(description="The day of the figures, YYYY-MM-DD")
+    promise_persistence: None = Field(None, description="Always null: see representationScore")
+    algorithm_version: str | None = Field(description="The method version behind this snapshot: across a change of "
+                                                      "it, two snapshots can differ by method and not only by the "
+                                                      "record. Null for snapshots taken before versions were recorded")
     facts: PublicSnapshotFactsSchema | None = Field(
-        description="The measures the site compares members on, as they stood that day (the history to read "
-                    "in place of overall); null for snapshots recorded before 2026-10-19")
+        description="The measures the site compares members on, as they stood that day; "
+                    "null for snapshots recorded before 2026-10-19")
 
 
 class PublicHistorySchema(_PublicModel):
     id: str = Field(description="The member's id")
-    snapshots: list[PublicScoreSnapshotSchema] = Field(description="Oldest first")
+    snapshots: list[PublicSnapshotSchema] = Field(description="Oldest first")
 
 
 class PublicSearchResultSchema(_PublicModel):
@@ -1256,112 +1180,63 @@ class PublicSearchResponseSchema(_PublicModel):
                                                          "where its official copy is. Results, if any, cite it")
 
 
-_BREAKDOWN_RULE = (
-    "score = clamp(round(sum(w * s for mean components) / sum(w for mean components) "
-    "+ sum(w * (s - 50) for points components)), 0, 100), over the components whose score is not null; "
-    "a neutral 50 when none has one (note says why)"
-)
-
-
-class PublicScoreComponentSchema(_PublicModel):
-    label: str = Field(description="The component, in words")
-    weight: float = Field(description="Its weight within the dimension (rounded to 4 decimals)")
-    score: float | None = Field(description="0-100, rounded to one decimal; null when it could not be measured, "
-                                            "and then it is left out and the others carry its weight")
-    combines: Literal["mean", "points"] = Field(
-        description="mean: takes part in the weighted mean; points: adds weight x (score - 50) points to it")
-    points: float | None = Field(
-        None, description="A points component: the points it adds to the weighted mean (negative: takes away), "
-                          "weight x (score - 50) to one decimal; absent otherwise")
-    detail: str = Field(description="How the component was worked out, with the member's figures and the "
-                                    "reference values it was compared against")
-
-
-class PublicSinceScoredSchema(_PublicModel):
-    score: int = Field(description="The dimension's score recomputed now on today's records")
-    bills_changed: int | None = Field(
-        description="Legislative Effectiveness: how many bills reached a new furthest stage (or were introduced) "
-                    "after the run; null for other dimensions, or when the change is not in the bills")
-    scored_at: str | None = Field(description="When the run worked the stored score out, UTC (YYYY-MM-DDTHH:MMZ)")
-
-
-class PublicScoreDimensionSchema(_PublicModel):
-    stored_score: float = Field(default=None, json_schema_extra=_DEPRECATED_FIELD, description=_DEPRECATED_PART + "The dimension's score on the record (representationScore), "
-                                            "from the last scoring run")
-    score: int = Field(default=None, json_schema_extra=_DEPRECATED_FIELD, description=_DEPRECATED_PART + "The score the components below give, by: " + _BREAKDOWN_RULE
-                                   + ". With basis \"scored\" they are the components the run that stored the "
-                                   "score worked out, so this equals storedScore")
-    sum: float | None = Field(default=None, json_schema_extra=_DEPRECATED_FIELD, description=_DEPRECATED_PART + "The components combined by that rule before rounding and the 0-100 "
-                                          "clamp, from the components as published (one decimal); null when none "
-                                          "was measured")
-    clamped: bool = Field(default=None, json_schema_extra=_DEPRECATED_FIELD, description=_DEPRECATED_PART + "True when sum fell outside 0-100 and the score was held at the bound")
+class PublicFigureDimensionSchema(_PublicModel):
     basis: Literal["scored", "recomputed"] = Field(
-        description="scored: the components the run that stored the score worked out, kept with it. recomputed: "
-                    "worked out now from the stored inputs with recomputedWith's code, for a score stored before "
-                    "its run's components were kept; it can then differ from storedScore")
-    since_scored: PublicSinceScoredSchema | None = Field(default=None, json_schema_extra=_DEPRECATED_FIELD,
-        description=_DEPRECATED_PART + "Set when the score, recomputed now on today's records, would differ: records changed after "
-                    "the run (a bill's stage, say), which the next nightly run scores. Null when it would not, or "
-                    "basis is recomputed")
-    weight_in_overall: float | None = Field(default=None, json_schema_extra=_DEPRECATED_FIELD,
-        description=_DEPRECATED_PART + "Its weight in representationScore.overall; null for an informational dimension")
-    components: list[PublicScoreComponentSchema] = Field(default=None, json_schema_extra=_DEPRECATED_FIELD,
-        description=_DEPRECATED_PART + "Component scores are rounded to one decimal; the score is worked out from unrounded ones, "
-                    "so recomputing from these lands within 0.1 of a value that rounds to score")
-    note: str | None = Field(description="Why the dimension is a neutral 50, when no component could be measured")
+        description="scored: the figures the member's last nightly run worked out and stored. recomputed: worked out "
+                    "now from the stored record with recomputedWith's method, for a part that run stored none for")
+    note: None = Field(None, description="Always null. Kept so existing clients still find the field")
     finding: str | None = Field(description="The one-sentence finding the profile states")
     facts: dict[str, Any] | None = Field(
         description="The figures the profile's sentences are written from, as numbers (shares 0-1): funding "
-                    "shares, the party-line votes and every break counted, bills by furthest stage")
+                    "shares, the party-line votes and every break counted, bills by furthest stage. Null when the "
+                    "record has none")
 
 
-class PublicScoreDimensionsSchema(_PublicModel):
-    funding_independence: PublicScoreDimensionSchema
-    constituent_alignment: PublicScoreDimensionSchema
-    funding_diversity: PublicScoreDimensionSchema
-    legislative_effectiveness: PublicScoreDimensionSchema
+class PublicFigureDimensionsSchema(_PublicModel):
+    funding_independence: PublicFigureDimensionSchema
+    constituent_alignment: PublicFigureDimensionSchema
+    funding_diversity: PublicFigureDimensionSchema = Field(
+        description="Always without a finding or facts: it was a score only. Kept so existing clients still find the field")
+    legislative_effectiveness: PublicFigureDimensionSchema
 
 
 class PublicSeatSchema(_PublicModel):
     state: str
     district: int | None = Field(description="House district, 0 at-large; null for senators")
-    cook_pvi: int = Field(description="The seat's lean the score used, positive leaning Republican (a House "
+    cook_pvi: int = Field(description="The seat's lean the expected break rate uses, positive leaning Republican (a House "
                                       "seat's Cook PVI; for a senator, the state's lean computed by Civitas "
                                       "with Cook's formula from certified presidential returns; 0 when unknown)")
     district_lines_congress: int | None = Field(
-        description="The Congress whose district lines the House score was computed on; null for senators, or "
-                    "a score stored before this was recorded")
+        description="The Congress whose district lines the House member's figures were worked out on; null for "
+                    "senators, or when it wasn't recorded")
     computed_lean: float | None = Field(
         description="Civitas's own lean for the House district on those same lines, positive leaning Republican, "
                     "one decimal: Cook's formula worked out from open precinct returns (the elections and sources "
                     "are named in the dataset's own metadata), "
-                    "for comparison with cook_pvi. Not used in any score; null for senators or lines with no "
+                    "for comparison with cook_pvi; no other figure uses it. Null for senators or lines with no "
                     "computed table")
 
 
-class PublicScoreReferencesSchema(_PublicModel):
+class PublicFigureReferencesSchema(_PublicModel):
     funding: dict[str, Any] | None = Field(
-        description="Funding Independence's chamber reference as the last run measured it from the members it "
-                    "scored (PAC-share fit by campaign size, small-donor baselines, donor and industry "
-                    "concentration deciles; computed_at UTC)")
+        description="What the small-gift share is compared with, as the last run measured it from the chamber's "
+                    "members: the median share, and for the Senate the fit of it on state population "
+                    "(computed_at UTC)")
     constituent: dict[str, Any] | None = Field(
-        description="Constituent Alignment's chamber reference: per party, the fitted expected break rate by "
-                    "seat lean (logit a + b x lean, b_opposed for seats leaning to the other party, fitted only "
-                    "when it predicts better out of sample: kink records the comparison), its scale and the "
-                    "party's typical score")
-    legislative: dict[str, Any] | None = Field(
-        description="Legislative Effectiveness's chamber reference: bill totals per stage, median credit by "
-                    "majority/minority status, advancement rates and the majority party")
+        description="What the break rate is compared with: per party, the fitted expected break rate by seat lean "
+                    "(logit a + b x lean, b_opposed for seats leaning to the other party, fitted only when it "
+                    "predicts better out of sample: kink records the comparison)")
+    legislative: None = Field(None, description="Always null: bill figures are compared with peers' only "
+                                                "(peerComparison). Kept so existing clients still find the field")
     positions: dict[str, Any] | None = Field(
-        description="Position congruence's inputs: the roll-call ideal-point measure and Congress, the per-party "
-                    "fit of position on seat lean, the chamber's extremity scale (extremity_p90) and reliability, "
-                    "and this member's position and scaled vote count (null when Voteview has none)")
+        description="The roll-call positions the flank rule reads: the ideal-point measure and Congress, the "
+                    "per-party fit of position on seat lean and its reliability, and this member's position and "
+                    "scaled vote count (null when Voteview has none)")
     seat: PublicSeatSchema
     legislative_bills: str | None = Field(
-        description="Where Legislative Effectiveness's bills came from in the stored score: \"fetched:<date>\" "
-                    "(read that day), \"carried:<date>\" (that run couldn't read them; the bills read on that date) "
-                    "or \"unavailable\" (none known, so the bill part is not measured); null for a score stored "
-                    "before this was recorded, which was scored on its bills as fetched")
+        description="Where the bills behind the figures came from: \"fetched:<date>\" (read that day), "
+                    "\"carried:<date>\" (that run couldn't read them; the bills read on that date) or "
+                    "\"unavailable\" (none known, so there are no bill figures); null when it wasn't recorded")
 
 
 class PublicPeerGroupSchema(_PublicModel):
@@ -1390,7 +1265,7 @@ class PublicPeerMeasureSchema(_PublicModel):
     unit: Literal["share", "rate", "count"] = Field(description="share and rate are 0-1; count is bills")
     value: float | None = Field(description="The member's figure; null when the record has none")
     shown: str | None = Field(description='The figure as the page prints it ("13%", "0 of 493", "9 of 89")')
-    expected: float | None = Field(description="The seat's average: the scorer's seat-adjusted reference where it "
+    expected: float | None = Field(description="The seat's average: the seat-adjusted reference where it "
                                                "has one (a mean over members of the party in seats like this one, "
                                                "so a few frequent breakers can put it above most members), else the "
                                                "peer median (expectedBasis)")
@@ -1414,7 +1289,7 @@ class PublicPeerMeasureSchema(_PublicModel):
                                          'below peers", by rule; null when thin')
     sentence: str | None = Field(description="One template sentence: the fact and how many peers sit beyond it")
     thin: bool = Field(description="Too little record for a word: fewer than rule.minRecord peers or party-line "
-                                   "votes, a dimension the scorer graded low, or a bills count for a member who "
+                                   "votes, a part of the record graded low, or a bills count for a member who "
                                    "joined partway through this Congress")
     not_compared: str | None = Field(default=None, description="Why the figure isn't compared with peers', when "
                                                                "the member joined partway through this Congress")
@@ -1438,7 +1313,7 @@ class PublicPeerComparisonSchema(_PublicModel):
     stands_out_why: str = Field(description="Why that line was picked: the rule, and the measure's own why line")
 
 
-class PublicScoreBreakdownSchema(_PublicModel):
+class PublicBreakdownSchema(_PublicModel):
     id: str = Field(description="The member's id")
     name: str
     chamber: Literal["senate", "house"]
@@ -1446,20 +1321,13 @@ class PublicScoreBreakdownSchema(_PublicModel):
     site_url: str = _SITE_URL
     algorithm_version: str | None = _ALGORITHM_VERSION
     scored_on: str | None = _SCORED_ON
-    recomputed_with: str = Field(description="The scoring version today's recompute used (sinceScored, and a "
-                                             "dimension whose basis is recomputed)")
-    overall: float = Field(default=None, json_schema_extra=_DEPRECATED_FIELD, description=_DEPRECATED + "representationScore.overall: sum(weights[k] x dimensions[k].storedScore), "
-                                       "rounded to 2 decimals")
-    weights: dict[str, float] = Field(default=None, json_schema_extra=_DEPRECATED_FIELD,
-                                      description=_DEPRECATED_PART + "Each weighted dimension's weight in overall "
-                                                                     "(they sum to 1)")
-    dimensions: PublicScoreDimensionsSchema
-    references: PublicScoreReferencesSchema = Field(
-        description="The population and seat reference values the components were compared against, as the "
-                    "last run wrote them")
+    recomputed_with: str = Field(description="The method version a dimension whose basis is recomputed used")
+    dimensions: PublicFigureDimensionsSchema
+    references: PublicFigureReferencesSchema = Field(
+        description="The chamber and seat values the figures are compared with, as the last run measured them")
     peer_comparison: PublicPeerComparisonSchema | None = Field(
-        description="Where the member stands among peers on each measure (the site's headline in place of the "
-                    "composite); null for a member not serving")
+        description="Where the member stands among peers on each measure (the site's headline); "
+                    "null for a member not serving")
 
 
 class PublicPolicyStatementSchema(_PublicModel):
@@ -1603,32 +1471,6 @@ class StateCountSchema(CamelModel):
 # --- Presidential schemas ---
 
 
-class PresidentialScoreSchema(CamelModel):
-    # Nullable (2026-07): None means this dimension is genuinely
-    # inapplicable for this president (e.g. Public Mandate for one who
-    # never won a presidential election) — never a hand-set fallback. See models.py
-    # President's comment and president_scorer.py's
-    # compute_president_overall_score for the renormalization this drives.
-    public_mandate: float | None
-    effectiveness: float | None
-    # C-SPAN Presidential Historians Survey, z-scored (2026-07) — None for
-    # any currently-serving or just-departed president (survey only rates
-    # a completed term; the 2025 cycle was postponed entirely).
-    historical_legacy: float | None
-    # Backend-computed overall (president_scorer.compute_president_overall_score).
-    overall: float = 0.0
-    # How many of the 3 possible dimensions actually have a score (0-3) —
-    # see president_scorer.dimensions_available. A composite built from
-    # fewer signals shouldn't be read with the same confidence as one
-    # built from all 3; this lets the UI disclose that plainly.
-    dimensions_available: int = 0
-    # Each scored dimension's actual share of `overall`
-    # (president_scorer.president_effective_weights): what the scorecard
-    # shows beside each score, so a president missing a dimension sees the
-    # weights their score was really computed with.
-    effective_weights: dict[str, float] = {}
-
-
 class PhotoCreditSchema(CamelModel):
     text: str = Field(description="The credit line: the author where the source names one, and the license")
     url: str | None = Field(description="The image's page at its source (Wikimedia Commons)")
@@ -1642,20 +1484,19 @@ class PresidentSchema(CamelModel):
     term_start: str
     term_end: str | None = None
     is_current: bool = False
-    score: PresidentialScoreSchema
     avg_approval: float | None = None
     gdp_growth_avg: float | None = None
     jobs_created_millions: float | None = None
     eo_count: int | None = None
     # Election-margin percentage (average across this president's own
-    # election win(s)) — the pre-polling-era Public Mandate proxy. See
+    # election win(s)), set only before polling. See
     # app.pipeline.fetch.presidential_elections.
     election_margin: float | None = None
     # Raw C-SPAN 2021 Presidential Historians Survey point total (e.g.
     # Lincoln=897) — see app.pipeline.fetch.cspan_historians_survey.
     historical_legacy_score: int | None = None
     # Average approval over a rolling last-90-days window rather than the
-    # full term — informational, not part of any scored dimension. Null
+    # full term. Null
     # once a president leaves office and no new polls populate it. See
     # app.pipeline.fetch.presidential_approval.recent_polls.
     recent_avg_approval: float | None = None
@@ -1668,28 +1509,14 @@ class PresidentSchema(CamelModel):
                                                                      "page; null without a portrait")
 
 
-class PresidentLeaderboardEntry(CamelModel):
-    id: str
-    name: str
-    party: str
-    number: int
-    term_start: str
-    term_end: str | None = None
-    is_current: bool = False
-    score: PresidentialScoreSchema
-    avg_approval: float | None = None
-    gdp_growth_avg: float | None = None
-
-
 # ── Supreme Court Justices ──────────────────────────────────────────
 
 class JusticeScoreSchema(CamelModel):
-    # Always null since justice v3: no justice is scored, because no method
-    # yet separates loyalty to the appointing president from career timing
-    # for an individual justice (docs/research/justice-scores.md). Null
-    # means "not scored", never 0.
-    loyalty: float | None = None
-    overall: float | None = None
+    """No justice is scored: no method yet separates loyalty to the
+    appointing president from career timing for an individual justice
+    (docs/research/justice-scores.md)."""
+    loyalty: None = Field(None, description="Always null. Kept so existing clients still find the field")
+    overall: None = Field(None, description="Always null. Kept so existing clients still find the field")
 
 
 class JusticeLoyaltySchema(CamelModel):
@@ -1866,7 +1693,6 @@ class RelatedSenator(CamelModel):
     name: str
     state: str
     party: Literal["D", "R", "I"]
-    overall_score: float
     leadership_score: float | None = None
     bipartisanship_score: float | None = None
     chamber: str = "senate"
@@ -2232,25 +2058,14 @@ class PublicRollCallPageSchema(_PublicModel):
     entries: list[PublicBillRollCallSchema] = Field(description="Newest first")
 
 
-_PRESIDENT_RANK = Field(default=None, json_schema_extra=_DEPRECATED_FIELD, description=_DEPRECATED_PRESIDENT + "Place among the former presidents by "
-                                    "Presidential Score (compared as a whole number; equal scores share a rank). "
-                                    "Null for a sitting president, whose term is not complete and is not ranked")
-
-
 class PublicPresidentSchema(PresidentSchema):
     model_config = _PublicModel.model_config
-    score: PresidentialScoreSchema = Field(default=None, json_schema_extra=_DEPRECATED_FIELD,
-        description=_DEPRECATED_PRESIDENT + "The Presidential Score (overall) and its parts, each 0-100. Read the "
-                    "record instead: avgApproval, recentAvgApproval, electionMargin, jobsCreatedMillions, "
-                    "gdpGrowthAvg, eoCount and historicalLegacyScore (the C-SPAN historians' points)")
-    rank: int | None = _PRESIDENT_RANK
     site_url: str = _SITE_URL
 
 
 class PublicPresidentListSchema(_PublicModel):
     total: int
-    entries: list[PublicPresidentSchema] = Field(description="Former presidents by the deprecated rank, then any "
-                                                             "sitting president")
+    entries: list[PublicPresidentSchema] = Field(description="Newest first")
 
 
 class PublicJusticeRowSchema(JusticeLeaderboardEntry):

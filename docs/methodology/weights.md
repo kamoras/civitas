@@ -1,5 +1,8 @@
 # Score weights: decision records
 
+**A record only.** No score is computed any more and neither weight table
+exists in the code; both are in git history at commit 208be445.
+
 Moved verbatim from the comments above `SCORE_WEIGHTS` and
 `PRESIDENT_SCORE_WEIGHTS` in `backend/app/config_definitions.py` (fix 18,
 2026-09). The code keeps only the current rule. "Above", "below" and "this
@@ -249,8 +252,6 @@ The site no longer shows the weighted composite or ranks members by it.
 Member pages compare each measure with peers instead (`app/peer_comparison.py`,
 `/about/scores#peers`): a weighted average of unlike things carries a judgment
 in its weights that no data decides, and the 2026-07 audit above showed how far
-the ranks move with them. The member weights here are retained only for the
-deprecated `overall` (and `rank`) of public API v1, kept for one deprecation
-cycle and removed in v2. The presidents' weights are unchanged until the
-presidents' page is redone.
-
+the ranks move with them. Both weight tables were kept only for
+public API v1's deprecated fields, served through January 4, 2027, and were
+deleted with the code that computed the scores.

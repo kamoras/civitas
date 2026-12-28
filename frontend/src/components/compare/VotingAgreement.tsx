@@ -4,7 +4,6 @@ import { asLabel } from "@/lib/formatting";
 import Link from "@/components/Link";
 import { useAsyncData } from "@/hooks/useAsyncData";
 import { fetchCompareAgreement } from "@/lib/api";
-import { asciiScoreBar } from "@/lib/representation";
 import { rollCallHref, shortDate } from "@/lib/congress";
 import type { AgreementSplit } from "@/types/compare";
 import ShareSectionButton from "@/components/share/ShareSectionButton";
@@ -13,14 +12,19 @@ import { SHARE_SECTION_ATTR } from "@/lib/shareImage";
 import { absoluteUrl } from "@/lib/site";
 import { TYPE } from "@/lib/typeStyles";
 
+/** A percentage as 20 block characters, each worth 5 points. */
+function blockBar(pct: number): string {
+  const filled = Math.round(pct / 5);
+  return "█".repeat(filled) + "░".repeat(20 - filled);
+}
+
 /**
  * The comparison's voting record: how often the two voted the same way
  * this Congress, and the latest votes they split on, each linked to its
  * roll call. Same chamber only; across chambers there is no shared vote.
  *
  * Every figure and the sentence are the backend's (GET
- * /api/compare/agreement); the bar is the page's own block-character
- * score bar, drawn from the backend's percentage.
+ * /api/compare/agreement); the bar is drawn from the backend's percentage.
  */
 export default function VotingAgreement({
   chamber,
@@ -69,7 +73,7 @@ export default function VotingAgreement({
                 {data.agreementPct}%
               </span>
               <span aria-hidden="true" className="tracking-tight text-signal-cyan">
-                {asciiScoreBar(data.agreementPct)}
+                {blockBar(data.agreementPct)}
               </span>
             </>
           )}

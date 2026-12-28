@@ -16,7 +16,6 @@ from app.peer_comparison import peer_comparison, with_drawing
 from app.services.holdings_service import HOLDING_CATEGORY_PATTERN, get_senator_holdings
 
 from app.services.senator_service import (
-    get_leaderboard,
     get_senator_by_id,
     get_senator_score_breakdown,
     get_senator_stock_trades,
@@ -32,7 +31,7 @@ router = APIRouter()
 def get_config() -> JSONResponse:
     """Return all dynamic configuration for the frontend.
 
-    Serves industries, platform categories, score weights, and policy areas
+    Serves industries, platform categories, bill stages and policy areas
     so the frontend never needs to hardcode these values.
     """
     from app.config_definitions import (
@@ -40,44 +39,19 @@ def get_config() -> JSONResponse:
         INDUSTRIES,
         PLATFORM_CATEGORIES,
         POLICY_AREAS,
-        PRESIDENT_SCORE_WEIGHTS,
-        SCORE_WEIGHTS,
     )
-    from app.pipeline.analyze.score_calculator import SUBSTANTIVE_BILL_TYPES
+    from app.pipeline.analyze.member_figures import SUBSTANTIVE_BILL_TYPES
 
     return _cached_json({
-        "scoreWeights": SCORE_WEIGHTS,
-        "presidentScoreWeights": PRESIDENT_SCORE_WEIGHTS,
         "industries": INDUSTRIES,
         "platformCategories": PLATFORM_CATEGORIES,
         "policyAreas": POLICY_AREAS,
         "billStages": BILL_STAGES,
         # Bills and joint resolutions, as Congress.gov spells the type: what
-        # Legislative Effectiveness counts as a bill (simple and concurrent
-        # resolutions are weighted a fifth as much and listed apart).
+        # the profile counts as a bill (simple and concurrent resolutions are
+        # listed apart).
         "substantiveBillTypes": sorted(t.upper() for t in SUBSTANTIVE_BILL_TYPES),
     }, max_age=CACHE_TTL_CONFIG_S)
-
-
-@router.get("/signal-overlap")
-def get_signal_overlap() -> JSONResponse:
-    """How closely each pair of related score components moved together over
-    the last run's members (analyze/signal_overlap.py), per chamber. A
-    chamber not yet measured is null."""
-    from app.pipeline.analyze.signal_overlap import ACTION_R, SIGNAL_OVERLAP, WATCH_R
-
-    stored = SIGNAL_OVERLAP.load()
-    return _cached_json({
-        "actionR": ACTION_R,
-        "watchR": WATCH_R,
-        "chambers": {
-            chamber: (
-                {"pairs": stored[chamber].get("pairs", {}), "computedAt": stored[chamber].get("computed_at")}
-                if chamber in stored else None
-            )
-            for chamber in ("senate", "house")
-        },
-    }, max_age=CACHE_TTL_LIST_S)
 
 
 @router.get("/senators/states")
@@ -87,23 +61,15 @@ def list_states(db: Session = Depends(get_db)) -> JSONResponse:
     return _cached_json([s.model_dump(by_alias=True) for s in data], max_age=CACHE_TTL_LIST_S)
 
 
-@router.get("/senators/leaderboard")
-def list_leaderboard(db: Session = Depends(get_db)) -> JSONResponse:
-    """Return all senators ranked by representation score."""
-    data = get_leaderboard(db)
-    return _cached_json([e.model_dump(by_alias=True) for e in data], max_age=CACHE_TTL_LIST_S)
-
-
 @router.get("/senators/{senator_id}/history")
 def get_senator_history(senator_id: str, db: Session = Depends(get_db)) -> JSONResponse:
-    """Return historical score snapshots for a senator."""
+    """A senator's figures on each day they were recorded."""
     return score_history_json(db, "senator", resolve_member_id(db, resolve_member_id(db, senator_id)))
 
 
 @router.get("/senators/{senator_id}/score-breakdown")
 def get_senator_score_breakdown_route(senator_id: str, db: Session = Depends(get_db)) -> JSONResponse:
-    """Return the full component-level derivation behind each of a senator's
-    scored dimensions — the "show the math" panel's data source."""
+    """Return the figures behind each part of a senator's page."""
     breakdown = get_senator_score_breakdown(db, resolve_member_id(db, senator_id))
     if breakdown is None:
         raise HTTPException(status_code=404, detail="Senator not found")

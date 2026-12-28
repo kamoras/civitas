@@ -340,13 +340,10 @@ function ComparisonTable({
         </div>
       </div>
 
-      {/* Cross-chamber comparability caveat: score calibration is
-          deliberately chamber-specific (each chamber's own measured
-          references — PAC-share median, LES median and spread, break-rate
-          expectation — see population_reference.py), so a 70 in one
-          chamber is not the same measurement as a 70 in the other —
-          head-to-head "better score" markers across chambers would imply
-          a like-for-like comparison the methodology doesn't support. */}
+      {/* Each member is set among their own chamber (its peers, and its own
+          expected small-donor share and break rate: population_reference.py),
+          so strips across chambers would imply a like-for-like comparison
+          the method doesn't support. */}
       {leftChamber !== rightChamber && (
         <div className="px-3 py-2 border-b border-signal-amber/40 bg-signal-amber/10 text-center">
           <span className="text-signal-amber font-mono text-small">
@@ -424,7 +421,7 @@ function ComparisonTable({
 }
 
 /** "Updated 2026-10-16 · v6.35": which run and method stored the member's
- *  scores, so a held or older score reads as such beside a newer one. */
+ *  figures, so held or older ones read as such beside newer ones. */
 function ScoredOn({ member }: { member: Senator }) {
   if (!member.scoredOn) return null;
   return (
@@ -435,13 +432,13 @@ function ScoredOn({ member }: { member: Senator }) {
   );
 }
 
-/** ", scoring method v6.35" (or each member's, when they differ). */
+/** ", method v6.35" (or each member's, when they differ). */
 function methodNote(left: Senator, right: Senator): string {
   const l = left.algorithmVersion;
   const r = right.algorithmVersion;
   if (!l && !r) return "";
-  if (l === r) return `, scoring method ${l}`;
-  return `, scoring methods ${l ?? "unrecorded"} (${left.name}) and ${r ?? "unrecorded"} (${right.name})`;
+  if (l === r) return `, method ${l}`;
+  return `, methods ${l ?? "unrecorded"} (${left.name}) and ${r ?? "unrecorded"} (${right.name})`;
 }
 
 function comparePath(left: Senator, right: Senator, lCh: Chamber, rCh: Chamber): string {

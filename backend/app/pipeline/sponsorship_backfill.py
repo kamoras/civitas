@@ -4,10 +4,9 @@ can't produce them.
 compute_leadership_scores / compute_ideology_scores / compute_bipartisanship_
 scores each withhold (return {}) under whole-cohort data-quality gates —
 most recently the SVD-axis-not-partisan check — so every member of the
-chamber is missing from the dicts at once. Scoring reads them with a bare
-`.get(bio_id)`, so a withheld run scored every member's Legislative
-Effectiveness without their leadership (neutral 50) or bipartisan-attraction
-component, for that run's scores and snapshots.
+chamber is missing from the dicts at once. The pipelines read them with a bare
+`.get(bio_id)`, so a withheld run would leave every member without their
+leadership, ideology and bipartisanship figures.
 
 The Senate pipeline backfilled from the stored values; the House pipeline
 did not. Shared here so both chambers keep what they had.
@@ -18,7 +17,7 @@ import logging
 
 from sqlalchemy.orm import Session, selectinload
 
-from app.pipeline.analyze.score_calculator import carried_date, stored_bills_status
+from app.pipeline.analyze.member_figures import carried_date, stored_bills_status
 
 logger = logging.getLogger(__name__)
 
@@ -28,15 +27,15 @@ def backfill_withheld_sponsorship_scores(
     model,
     bio_ids: set[str],
     leadership_scores: dict, ideology_scores: dict,
-    bipartisanship_scores: dict, attracted_bipartisanship_scores: dict,
+    bipartisanship_scores: dict,
 ) -> None:
     """Fill any bio_id missing from this run's freshly-computed sponsorship
     score dicts with that member's last-stored value, in place. `model` is
-    Senator or Representative (both carry the same four columns)."""
+    Senator or Representative (both carry the same three columns)."""
     missing = {
         bio_id for bio_id in bio_ids
         if bio_id not in leadership_scores or bio_id not in ideology_scores
-        or bio_id not in bipartisanship_scores or bio_id not in attracted_bipartisanship_scores
+        or bio_id not in bipartisanship_scores
     }
     if not missing:
         return
@@ -45,7 +44,7 @@ def backfill_withheld_sponsorship_scores(
         row.bioguide_id: row
         for row in db.query(
             model.bioguide_id, model.leadership_score, model.ideology_score,
-            model.bipartisanship_score, model.attracted_bipartisanship_score,
+            model.bipartisanship_score,
         ).filter(model.bioguide_id.in_(missing)).all()
     }
 
@@ -58,7 +57,6 @@ def backfill_withheld_sponsorship_scores(
             (leadership_scores, row.leadership_score),
             (ideology_scores, row.ideology_score),
             (bipartisanship_scores, row.bipartisanship_score),
-            (attracted_bipartisanship_scores, row.attracted_bipartisanship_score),
         ):
             if bio_id not in computed and value is not None:
                 computed[bio_id] = value
@@ -73,7 +71,7 @@ def backfill_withheld_sponsorship_scores(
 
 def stored_sponsored_bill(row) -> dict:
     """A stored SponsoredBill / RepSponsoredBill row in the shape the
-    pipeline scores and saves (the fields its writer reads back)."""
+    pipeline reads and saves (the fields its writer reads back)."""
     try:
         areas = json.loads(row.policy_areas or "[]")
     except ValueError:
@@ -98,14 +96,13 @@ def stored_sponsored_bill(row) -> dict:
 def carry_forward_sponsored_bills(db: Session, model, members: list[dict]) -> list[str]:
     """For each member dict whose sponsored legislation this run couldn't
     read (`sponsoredBillsUnavailable`, or no `sponsoredBills` at all because
-    the step that reads them stopped before reaching the member), score the
-    bills an earlier run stored: an outage is not a record of no bills, and
-    a neutral score reads it as an average one. Sets `sponsoredBills` to
+    the step that reads them stopped before reaching the member), keep the
+    bills an earlier run stored: an outage is not a record of no bills. Sets `sponsoredBills` to
     them and `sponsoredBillsCarriedFrom` to the date those bills were read
-    (from the stored score's LES_BILLS_STATUS; "" when no run recorded one),
+    (from the stored LES_BILLS_STATUS; "" when no run recorded one),
     and clears `sponsoredBillsUnavailable`, so the save writes the same
     bills back. A member the database has never stored stays unavailable
-    (Legislative Effectiveness then leaves the bill part unmeasured).
+    (its bill figures are then left out).
     Members are matched by `bioguideId`. Returns the bioguide ids carried,
     in place. `model` is Senator or Representative."""
     pending = {
@@ -133,7 +130,7 @@ def carry_forward_sponsored_bills(db: Session, model, members: list[dict]) -> li
         member["sponsoredBillsUnavailable"] = True
     if carried or pending:
         logger.warning(
-            "Sponsored legislation (%s): %d member(s) unreadable this run scored on their stored bills, "
+            "Sponsored legislation (%s): %d member(s) unreadable this run kept their stored bills, "
             "%d with none stored left unmeasured",
             model.__tablename__, len(carried), len(pending),
         )

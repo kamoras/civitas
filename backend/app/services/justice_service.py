@@ -25,12 +25,6 @@ logger = logging.getLogger(__name__)
 CI_Z = 1.96
 
 
-def _build_score(j: Justice) -> JusticeScoreSchema:
-    """Justice v3 scores no justice: every score is null ("not scored"),
-    whatever an earlier version left in the database."""
-    return JusticeScoreSchema(loyalty=None, overall=None)
-
-
 def _loyalty(j: Justice) -> JusticeLoyaltySchema | None:
     """The appointing president's estimated effect on the justice's votes,
     with its 95% confidence interval: shown as information, not a score."""
@@ -65,7 +59,7 @@ def _justice_names(db: Session) -> dict[str, str]:
 
 
 def _build_justice_response(j: Justice, names: dict[str, str]) -> JusticeSchema:
-    score = _build_score(j)
+    score = JusticeScoreSchema()
 
     return JusticeSchema(
         id=j.id,
@@ -124,7 +118,7 @@ def get_justice_leaderboard(db: Session) -> list[JusticeLeaderboardEntry]:
     )
     entries = []
     for j in rows:
-        score = _build_score(j)
+        score = JusticeScoreSchema()
         entries.append(JusticeLeaderboardEntry(
             id=j.id,
             name=j.name,

@@ -7,7 +7,7 @@ process's copy; the readers have to notice the new file themselves. Each
 cache keeps the stamp its copy was loaded under and reloads when
 files_stamp() says otherwise — one stat per path per read. The one mechanism
 for every such cache: district PVI and member ideal points
-(score_calculator), the population references (population_reference),
+(member_figures), the population references (population_reference),
 ballot lookup links, discovered candidate sources and election dates
 (fetch/) — each through reload_if_moved, so the order of stat and read, and
 what a failed read leaves behind, are decided once.

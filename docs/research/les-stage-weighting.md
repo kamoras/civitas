@@ -1,5 +1,9 @@
 # Legislative Effectiveness: does it measure what Volden & Wiseman measure?
 
+*Kept as a record. The 0 to 100 scores this note studies are no longer
+computed, and the script named below went with them; it is in git history at
+commit 208be445.*
+
 Legislative Effectiveness's main component (60% of the dimension) has always
 been described as following Volden & Wiseman's Legislative Effectiveness Score
 (LES; Volden & Wiseman 2014, *Legislative Effectiveness in the United States
@@ -7,7 +11,7 @@ Congress*). This note records a test of that claim against their own published
 scores, what it found, and what v6.14 and v6.17 changed as a result.
 
 Every number here is printed by
-[`backend/scripts/research_les_stage_weighting.py`](../../backend/scripts/research_les_stage_weighting.py).
+`backend/scripts/research_les_stage_weighting.py`.
 
 ## What the LES does
 
@@ -157,7 +161,7 @@ comparison.
 
 The comparisons above use V&W's own stage counts. The scorer instead sees
 the stage `bill_stage.py` gives each bill from its Congress.gov actions.
-[`research_les_stage_classifier.py`](../../backend/scripts/research_les_stage_classifier.py)
+`research_les_stage_classifier.py`
 classifies every 118th-Congress bill and joint resolution in GovInfo's
 BILLSTATUS bulk data (the same actions, codes and types), counts each
 sponsor's bills at every stage reached, and compares them with V&W's

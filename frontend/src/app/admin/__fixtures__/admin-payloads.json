@@ -145,7 +145,7 @@
       "detail": "100 found"
      }
     ],
-    "groundTruthFailures": []
+    "inputFailures": []
    }
   },
   "llm": {
@@ -273,7 +273,7 @@
    "repsFailed": 0,
    "elapsedSeconds": 16307.5,
    "errorMessage": null,
-   "groundTruthFailures": [],
+   "inputFailures": [],
    "progressSteps": [
     {
      "key": "fetch_members",

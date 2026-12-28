@@ -97,7 +97,6 @@ from app import policy_relevance
 from app.pipeline.analyze import story_actor
 from app.pipeline.analyze.post_composer import CLAIM_TASK, compose, refit_actor_threshold
 from app.pipeline.analyze.ollama_client import call_llm, extract_json
-from app.pipeline.analyze.score_calculator import compute_overall_score
 from app.pipeline import lease
 from app.pipeline.cache import api_cache_get, api_cache_set
 from app.pipeline.fetch.congress import congress_gov_url_for_bill_id
@@ -2635,17 +2634,11 @@ def _find_related_senators(
     """
     senators = db.query(
         Senator.id, Senator.name, Senator.state, Senator.party,
-        Senator.score_funding_independence, Senator.score_promise_persistence,
-        Senator.score_constituent_alignment, Senator.score_funding_diversity,
-        Senator.score_legislative_effectiveness,
         Senator.leadership_score, Senator.contact_form_url, Senator.website_url,
     ).all()
 
     representatives = db.query(
         Representative.id, Representative.name, Representative.state, Representative.party,
-        Representative.score_funding_independence, Representative.score_promise_persistence,
-        Representative.score_constituent_alignment, Representative.score_funding_diversity,
-        Representative.score_legislative_effectiveness,
         Representative.leadership_score, Representative.contact_form_url, Representative.website_url,
     ).all()
 
@@ -2658,10 +2651,9 @@ def _find_related_senators(
     matched: dict[str, dict] = {}
 
     def _make_entry(s, chamber: str = "senate", match_reason: str | None = None) -> dict:
-        overall = compute_overall_score(s)
         return {
             "id": s.id, "name": s.name, "state": s.state,
-            "party": s.party, "overall_score": overall,
+            "party": s.party,
             "leadership_score": round(s.leadership_score * 100) if s.leadership_score is not None else None,
             "chamber": chamber,
             "match_reason": match_reason,

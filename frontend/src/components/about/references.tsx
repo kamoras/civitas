@@ -109,15 +109,6 @@ export const REFERENCES = {
       </>
     ),
   },
-  bonica2014: {
-    short: "Bonica 2014",
-    entry: (
-      <>
-        Bonica, A. (2014). Mapping the Ideological Marketplace.{" "}
-        <J>American Journal of Political Science</J>, 58(2), 367–386. doi:10.1111/ajps.12062
-      </>
-    ),
-  },
   brin1998: {
     short: "Brin & Page 1998",
     entry: (
@@ -392,15 +383,6 @@ export const REFERENCES = {
       </>
     ),
   },
-  rhoades1993: {
-    short: "Rhoades 1993",
-    entry: (
-      <>
-        Rhoades, S. A. (1993). The Herfindahl-Hirschman Index. <J>Federal Reserve Bulletin</J>, 79,
-        188–189.
-      </>
-    ),
-  },
   robertson2009: {
     short: "Robertson & Zaragoza 2009",
     entry: (
@@ -519,18 +501,17 @@ export type RefId = keyof typeof REFERENCES;
 
 /**
  * The old single page numbered its references; its `#ref-N` anchors are
- * forwarded to the slug that entry now lives under. Four numbers are gone:
- * 2 and 3 with the feature they supported (campaign-promise extraction),
+ * forwarded to the slug that entry now lives under. Six numbers are gone:
+ * 1 and 6 with the 0 to 100 funding score (donor and industry
+ * concentration), 2 and 3 with campaign-promise extraction,
  * 15 and 31 with the claims they were cited for (that the language model
  * does multi-step reasoning to build issues — it only locates quotes now;
  * and that bill content outranks roll calls for party alignment — the
  * reverse has been true since 2026-06). A missing number stays on /about.
  */
 export const LEGACY_REF_NUMBERS: Readonly<Record<string, RefId>> = {
-  "1": "bonica2014",
   "4": "carson2010",
   "5": "stratmann2005",
-  "6": "rhoades1993",
   "7": "reimers2019",
   "8": "wang2020",
   "9": "cover1967",

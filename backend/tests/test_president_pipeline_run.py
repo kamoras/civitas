@@ -141,23 +141,22 @@ def president_run(db_session, monkeypatch, freeze_utcnow):
     return db_session, down
 
 
-async def test_a_run_scores_every_president_from_its_sources(president_run):
+async def test_a_run_stores_every_president_from_its_sources(president_run):
     db, _ = president_run
     result = await pp.run_president_pipeline(db)
     assert (result["updated"], result["failed"]) == (6, 0)
     by_id = {p.id: p for p in db.query(President)}
-    # The president before polling is scored on election margin, the
-    # others on approval; the sitting president has a recent average.
+    # The president before polling has an election margin, the others an
+    # approval average; the sitting president has a recent average.
     assert by_id["lincoln-16"].election_margin == 10.1 and by_id["lincoln-16"].avg_approval is None
     assert by_id["obama-44"].election_margin is None and by_id["obama-44"].avg_approval is not None
     assert by_id["trump-47"].recent_avg_approval is not None
-    assert all(p.score_public_mandate is not None for p in by_id.values())
     assert matches_golden(db, GOLDEN)
 
 
 async def test_a_night_every_source_is_down_keeps_what_was_stored(president_run):
     """No figure a source supplied is lost to a night it can't be read: the
-    stored inputs, and the scores computed from them, stand."""
+    stored figures stand."""
     db, down = president_run
     await pp.run_president_pipeline(db)
     before = stored(db)["presidents"]

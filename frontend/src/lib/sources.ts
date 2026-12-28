@@ -16,9 +16,9 @@ export function congressOrdinal(congress: number): string {
 }
 
 /**
- * "119th Congress (2025–2026)" — scores are windowed to the current
+ * "119th Congress (2025–2026)" — figures are windowed to the current
  * congress only (see AGENTS.md "current term"); this labels that window
- * on the scorecard so a sparser score isn't read as a bug.
+ * on the scorecard so a sparse figure isn't read as a bug.
  */
 export function currentCongressLabel(): string {
   const congress = currentCongress();

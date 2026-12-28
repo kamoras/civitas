@@ -28,7 +28,7 @@ Moved from the README. AGENTS.md states the rules; this page keeps the longer de
 │  └─────────┘   └───────────┘   │                                       │     │
 │                                │  ┌──────────────────────────────────┐ │     │
 │                                │  │ per member, in order:            │ │     │
-│                                │  │ embed (batches) → score → persist│ │     │
+│                                │  │ embed (batches) → analyze → persist│ │     │
 │                                │  │                                  │ │     │
 │                                │  │ bill embeddings   donor kNN      │ │     │
 │                                │  │ lobbying match    promise align  │ │     │
@@ -39,13 +39,13 @@ Moved from the README. AGENTS.md states the rules; this page keeps the longer de
 │                                                │                             │
 │  ┌──────────┐   ┌──────────┐   ┌────────────┐  │   ┌──────────────────────┐  │
 │  │4. EXPLORE│   │5.JUSTICES│   │6.PRESIDENTS│  │   │     7. FINALIZE      │  │
-│  │ (sqlite- │   │ (Oyez)   │   │(BLS/FRED/  │◄─┘   │ (persist scores,     │  │
+│  │ (sqlite- │   │ (Oyez)   │   │(BLS/FRED/  │◄─┘   │ (persist figures,    │  │
 │  │  vec)    │   │          │   │ UCSB)      │      │  PipelineRun record) │  │
 │  └──────────┘   └──────────┘   └────────────┘      └──────────────────────┘  │
 │                                                                              │
 │  ──────────────────── HOUSE PIPELINE (runs after Senate) ──────────────────  │
 │  Own ~6-phase pipeline for all 435 representatives (FETCH MEMBERS, NORMALIZE,│
-│  FETCH BILLS & VOTES, CLASSIFY BILLS, SPONSORSHIP ANALYSIS, FEC + SCORING) — │
+│  FETCH BILLS & VOTES, CLASSIFY BILLS, SPONSORSHIP ANALYSIS, FEC + FIGURES) — │
 │  reuses the unified EXPLORE pipeline for House floor speeches                │
 └──────────────────────────┬───────────────────────────────────────────────────┘
                            │ writes
@@ -60,7 +60,7 @@ Moved from the README. AGENTS.md states the rules; this page keeps the longer de
 │  ├── CampaignPromise                                                         │
 │  ├── ActionIssue / NationalMonitor / MonitorUpdate                           │
 │  ├── TimelineEntry / WeekSummary / MonthSummary / YearSummary                │
-│  ├── ScoreSnapshot  (historical score tracking per senator/rep)              │
+│  ├── ScoreSnapshot  (each member's figures by day)                           │
 │  ├── ApiCache  (raw API responses, TTL=72h, never cleared)                   │
 │  ├── AnalysisCache  (LLM outputs, hash-keyed, cleared on code changes)       │
 │  └── LearnedClassification  (cross-run entity learning store)                │
@@ -153,7 +153,7 @@ civitas/
 │   │   │   ├── fetch/        # API clients (Congress.gov, FEC, GovInfo, Senate.gov,
 │   │   │   │                 #   Oyez, BLS, Federal Register, news RSS)
 │   │   │   ├── transform/    # Data normalization + embedding-based industry classifier
-│   │   │   ├── analyze/      # Scoring, classification, action center, Bluesky
+│   │   │   ├── analyze/      # Figures, classification, action center, Bluesky
 │   │   │   │   ├── bill_analyzer.py          # Embedding-based bill classification + stance
 │   │   │   │   ├── bill_learning.py          # Adaptive kNN reference corpus
 │   │   │   │   ├── party_platform.py         # Party alignment (roll-call split, content fallback) + partisan depth
@@ -164,7 +164,7 @@ civitas/
 │   │   │   │   ├── cross_reference.py        # Per-senator lobbying/key-vote analysis
 │   │   │   │   ├── action_center.py          # News clustering, verbatim claims,
 │   │   │   │   │                             #   national monitors, timeline
-│   │   │   │   ├── score_calculator.py       # Deterministic scoring formulas
+│   │   │   │   ├── member_figures.py         # The figures on a member's page
 │   │   │   │   ├── ollama_client.py          # LLM backend abstraction
 │   │   │   │   ├── bluesky_poster.py         # Post new/updated action issues
 │   │   │   │   ├── bluesky_spotlight.py      # Daily member spotlight (templated)
@@ -189,7 +189,7 @@ civitas/
 │   │   ├── schemas.py        # Pydantic response schemas
 │   │   ├── database.py       # DB engine, session management, init_db (runs Alembic)
 │   │   ├── config.py         # Pydantic settings from .env
-│   │   └── config_definitions.py  # Score weights, industry codes, policy areas
+│   │   └── config_definitions.py  # Industry codes, policy areas
 │   ├── migrations/           # Alembic revisions (see its README)
 │   ├── scripts/              # Calibration, research and audit scripts
 │   ├── tests/                # pytest test suite
@@ -213,7 +213,7 @@ civitas/
 │   │   ├── environmental/    # What running the site costs (boxes from GET /api/environmental)
 │   │   ├── accessibility/    # Accessibility statement
 │   │   ├── feedback/         # On-site feedback form -> files a GitHub issue
-│   │   ├── changelog/        # Scoring-algorithm version history
+│   │   ├── changelog/        # What's new and method versions
 │   │   └── admin/            # Pipeline control panel with granular progress
 │   ├── src/components/       # React components
 │   └── Dockerfile

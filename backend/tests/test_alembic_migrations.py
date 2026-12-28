@@ -44,6 +44,25 @@ UNMAPPED_PENDING_DROP = {
     ("justices", "score_bipartisan_agreement"),
     ("justices", "score_judicial_restraint"),
     ("candidates", "last_coverage_search"),
+    *(
+        (table, column)
+        for table in ("senators", "representatives")
+        for column in ("score_funding_independence", "score_promise_persistence", "score_independent_voting",
+                       "score_funding_diversity", "score_legislative_effectiveness",
+                       "attracted_bipartisanship_score")
+    ),
+    ("score_snapshots", "score_3"),
+    ("score_snapshots", "score_4"),
+    ("score_snapshots", "score_5"),
+    ("presidents", "score_public_mandate"),
+    ("presidents", "score_effectiveness"),
+    ("presidents", "score_agency_alignment"),
+    ("presidents", "score_historical_legacy"),
+    ("presidents", "rulemaking_count"),
+    ("presidents", "rulemaking_finalized_pct"),
+    ("justices", "score_loyalty"),
+    ("justices", "loyalty"),
+    ("justices", "loyalty_se"),
 }
 
 

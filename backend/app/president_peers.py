@@ -1,7 +1,6 @@
 """Where a president stands among the other presidencies, figure by figure.
 
-A president's page shows no score (2026-10). It shows each figure the
-retired Presidential Score was computed from (approval, its change over the
+A president's page shows each figure on file (approval, its change over the
 term, jobs, growth, unemployment, inflation, the historians' points) among
 every other presidency with the same figure, the way a member's page shows
 "Where they stand": the figure, every peer's figure, the president's
@@ -29,7 +28,7 @@ from sqlalchemy.orm import Session
 from app.models import President
 from app.ordinals import rank_shown
 from app.peer_comparison import RULE as MEMBER_RULE, percentile, peer_word
-from app.pipeline.analyze.president_scorer import (
+from app.pipeline.analyze.president_figures import (
     FULL_TERM_DAYS,
     _approval_reference,
     _macro_reference,
@@ -230,9 +229,9 @@ _FIGURES = [
 ]
 
 
-# A presidency shorter than a full term is ranked among every other
+# A presidency shorter than a full term is placed among every other
 # presidency's figure over the same number of days from its first poll
-# (president_scorer.window_reference's "values"): approval falls as a term
+# (president_figures.window_reference's "values"): approval falls as a term
 # goes on, so part of a term beside whole terms flatters or penalises by
 # length alone. The field of each value, and the fact worded for the window.
 _WINDOW_FIELD = {"approval": "avg", "approvalChange": "trend"}

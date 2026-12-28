@@ -105,7 +105,7 @@ export function RaceResultCard({
       // A shared picture of the count names the state's own source and
       // when it was read, as the card does.
       {...{ [SHARE_SECTION_ATTR]: `race-${result.raceId}` }}
-      {...shareMetaAttrs({ source: result.sourceName, asOf: result.fetchedAt, scaleMax: null })}
+      {...shareMetaAttrs({ source: result.sourceName, asOf: result.fetchedAt })}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <Heading id={`result-${result.raceId}-title`} className={TYPE.section}>

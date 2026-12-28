@@ -1,7 +1,7 @@
 """Operator alerts for pipeline health.
 
 Run 69 (2026-07) took 24 hours, caused the next nightly to be skipped,
-and failed a ground-truth score gate — and nothing notified anyone.
+and failed a check on its inputs — and nothing notified anyone.
 This module is the single place pipeline code reports operational
 problems. Delivery is best-effort across every configured channel:
 
@@ -220,12 +220,12 @@ CONDITIONS = (
     "election-map-training-stale", "election-ready-calendar", "election-ready-district-lean",
     "election-ready-maps", "election-ready-poll-close", "election-source-crawl", "election-source-crawl-robots",
     "election-sync-raised", "explore-index-rebuild", "explore-index-relabel", "feedback-token-expiring",
-    "ground-truth-house", "ground-truth-senate", "holdings-failed-*", "host-terms-*", "justice-list-short",
+    "holdings-failed-*", "host-terms-*", "inputs-missing-*", "justice-list-short",
     "justice-loyalty-unmeasured", "justice-positions-unread", "lda-down-*", "lda-title-pool-*",
     "member-failed-*", "nightly-crashed", "nightly-crashed-*", "nightly-skipped-*", "overrun-*",
     "pipeline-heartbeat-unreadable", "pipeline-service-silent", "president-ptr-empty-index-*",
-    "reference-coverage-*", "results-readiness", "roster-skipped-*", "score-drift-*", "senate-holdings-notes",
-    "signal-overlap-*", "sitting-president-mismatch", "slate-incomplete-*", "social-token-*", "source-stale:*",
+    "reference-coverage-*", "results-readiness", "roster-skipped-*", "senate-holdings-notes",
+    "sitting-president-mismatch", "slate-incomplete-*", "social-token-*", "source-stale:*",
     "special-elections-read", "sponsorship-unread-*", "stale-pipeline-*", "step-failed-*",
     "trend-posts-party-balance", "visits-unconfirmed", "voteview-switcher-*",
 )

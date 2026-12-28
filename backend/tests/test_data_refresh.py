@@ -24,7 +24,7 @@ from app import data_refresh as dr
 from app.config import settings
 from app.election_phase import ActiveElection
 from app.error_utils import output_summary
-from app.pipeline.analyze import score_calculator, score_version
+from app.pipeline.analyze import member_figures, score_version
 from app.pipeline.fetch.state_candidates_common import fec_party_label
 from app.state_names import STATE_NAMES
 
@@ -183,10 +183,10 @@ def test_output_summary_points_at_our_frame_not_the_librarys():
     assert output_summary("") is None
 
 
-def test_a_refresh_that_moves_scores_says_so(alerts):
-    spec = dr.DataFile("t_scores.json", command=lambda ctx: _writer({"v": 1}), moves_scores=True)
-    dr.refresh_one(spec, _ctx("t_scores.json"))
-    assert "Scores that read it move at the next run" in alerts.send.call_args.args[1]
+def test_a_refresh_that_moves_figures_says_so(alerts):
+    spec = dr.DataFile("t_figures.json", command=lambda ctx: _writer({"v": 1}), moves_figures=True)
+    dr.refresh_one(spec, _ctx("t_figures.json"))
+    assert "Figures that read it move at the next run" in alerts.send.call_args.args[1]
     assert alerts.send.call_args.kwargs.get("condition") is None
 
 
@@ -350,7 +350,7 @@ def test_the_position_weight_is_refit_once_its_newest_congress_has_ended(monkeyp
     assert dr._position_confidence_gate({**old, "structure": "trend"}, old)
     assert dr._position_confidence_gate({**old, "calibrated_through": old["calibrated_through"] - 1}, old)
     spec = next(f for f in dr.DATA_FILES if f.name == "position_confidence.json")
-    assert "{in_use}" in spec.command(_ctx(spec.name)) and spec.scoring_inputs(old) == dr._position_inputs(old)
+    assert "{in_use}" in spec.command(_ctx(spec.name)) and spec.method_inputs(old) == dr._position_inputs(old)
 
 
 def test_the_commemorative_gate_holds_other_prototypes():
@@ -535,15 +535,15 @@ def test_the_district_lean_window_is_reported_once_its_next_inputs_are_published
     assert dr._district_lean_stale(_ctx("district_lean.json", doc, last=datetime.now())) is dr.UNCHECKED
 
 
-def test_an_installed_refit_that_moves_scoring_inputs_records_a_scoring_revision(alerts):
+def test_an_installed_refit_that_moves_a_methods_inputs_records_a_revision(alerts):
     base = score_version.ALGORITHM_VERSION
     _write_runtime("t_rev.json", {"threshold": 0.3})
     spec = dr.DataFile("t_rev.json", command=lambda ctx: _writer({"threshold": 0.3, "note": "new measurement"}),
-                       scoring_inputs=lambda d: d.get("threshold"))
+                       method_inputs=lambda d: d.get("threshold"))
     assert dr.refresh_one(spec, _ctx("t_rev.json", dr.read("t_rev.json"))) == "refreshed"
     assert score_version.scoring_version() == base  # the same threshold: no revision
     spec = dr.DataFile("t_rev.json", command=lambda ctx: _writer(
-        {"threshold": 0.4, "_change": "threshold 0.3 -> 0.4"}), scoring_inputs=lambda d: d.get("threshold"))
+        {"threshold": 0.4, "_change": "threshold 0.3 -> 0.4"}), method_inputs=lambda d: d.get("threshold"))
     assert dr.refresh_one(spec, _ctx("t_rev.json", dr.read("t_rev.json"))) == "refreshed"
     assert score_version.scoring_version() == f"{base}.1"
     assert scoring_revisions.revisions()[-1]["why"] == "threshold 0.3 -> 0.4"
@@ -874,13 +874,13 @@ def test_state_pvi_gate_refuses_a_flipped_or_short_candidate():
 
 
 def test_scoring_reads_the_refreshed_position_weight(monkeypatch):
-    bundled = score_calculator._position_reliability("house")
+    bundled = member_figures._position_reliability("house")
     doc = dict(dr.read("position_confidence.json"))
     doc["chambers"] = {c: {**v, "n0": 99.0} for c, v in doc["chambers"].items()}
     _write_runtime("position_confidence.json", doc)
-    assert score_calculator._position_reliability("house")["n0"] == 99.0
+    assert member_figures._position_reliability("house")["n0"] == 99.0
     pathlib.Path(dr.runtime_data_path("position_confidence.json")).unlink()
-    assert score_calculator._position_reliability("house") == bundled
+    assert member_figures._position_reliability("house") == bundled
 
 
 def test_the_changelog_lists_scoring_revisions_newest_first():

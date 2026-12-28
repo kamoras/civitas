@@ -1257,7 +1257,6 @@
  ],
  "representatives": [
   {
-   "attracted_bipartisanship_score": null,
    "bioguide_id": "A000101",
    "bipartisanship_score": null,
    "caucus_party": "D",
@@ -1290,14 +1289,6 @@
    "score_breakdown": {
     "dimensions": {
      "constituentAlignment": {
-      "components": [
-       {
-        "detail": "broke with party on 20.0% of 5 party-labeled votes; D members of this chamber in seats with this lean (signal +1.00) break on 5.0% (read as 10.0%, half a vote of this record): 0.33 standard deviations per vote more independent than that (100 at the expectation, 0 at 0.45 more independent: 1.5 \u00d7 0.30, the gap beyond which the most out-of-pattern tenth of D members of this chamber sit); only 5 votes, so the score is pulled toward a neutral 50, until 20",
-        "label": "Seat-relative vote alignment",
-        "score": 44.0,
-        "weight": 1.0
-       }
-      ],
       "facts": {
        "approval": null,
        "breakRate": 0.2,
@@ -1306,77 +1297,18 @@
        "flankBreaks": null,
        "party": "D",
        "partyVotes": 5
-      },
-      "score": 44
-     },
-     "fundingDiversity": {
-      "components": [
-       {
-        "detail": "22.2% small-donor \u00d7 1.0 + 0.6% classified-industry \u00d7 0.6 + 21.4% unclassified (neutral) \u00d7 0.5 + 55.8% opaque \u00d7 0.2 = 44.4",
-        "label": "Source breadth",
-        "score": 44.4,
-        "weight": 0.5
-       },
-       {
-        "detail": "only 0.6% of funding is industry-classified, too little to measure HHI, so grassroots-scaled neutral (22% small-donor share) 61",
-        "label": "Industry concentration",
-        "score": 61.1,
-        "weight": 0.5
-       }
-      ],
-      "score": 53
+      }
      },
      "fundingIndependence": {
-      "components": [
-       {
-        "detail": "22% of $900,000 in contributions came from PACs; chamber median 37%",
-        "label": "PAC dependency",
-        "score": 70.1,
-        "weight": 0.3774
-       },
-       {
-        "detail": "22% of contributions unitemized (donors who gave $200 or less) vs. the House median of 19%",
-        "label": "Small-donor share",
-        "score": 58.5,
-        "weight": 0.1887
-       },
-       {
-        "detail": "the top 10 donors gave 0.8% of $900,000 in outside contributions (chamber median 5.0%)",
-        "label": "Top-donor concentration",
-        "score": 95.8,
-        "weight": 0.1887
-       },
-       {
-        "detail": "$5,000 of industry-classified money, too little to measure its mix; not measured, so the score is weighed over the other components",
-        "label": "Industry concentration",
-        "score": null,
-        "weight": 0.2453
-       }
-      ],
       "facts": {
        "contributions": 900000,
        "pacShare": 0.2222,
        "smallDonorComparison": "house-median",
        "smallDonorExpectedShare": 0.1862,
        "smallDonorShare": 0.2222
-      },
-      "score": 74
+      }
      },
      "legislativeEffectiveness": {
-      "components": [
-       {
-        "detail": "stage-normalized credit 0.81/congress (chamber average 1.00) vs. 0.37 expected (median minority-party sponsor); 2 bills: 1 introduced only, 0 advanced further, 1 became law",
-        "label": "Bill significance & advancement (V&W-based)",
-        "score": 66.3,
-        "weight": 0.7
-       },
-       {
-        "detail": "PageRank leadership 88/100 within the chamber (median \u2248 50); weighted 100% for tenure (6.0 years in office; full weight from 6)",
-        "label": "Legislative leadership",
-        "score": 88.2,
-        "weight": 0.3
-       }
-      ],
       "facts": {
        "bills": 2,
        "billsByStage": [
@@ -1387,27 +1319,19 @@
         1
        ],
        "resolutions": 0
-      },
-      "score": 73
+      }
      }
     },
     "scoredAt": "2025-07-01T15:00Z"
    },
    "score_confidence": {
     "constituentAlignment": "low",
-    "constituentAlignmentVotePart": "shrunk-neutral:0.25",
     "fundingDiversity": "medium",
     "fundingIndependence": "low",
     "legislativeEffectiveness": "medium",
-    "legislativeEffectivenessBills": "fetched:2025-07-01",
-    "promisePersistence": "low"
+    "legislativeEffectivenessBills": "fetched:2025-07-01"
    },
-   "score_funding_diversity": 53.0,
-   "score_funding_independence": 74.0,
    "score_held": null,
-   "score_independent_voting": 44.0,
-   "score_legislative_effectiveness": 73.0,
-   "score_promise_persistence": 50.0,
    "small_donor_percentage": 22.22,
    "sponsorship_description": "",
    "state": "CA",
@@ -1420,7 +1344,6 @@
    "years_in_office": 6
   },
   {
-   "attracted_bipartisanship_score": null,
    "bioguide_id": "B000102",
    "bipartisanship_score": null,
    "caucus_party": "R",
@@ -1453,14 +1376,6 @@
    "score_breakdown": {
     "dimensions": {
      "constituentAlignment": {
-      "components": [
-       {
-        "detail": "broke with party on 0.0% of 5 party-labeled votes; R members of this chamber in seats with this lean (signal -0.80) break on 26.0%: 0.59 standard deviations per vote more loyal than that (100 at the expectation, 0 at 0.90 more loyal: 3 \u00d7 0.30, the gap beyond which the most out-of-pattern tenth of R members of this chamber sit); only 5 votes, so the score is pulled toward a neutral 50, until 20",
-        "label": "Seat-relative vote alignment",
-        "score": 46.0,
-        "weight": 1.0
-       }
-      ],
       "facts": {
        "approval": null,
        "breakRate": 0.0,
@@ -1469,34 +1384,10 @@
        "flankBreaks": null,
        "party": "R",
        "partyVotes": 5
-      },
-      "score": 46
+      }
      },
-     "fundingDiversity": {
-      "components": [],
-      "note": "No funding data, so a neutral 50.",
-      "score": 50
-     },
-     "fundingIndependence": {
-      "components": [],
-      "note": "No funding data, so a neutral 50.",
-      "score": 50
-     },
+     "fundingIndependence": {},
      "legislativeEffectiveness": {
-      "components": [
-       {
-        "detail": "stage-normalized credit 0.02/congress (chamber average 1.00) vs. 1.23 expected (median majority-party sponsor); 2 bills: 2 introduced only, 0 advanced further, 0 became law",
-        "label": "Bill significance & advancement (V&W-based)",
-        "score": 4.6,
-        "weight": 0.7
-       },
-       {
-        "detail": "PageRank leadership 37/100 within the chamber (median \u2248 50); weighted 100% for tenure (6.0 years in office; full weight from 6)",
-        "label": "Legislative leadership",
-        "score": 37.0,
-        "weight": 0.3
-       }
-      ],
       "facts": {
        "bills": 2,
        "billsByStage": [
@@ -1507,27 +1398,19 @@
         0
        ],
        "resolutions": 0
-      },
-      "score": 14
+      }
      }
     },
     "scoredAt": "2025-07-01T15:00Z"
    },
    "score_confidence": {
     "constituentAlignment": "low",
-    "constituentAlignmentVotePart": "shrunk-neutral:0.25",
     "fundingDiversity": "low",
     "fundingIndependence": "low",
     "legislativeEffectiveness": "medium",
-    "legislativeEffectivenessBills": "fetched:2025-07-01",
-    "promisePersistence": "low"
+    "legislativeEffectivenessBills": "fetched:2025-07-01"
    },
-   "score_funding_diversity": 50.0,
-   "score_funding_independence": 50.0,
    "score_held": null,
-   "score_independent_voting": 46.0,
-   "score_legislative_effectiveness": 14.0,
-   "score_promise_persistence": 50.0,
    "small_donor_percentage": 0.0,
    "sponsorship_description": "",
    "state": "TX",
@@ -1540,7 +1423,6 @@
    "years_in_office": 6
   },
   {
-   "attracted_bipartisanship_score": null,
    "bioguide_id": "C000103",
    "bipartisanship_score": null,
    "caucus_party": "D",
@@ -1573,14 +1455,6 @@
    "score_breakdown": {
     "dimensions": {
      "constituentAlignment": {
-      "components": [
-       {
-        "detail": "broke with party on 0.0% of 5 party-labeled votes; D members of this chamber in seats with this lean (signal +1.00) break on 5.0% (read as 10.0%, half a vote of this record): 0.33 standard deviations per vote more loyal than that (100 at the expectation, 0 at 0.90 more loyal: 3 \u00d7 0.30, the gap beyond which the most out-of-pattern tenth of D members of this chamber sit); only 5 votes, so the score is pulled toward a neutral 50, until 20",
-        "label": "Seat-relative vote alignment",
-        "score": 53.2,
-        "weight": 1.0
-       }
-      ],
       "facts": {
        "approval": null,
        "breakRate": 0.0,
@@ -1589,34 +1463,10 @@
        "flankBreaks": null,
        "party": "D",
        "partyVotes": 5
-      },
-      "score": 53
+      }
      },
-     "fundingDiversity": {
-      "components": [],
-      "note": "No funding data, so a neutral 50.",
-      "score": 50
-     },
-     "fundingIndependence": {
-      "components": [],
-      "note": "No funding data, so a neutral 50.",
-      "score": 50
-     },
+     "fundingIndependence": {},
      "legislativeEffectiveness": {
-      "components": [
-       {
-        "detail": "stage-normalized credit 0.02/congress (chamber average 1.00) vs. 0.37 expected (median minority-party sponsor); 2 bills: 2 introduced only, 0 advanced further, 0 became law",
-        "label": "Bill significance & advancement (V&W-based)",
-        "score": 36.8,
-        "weight": 0.7
-       },
-       {
-        "detail": "PageRank leadership 100/100 within the chamber (median \u2248 50); weighted 100% for tenure (6.0 years in office; full weight from 6)",
-        "label": "Legislative leadership",
-        "score": 100.0,
-        "weight": 0.3
-       }
-      ],
       "facts": {
        "bills": 2,
        "billsByStage": [
@@ -1627,27 +1477,19 @@
         0
        ],
        "resolutions": 0
-      },
-      "score": 56
+      }
      }
     },
     "scoredAt": "2025-07-01T15:00Z"
    },
    "score_confidence": {
     "constituentAlignment": "low",
-    "constituentAlignmentVotePart": "shrunk-neutral:0.25",
     "fundingDiversity": "low",
     "fundingIndependence": "low",
     "legislativeEffectiveness": "medium",
-    "legislativeEffectivenessBills": "fetched:2025-07-01",
-    "promisePersistence": "low"
+    "legislativeEffectivenessBills": "fetched:2025-07-01"
    },
-   "score_funding_diversity": 50.0,
-   "score_funding_independence": 50.0,
    "score_held": null,
-   "score_independent_voting": 53.0,
-   "score_legislative_effectiveness": 56.0,
-   "score_promise_persistence": 50.0,
    "small_donor_percentage": 0.0,
    "sponsorship_description": "",
    "state": "NY",
@@ -1660,7 +1502,6 @@
    "years_in_office": 6
   },
   {
-   "attracted_bipartisanship_score": null,
    "bioguide_id": "D000104",
    "bipartisanship_score": null,
    "caucus_party": "R",
@@ -1693,14 +1534,6 @@
    "score_breakdown": {
     "dimensions": {
      "constituentAlignment": {
-      "components": [
-       {
-        "detail": "broke with party on 0.0% of 5 party-labeled votes; R members of this chamber in seats with this lean (signal +0.67) break on 6.7% (read as 10.0%, half a vote of this record): 0.33 standard deviations per vote more loyal than that (100 at the expectation, 0 at 0.90 more loyal: 3 \u00d7 0.30, the gap beyond which the most out-of-pattern tenth of R members of this chamber sit); only 5 votes, so the score is pulled toward a neutral 50, until 20",
-        "label": "Seat-relative vote alignment",
-        "score": 53.2,
-        "weight": 1.0
-       }
-      ],
       "facts": {
        "approval": null,
        "breakRate": 0.0,
@@ -1709,34 +1542,10 @@
        "flankBreaks": null,
        "party": "R",
        "partyVotes": 5
-      },
-      "score": 53
+      }
      },
-     "fundingDiversity": {
-      "components": [],
-      "note": "No funding data, so a neutral 50.",
-      "score": 50
-     },
-     "fundingIndependence": {
-      "components": [],
-      "note": "No funding data, so a neutral 50.",
-      "score": 50
-     },
+     "fundingIndependence": {},
      "legislativeEffectiveness": {
-      "components": [
-       {
-        "detail": "stage-normalized credit 0.02/congress (chamber average 1.00) vs. 1.23 expected (median majority-party sponsor); 2 bills: 2 introduced only, 0 advanced further, 0 became law",
-        "label": "Bill significance & advancement (V&W-based)",
-        "score": 4.6,
-        "weight": 0.7
-       },
-       {
-        "detail": "PageRank leadership 61/100 within the chamber (median \u2248 50); weighted 100% for tenure (6.0 years in office; full weight from 6)",
-        "label": "Legislative leadership",
-        "score": 60.9,
-        "weight": 0.3
-       }
-      ],
       "facts": {
        "bills": 2,
        "billsByStage": [
@@ -1747,27 +1556,19 @@
         0
        ],
        "resolutions": 0
-      },
-      "score": 21
+      }
      }
     },
     "scoredAt": "2025-07-01T15:00Z"
    },
    "score_confidence": {
     "constituentAlignment": "low",
-    "constituentAlignmentVotePart": "shrunk-neutral:0.25",
     "fundingDiversity": "low",
     "fundingIndependence": "low",
     "legislativeEffectiveness": "medium",
-    "legislativeEffectivenessBills": "fetched:2025-07-01",
-    "promisePersistence": "low"
+    "legislativeEffectivenessBills": "fetched:2025-07-01"
    },
-   "score_funding_diversity": 50.0,
-   "score_funding_independence": 50.0,
    "score_held": null,
-   "score_independent_voting": 53.0,
-   "score_legislative_effectiveness": 21.0,
-   "score_promise_persistence": 50.0,
    "small_donor_percentage": 0.0,
    "sponsorship_description": "",
    "state": "FL",
@@ -1780,7 +1581,6 @@
    "years_in_office": 6
   },
   {
-   "attracted_bipartisanship_score": null,
    "bioguide_id": "E000105",
    "bipartisanship_score": null,
    "caucus_party": "D",
@@ -1813,14 +1613,6 @@
    "score_breakdown": {
     "dimensions": {
      "constituentAlignment": {
-      "components": [
-       {
-        "detail": "broke with party on 0.0% of 5 party-labeled votes; D members of this chamber in seats with this lean (signal +1.00) break on 5.0% (read as 10.0%, half a vote of this record): 0.33 standard deviations per vote more loyal than that (100 at the expectation, 0 at 0.90 more loyal: 3 \u00d7 0.30, the gap beyond which the most out-of-pattern tenth of D members of this chamber sit); only 5 votes, so the score is pulled toward a neutral 50, until 20",
-        "label": "Seat-relative vote alignment",
-        "score": 53.2,
-        "weight": 1.0
-       }
-      ],
       "facts": {
        "approval": null,
        "breakRate": 0.0,
@@ -1829,34 +1621,10 @@
        "flankBreaks": null,
        "party": "D",
        "partyVotes": 5
-      },
-      "score": 53
+      }
      },
-     "fundingDiversity": {
-      "components": [],
-      "note": "No funding data, so a neutral 50.",
-      "score": 50
-     },
-     "fundingIndependence": {
-      "components": [],
-      "note": "No funding data, so a neutral 50.",
-      "score": 50
-     },
+     "fundingIndependence": {},
      "legislativeEffectiveness": {
-      "components": [
-       {
-        "detail": "stage-normalized credit 0.02/congress (chamber average 1.00) vs. 0.37 expected (median minority-party sponsor); 2 bills: 2 introduced only, 0 advanced further, 0 became law",
-        "label": "Bill significance & advancement (V&W-based)",
-        "score": 36.8,
-        "weight": 0.7
-       },
-       {
-        "detail": "PageRank leadership 0/100 within the chamber (median \u2248 50); weighted 100% for tenure (6.0 years in office; full weight from 6)",
-        "label": "Legislative leadership",
-        "score": 0.0,
-        "weight": 0.3
-       }
-      ],
       "facts": {
        "bills": 2,
        "billsByStage": [
@@ -1867,27 +1635,19 @@
         0
        ],
        "resolutions": 0
-      },
-      "score": 26
+      }
      }
     },
     "scoredAt": "2025-07-01T15:00Z"
    },
    "score_confidence": {
     "constituentAlignment": "low",
-    "constituentAlignmentVotePart": "shrunk-neutral:0.25",
     "fundingDiversity": "low",
     "fundingIndependence": "low",
     "legislativeEffectiveness": "medium",
-    "legislativeEffectivenessBills": "fetched:2025-07-01",
-    "promisePersistence": "low"
+    "legislativeEffectivenessBills": "fetched:2025-07-01"
    },
-   "score_funding_diversity": 50.0,
-   "score_funding_independence": 50.0,
    "score_held": null,
-   "score_independent_voting": 53.0,
-   "score_legislative_effectiveness": 26.0,
-   "score_promise_persistence": 50.0,
    "small_donor_percentage": 0.0,
    "sponsorship_description": "",
    "state": "IL",
@@ -1900,7 +1660,6 @@
    "years_in_office": 6
   },
   {
-   "attracted_bipartisanship_score": null,
    "bioguide_id": "F000106",
    "bipartisanship_score": null,
    "caucus_party": "R",
@@ -1933,14 +1692,6 @@
    "score_breakdown": {
     "dimensions": {
      "constituentAlignment": {
-      "components": [
-       {
-        "detail": "broke with party on 0.0% of 5 party-labeled votes; R members of this chamber in seats with this lean (signal +0.20) break on 9.0% (read as 10.0%, half a vote of this record): 0.33 standard deviations per vote more loyal than that (100 at the expectation, 0 at 0.90 more loyal: 3 \u00d7 0.30, the gap beyond which the most out-of-pattern tenth of R members of this chamber sit); only 5 votes, so the score is pulled toward a neutral 50, until 20",
-        "label": "Seat-relative vote alignment",
-        "score": 53.2,
-        "weight": 1.0
-       }
-      ],
       "facts": {
        "approval": null,
        "breakRate": 0.0,
@@ -1949,34 +1700,10 @@
        "flankBreaks": null,
        "party": "R",
        "partyVotes": 5
-      },
-      "score": 53
+      }
      },
-     "fundingDiversity": {
-      "components": [],
-      "note": "No funding data, so a neutral 50.",
-      "score": 50
-     },
-     "fundingIndependence": {
-      "components": [],
-      "note": "No funding data, so a neutral 50.",
-      "score": 50
-     },
+     "fundingIndependence": {},
      "legislativeEffectiveness": {
-      "components": [
-       {
-        "detail": "stage-normalized credit 0.02/congress (chamber average 1.00) vs. 1.23 expected (median majority-party sponsor); 2 bills: 2 introduced only, 0 advanced further, 0 became law",
-        "label": "Bill significance & advancement (V&W-based)",
-        "score": 4.6,
-        "weight": 0.7
-       },
-       {
-        "detail": "PageRank leadership 0/100 within the chamber (median \u2248 50); weighted 100% for tenure (6.0 years in office; full weight from 6)",
-        "label": "Legislative leadership",
-        "score": 0.0,
-        "weight": 0.3
-       }
-      ],
       "facts": {
        "bills": 2,
        "billsByStage": [
@@ -1987,27 +1714,19 @@
         0
        ],
        "resolutions": 0
-      },
-      "score": 3
+      }
      }
     },
     "scoredAt": "2025-07-01T15:00Z"
    },
    "score_confidence": {
     "constituentAlignment": "low",
-    "constituentAlignmentVotePart": "shrunk-neutral:0.25",
     "fundingDiversity": "low",
     "fundingIndependence": "low",
     "legislativeEffectiveness": "medium",
-    "legislativeEffectivenessBills": "fetched:2025-07-01",
-    "promisePersistence": "low"
+    "legislativeEffectivenessBills": "fetched:2025-07-01"
    },
-   "score_funding_diversity": 50.0,
-   "score_funding_independence": 50.0,
    "score_held": null,
-   "score_independent_voting": 53.0,
-   "score_legislative_effectiveness": 3.0,
-   "score_promise_persistence": 50.0,
    "small_donor_percentage": 0.0,
    "sponsorship_description": "",
    "state": "OH",
@@ -2036,12 +1755,9 @@
     "smallGifts": 0.2222
    },
    "id": 1,
-   "overall_score": 63.76,
-   "score_1": 74.0,
-   "score_2": 50.0,
-   "score_3": 44.0,
-   "score_4": 53.0,
-   "score_5": 73.0
+   "overall_score": 0.0,
+   "score_1": 0.0,
+   "score_2": 0.0
   },
   {
    "algorithm_version": "v6.39",
@@ -2058,12 +1774,9 @@
     "smallGifts": null
    },
    "id": 2,
-   "overall_score": 36.44,
-   "score_1": 50.0,
-   "score_2": 50.0,
-   "score_3": 46.0,
-   "score_4": 50.0,
-   "score_5": 14.0
+   "overall_score": 0.0,
+   "score_1": 0.0,
+   "score_2": 0.0
   },
   {
    "algorithm_version": "v6.39",
@@ -2080,12 +1793,9 @@
     "smallGifts": null
    },
    "id": 3,
-   "overall_score": 53.03,
-   "score_1": 50.0,
-   "score_2": 50.0,
-   "score_3": 53.0,
-   "score_4": 50.0,
-   "score_5": 56.0
+   "overall_score": 0.0,
+   "score_1": 0.0,
+   "score_2": 0.0
   },
   {
    "algorithm_version": "v6.39",
@@ -2102,12 +1812,9 @@
     "smallGifts": null
    },
    "id": 4,
-   "overall_score": 41.13,
-   "score_1": 50.0,
-   "score_2": 50.0,
-   "score_3": 53.0,
-   "score_4": 50.0,
-   "score_5": 21.0
+   "overall_score": 0.0,
+   "score_1": 0.0,
+   "score_2": 0.0
   },
   {
    "algorithm_version": "v6.39",
@@ -2124,12 +1831,9 @@
     "smallGifts": null
    },
    "id": 5,
-   "overall_score": 42.83,
-   "score_1": 50.0,
-   "score_2": 50.0,
-   "score_3": 53.0,
-   "score_4": 50.0,
-   "score_5": 26.0
+   "overall_score": 0.0,
+   "score_1": 0.0,
+   "score_2": 0.0
   },
   {
    "algorithm_version": "v6.39",
@@ -2146,12 +1850,9 @@
     "smallGifts": null
    },
    "id": 6,
-   "overall_score": 35.01,
-   "score_1": 50.0,
-   "score_2": 50.0,
-   "score_3": 53.0,
-   "score_4": 50.0,
-   "score_5": 3.0
+   "overall_score": 0.0,
+   "score_1": 0.0,
+   "score_2": 0.0
   }
  ]
 }

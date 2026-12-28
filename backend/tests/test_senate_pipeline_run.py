@@ -7,7 +7,7 @@ words), so every classifier runs its own code on stable vectors.
 
 It exists because nothing else ran the body of the run: every earlier
 test stopped at the run lock or the first fetch. What it checks is that
-the run completes, every senator is scored and stored, and the stored
+the run completes, every senator has their figures worked out and stored, and the stored
 results stay what they were (a summary pinned below), so a change to how
 the run is organised can be shown to change nothing."""
 
@@ -200,7 +200,7 @@ def chamber(db_session, monkeypatch):
 GOLDEN = pathlib.Path(__file__).parent / "fixtures" / "senate_run_golden.json"
 
 
-def test_the_whole_run_scores_and_stores_every_senator(chamber, freeze_utcnow):
+def test_the_whole_run_stores_every_senators_figures(chamber, freeze_utcnow):
     freeze_utcnow(datetime(2025, 7, 1, 15))
     result = asyncio.run(sp.run_senate_pipeline())
     run = chamber.query(PipelineRun).one()
@@ -210,7 +210,8 @@ def test_the_whole_run_scores_and_stores_every_senator(chamber, freeze_utcnow):
     assert chamber.query(Senator).count() == 6
     assert chamber.query(ScoreSnapshot).count() == 6
     adams = chamber.query(Senator).filter_by(id="alice-adams").one()
-    assert adams.score_funding_independence != 50.0  # her FEC record was read and scored
+    # Her FEC record was read, and her figures worked out from it.
+    assert json.loads(adams.score_breakdown)["dimensions"]["fundingIndependence"]["facts"]["contributions"] > 0
     # Everything the run stored is what it stored before
     # (PIPELINE_RUN_GOLDEN=write regenerates it, for a change meant to
     # move the results).
@@ -221,8 +222,8 @@ def test_unread_sources_degrade_only_what_they_feed(chamber, monkeypatch, freeze
     """Each failed read named in its own way: a bill's summary, actions,
     text and cosponsors, one senator's sponsored bills, and one senator's
     FEC record. The run still completes; the senator whose FEC record
-    couldn't be read keeps the stored record (a held score), the rest are
-    scored."""
+    couldn't be read keeps the stored record (held figures), the rest have
+    theirs worked out."""
     from app.pipeline.fetch.congress import CongressUnavailable
     from app.pipeline.fetch.govinfo import GovinfoUnavailable
 
@@ -272,7 +273,7 @@ def test_unread_sources_degrade_only_what_they_feed(chamber, monkeypatch, freeze
     assert (result["senators_processed"], result["senators_failed"]) == (4, 2)
     assert sorted(s.id for s in chamber.query(Senator)) == ["alice-adams", "carol-clark", "dan-davis", "erin-evans"]
     assert run.senators_failed == 2
-    # Evans's sponsored bills weren't read: scored without them, not as none.
+    # Evans's sponsored bills weren't read: no bill figures, not a count of none.
     evans = chamber.query(Senator).filter_by(id="erin-evans").one()
     assert json.loads(evans.score_confidence)["legislativeEffectivenessBills"] == "unavailable"
 
@@ -284,7 +285,7 @@ def test_fetch_only_stops_before_the_analysis(chamber):
     assert chamber.query(Senator).count() == 0
 
 
-def test_a_filtered_run_scores_one_senator_and_retires_nobody(chamber):
+def test_a_filtered_run_updates_one_senator_and_retires_nobody(chamber):
     result = asyncio.run(sp.run_senate_pipeline(senator_filter="Clark"))
     assert result["status"] == PipelineStatus.COMPLETED
     assert (result["senators_processed"], result["senators_failed"]) == (1, 0)

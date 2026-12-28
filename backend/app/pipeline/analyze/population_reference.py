@@ -1,15 +1,12 @@
 """Per-chamber population references the pipeline measures every run.
 
-Several scoring components compare a member against their chamber's own
-population — the median member's bill credit (Legislative Effectiveness),
-the median member's PAC share (Funding Independence), the break rate
-same-party members show at each seat lean (Constituent Alignment). Those reference
-values used to be Python literals pasted from a calibration script's
-output (AGENTS.md §3a), which drift as the population changes. Instead the
-pipeline measures each one from the members it is about to score, passes it
-to calculate_scores, and persists it here so readers outside the run (the
-API's on-demand score breakdowns, scripts/rescore.py) reproduce the
-pipeline's numbers.
+Several figures are stated against the member's own chamber: the small-gift
+share a state of that size is expected to raise, the break rate same-party
+members show at each seat lean. Those comparison values used to be Python
+literals pasted from a calibration script's output (AGENTS.md §3a), which
+drift as the population changes. Instead the pipeline measures each one from
+the members it is about to process, compares them with it, and persists it
+here for readers outside the run.
 
 Each reference has two files:
   - /data/<name>.json — the last run's values, per chamber (the app's
@@ -52,14 +49,14 @@ class ChamberReference:
         required: bool = True,
     ):
         self.name = name
-        # False for a reading nothing is scored against (signal_overlap):
-        # having none before the first run is normal, not an error.
+        # False where having none before the first run is normal, not an
+        # error (presidential_support).
         self.required = required
         self.keys = keys
         # When set, a per-chamber entry counts only if its "statistic" field
         # equals this: a reference measured on a different statistic (left
         # on /data by an older release) is skipped, falling back to the
-        # bundled entry, rather than scored against on the wrong scale.
+        # bundled entry, rather than compared with on the wrong scale.
         self._statistic = statistic
         self.live_path = _LIVE_DIR / f"{name}.json"
         self.bundled_path = _BUNDLED_DIR / f"{name}.json"
@@ -74,7 +71,7 @@ class ChamberReference:
         return self._statistic
 
     def usable(self, entry: dict | None) -> bool:
-        """Whether one chamber's entry can be scored against."""
+        """Whether one chamber's entry can be compared with."""
         return (
             isinstance(entry, dict) and bool(entry)
             and (self.statistic is None or entry.get("statistic") == self.statistic)
@@ -131,7 +128,7 @@ class ChamberReference:
         """Persist this run's reference for one chamber (read-merge-write,
         under the file's lock: each chamber's pipeline owns its own key, and
         the two can write at once). Never raises — the
-        pipeline has already scored with the in-memory reference; this file
+        pipeline has already used the in-memory reference; this file
         is for readers outside the run."""
         try:
             entry = {**reference, "computed_at": utcnow().isoformat(timespec="seconds")}
@@ -141,20 +138,20 @@ class ChamberReference:
             self._cache = None
         except Exception:
             logger.warning(
-                "Failed to write %s for %s — API score breakdowns may show the "
+                "Failed to write %s for %s — the API may show the "
                 "previous run's reference until the next write.",
                 self.live_path, chamber, exc_info=True,
             )
 
-    def last_good(self, chamber: str, roster: int, floor: float, usable=None) -> dict | None:
+    def last_good(self, chamber: str, roster: int, floor: float) -> dict | None:
         """The stored reference for `chamber` if it was measured on at least
-        `floor` of the chamber (and passes `usable`), else None: what a run
+        `floor` of the chamber, else None: what a run
         that read too little of the chamber carries instead of measuring
         (live_references). Its coverage is the share it recorded when
         written; an entry from before coverage was recorded is judged by the
         members it counted (n_members, else n) against today's `roster`."""
         entry = self.load().get(chamber)
-        if not self.usable(entry) or (usable is not None and not usable(entry)):
+        if not self.usable(entry):
             return None
         coverage = entry.get("coverage")
         if coverage is None:
@@ -163,7 +160,7 @@ class ChamberReference:
         return entry if coverage is not None and coverage >= floor else None
 
     def with_live(self, chamber: str, reference: dict | None) -> dict:
-        """The full per-chamber reference for scoring this run: this run's
+        """The full per-chamber reference for this run: this run's
         value for `chamber` (persisted) over the last persisted one for the
         other chamber. None keeps the last persisted value for `chamber`."""
         if reference is None:
@@ -172,7 +169,6 @@ class ChamberReference:
         return {**self.load(), chamber: reference}
 
 
-LES_REFERENCE = ChamberReference("les_reference")
 FUNDING_REFERENCE = ChamberReference("funding_reference")
 CONSTITUENT_REFERENCE = ChamberReference("constituent_reference", statistic=CONSTITUENT_REFERENCE_STATISTIC)
 PRESIDENT_REFERENCE = ChamberReference("president_reference", keys=("presidents",))

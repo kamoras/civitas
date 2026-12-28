@@ -17,14 +17,8 @@ from app.models import (
     RepStockTrade,
     Representative,
 )
-from app.pipeline.analyze.score_calculator import NON_INDUSTRY_CODES, compute_overall_score
-from app.score_display import displayed_score, thin_dimensions
-from app.score_keeping import held, stored_breakdown
+from app.score_keeping import stored_breakdown
 from app.pipeline.transform.normalize_votes import vote_date_iso
-from app.pipeline.analyze.sponsorship_analysis import (
-    describe_senator_position,
-    party_ideology_bounds,
-)
 from app.schemas import (
     PaginatedRepresentativesSchema,
     PaginatedStockTradesSchema,
@@ -36,6 +30,7 @@ from app.services._scorecard_common import (
     latest_snapshot,
     pac_share_pct,
     party_line_counts,
+    record_quality,
     related_votes,
     score_breakdown,
     score_method,
@@ -45,7 +40,6 @@ from app.services._scorecard_common import (
 from app.services.constituent_survey import constituent_approval
 from app.services.bill_record import roll_call_summaries
 from app.services.pagination import paginate_bounds
-from app.services.score_trends import compute_score_trend_map
 from app.services.senator_service import (
     STATE_NAMES,
     _USELESS_SPONSOR,
@@ -117,7 +111,7 @@ def build_rep_response(rep: Representative, _db: Session = None) -> Representati
     key_votes_db = [v for v in key_votes if v.vote_category == "key"]
 
     total_votes = len(key_votes)
-    # Party-line counts as Constituent Alignment scores them, not the
+    # Party-line counts as the profile's figures state them, not the
     # stored sample's: the drawer and the column must agree.
     voted_with, voted_against, party_loyalty_pct = party_line_counts(rep)
 
@@ -135,17 +129,7 @@ def build_rep_response(rep: Representative, _db: Session = None) -> Representati
         initials=initials,
         leadership_title=rep.leadership_title,
         committees=json.loads(rep.committees or "[]"),
-        representation_score={
-            "fundingIndependence": rep.score_funding_independence,
-            "promisePersistence": None,  # not measured: RepresentationScoreSchema
-            "constituentAlignment": rep.score_constituent_alignment,
-            "fundingDiversity": rep.score_funding_diversity,
-            "legislativeEffectiveness": rep.score_legislative_effectiveness,
-            "overall": compute_overall_score(rep),
-            "confidence": json.loads(rep.score_confidence or "{}") or None,
-            "held": held(rep),
-            "thinData": thin_dimensions(json.loads(rep.score_confidence or "{}")),
-        },
+        representation_score=record_quality(rep),
         funding={
             "totalRaised": rep.total_raised,
             "totalContributions": rep.total_contributions,
@@ -298,14 +282,9 @@ def get_representative_by_id(db: Session, rep_id: str) -> RepresentativeSchema |
 
 
 def get_representative_score_breakdown(db: Session, rep_id: str) -> dict | None:
-    """Recompute a representative's full score-derivation breakdown on-demand.
-
-    Mirrors get_senator_score_breakdown in senator_service.py — see that
-    function's docstring for why this reads directly from ORM relationships
-    rather than build_rep_response()'s display-oriented dict (which only
-    has vote counts, not per-vote votedWithParty).
-    """
-
+    """A representative's figures per dimension
+    (_scorecard_common.score_breakdown); None when there is no such
+    representative."""
     rep = (
         db.query(Representative)
         .options(*_rep_eager_options())
@@ -315,7 +294,7 @@ def get_representative_score_breakdown(db: Session, rep_id: str) -> dict | None:
     if rep is None:
         return None
 
-    return score_breakdown(db, rep, lobbying_donation_attr="donation_to_representative")
+    return score_breakdown(db, rep)
 
 
 def get_rep_states_with_counts(db: Session) -> list[dict]:
@@ -334,161 +313,6 @@ def get_rep_states_with_counts(db: Session) -> list[dict]:
     ]
 
 
-def _compute_rep_trend_map(db: Session) -> dict[str, dict]:
-    """Representative counterpart to senator_service._compute_trend_map —
-    see compute_score_trend_map for the actual comparison logic."""
-    return compute_score_trend_map(db, "representative")
-
-
-# Sort keys the House leaderboard accepts, with each one's natural direction
-# (the frontend's defaultSortDir). The House is paginated, so it must be
-# sorted — and ranked — here, over the whole chamber: sorting one page of 50
-# in the browser ranked members only against that page and numbered them as
-# if House-wide.
-REP_LEADERBOARD_SORTS: dict[str, str] = {
-    "score": "desc", "pac_dollars": "desc", "pac_pct": "desc",
-    "ideology": "asc", "leadership": "desc",
-}
-
-
-def _half_up(x: float) -> float:
-    """The value as the page shows it (score_calculator.displayed_score)."""
-    return float(displayed_score(x))
-
-
-def _rep_sort_value(r, sort: str) -> float | None:
-    """What the House is ordered by. Scores and PAC shares are compared as
-    displayed (whole numbers), so members who show the same value share a
-    rank, matching the Senate table's competitionRanks keys."""
-    if sort == "score":
-        return _half_up(compute_overall_score(r))
-    if sort == "pac_dollars":
-        return float(r.total_from_pacs or 0)
-    if sort == "pac_pct":
-        return _half_up(pac_share_pct(r))
-    if sort == "ideology":
-        return r.ideology_score
-    return r.leadership_score
-
-
-def get_rep_leaderboard(
-    db: Session,
-    page: int = 1,
-    per_page: int = 50,
-    party: str | None = None,
-    sort: str = "score",
-    direction: str | None = None,
-) -> dict:
-    """Currently-serving representatives ranked by score — departed members
-    are excluded for the same reason as the Senate leaderboard (see
-    senator_service.get_leaderboard's docstring). Sorted by `sort` in
-    `direction` (default: the key's natural one) before paginating; members
-    with no value for the key sort last either way. Each entry's `rank` is
-    its standard competition rank ("1224") in that order over every page."""
-    reps = db.query(Representative).filter(Representative.is_current == True).all()  # noqa: E712
-
-    # Party-relative ideology label thresholds over the FULL cohort — before
-    # the party filter/pagination below — so the terciles are stable
-    # regardless of which page or party is requested. See party_ideology_bounds.
-    ideology_bounds_by_party = party_ideology_bounds(
-        [(r.ideology_score, r.party) for r in reps]
-    )
-
-    top_industry_map: dict[str, str] = {}
-    ind_rows = (
-        db.query(RepIndustryDonation.representative_id, RepIndustryDonation.name)
-        # An industry, not small donors, unattributed individuals or
-        # unclassified money: the leaderboard and public API read this as
-        # the member's top industry.
-        .filter(RepIndustryDonation.industry.notin_(NON_INDUSTRY_CODES))
-        .order_by(RepIndustryDonation.representative_id, RepIndustryDonation.total.desc())
-        .all()
-    )
-    for rep_id, name in ind_rows:
-        if rep_id not in top_industry_map:
-            top_industry_map[rep_id] = name
-
-    trend_map = _compute_rep_trend_map(db)
-
-    # Name tiebreaker: overall scores tie often (int sub-scores), and
-    # Python's sort is stable over an UNORDERED query result — without
-    # a secondary key, tied members can swap ranks between requests.
-    if party:
-        reps = [r for r in reps if r.party == party.upper()]
-
-    sort = sort if sort in REP_LEADERBOARD_SORTS else "score"
-    descending = (direction or REP_LEADERBOARD_SORTS[sort]) == "desc"
-    values = {r.id: _rep_sort_value(r, sort) for r in reps}
-    known = [r for r in reps if values[r.id] is not None]
-    unknown = sorted((r for r in reps if values[r.id] is None), key=lambda m: m.name)
-    known.sort(key=lambda m: m.name)
-    known.sort(key=lambda m: values[m.id], reverse=descending)
-    reps = known + unknown
-
-    ranks: dict[str, int] = {}
-    for i, r in enumerate(reps):
-        prev = reps[i - 1] if i else None
-        # Members with no value (sorted last) share one rank, as the Senate
-        # table's competitionRanks does.
-        tied = prev is not None and values[r.id] == values[prev.id]
-        ranks[r.id] = ranks[prev.id] if tied else i + 1
-
-    total = len(reps)
-    total_pages, page = paginate_bounds(total, page, per_page)
-    page_reps = reps[(page - 1) * per_page : page * per_page]
-
-    entries = [
-        {
-            "id": r.id,
-            "rank": ranks[r.id],
-            "name": r.name,
-            "state": r.state,
-            "district": r.district,
-            "party": r.party,
-            "yearsInOffice": r.years_in_office,
-            "initials": _compute_initials(r.name) or r.initials,
-            "representationScore": {
-                "fundingIndependence": r.score_funding_independence,
-                "promisePersistence": None,
-                "constituentAlignment": r.score_constituent_alignment,
-                "fundingDiversity": r.score_funding_diversity,
-                "legislativeEffectiveness": r.score_legislative_effectiveness,
-                "overall": compute_overall_score(r),
-                "confidence": json.loads(r.score_confidence or "{}") or None,
-                "held": held(r),
-            },
-            "totalRaised": r.total_raised,
-            "totalContributions": r.total_contributions,
-            "totalFromPacs": r.total_from_pacs,
-            "pacSharePct": pac_share_pct(r),
-            "smallDonorPercentage": r.small_donor_percentage,
-            "topIndustry": top_industry_map.get(r.id),
-            "trend": trend_map.get(r.id, {"direction": "new", "change": 0.0, "previousScore": None}),
-            "ideologyScore": r.ideology_score,
-            "ideologyLabel": (
-                describe_senator_position(
-                    r.ideology_score, r.leadership_score, r.party,
-                    years_in_office=r.years_in_office,
-                    ideology_bounds=ideology_bounds_by_party.get(r.party),
-                )
-                if r.ideology_score is not None and r.leadership_score is not None
-                else None
-            ),
-            "leadershipScore": r.leadership_score,
-            "thinData": thin_dimensions(json.loads(r.score_confidence or "{}")),
-        }
-        for r in page_reps
-    ]
-
-    return {
-        "entries": entries,
-        "total": total,
-        "page": page,
-        "perPage": per_page,
-        "totalPages": total_pages,
-    }
-
-
 def upsert_representative(db: Session, rep_data: dict) -> Representative:
     """Insert or update a representative and all related records."""
     rid = rep_data["id"]
@@ -498,7 +322,7 @@ def upsert_representative(db: Session, rep_data: dict) -> Representative:
         existing = Representative(id=rid)
         db.add(existing)
 
-    cs = rep_data.get("representationScore", {})
+    figures = rep_data.get("figures") or {}
     funding = rep_data.get("funding", {})
 
     existing.bioguide_id = rep_data.get("bioguideId", existing.bioguide_id)
@@ -511,10 +335,10 @@ def upsert_representative(db: Session, rep_data: dict) -> Representative:
         # Absent when the Clerk's list could not be read this run: keep the
         # last known date rather than erase it.
         existing.sworn_date = rep_data["swornDate"]
-    # The district lines these scores are computed on: the House run holds
-    # them fixed (the DISTRICT_LINES lease) from before it scores until it
-    # returns, so the table in effect now is the one scoring read. The
-    # breakdown recomputes on the same lines (_scorecard_common).
+    # The district lines these figures are worked out on: the House run holds
+    # them fixed (the DISTRICT_LINES lease) until it returns, so the table in
+    # effect now is the one it read. The breakdown reads the same lines
+    # (_scorecard_common).
     from app.pipeline.fetch.district_pvi import lines_congress
 
     existing.district_lines_congress = lines_congress()
@@ -523,17 +347,11 @@ def upsert_representative(db: Session, rep_data: dict) -> Representative:
     if "committees" in rep_data:
         existing.committees = json.dumps(rep_data["committees"])
 
-    # Absent score => unknown, not "fully captured": default to neutral 50,
-    # matching the scoring standard (score_calculator: "Missing data yields a
-    # neutral 50, never a perfect 100 or 0").
-    existing.score_funding_independence = cs.get("fundingIndependence", 50)
-    existing.score_promise_persistence = cs.get("promisePersistence", 50)
-    existing.score_constituent_alignment = cs.get("constituentAlignment", 50)
-    existing.score_funding_diversity = cs.get("fundingDiversity", 50)
-    existing.score_legislative_effectiveness = cs.get("legislativeEffectiveness", 50)
-    existing.score_confidence = json.dumps(cs.get("confidence") or {})
-    existing.score_breakdown = stored_breakdown(cs.get("breakdown"))
-    # Scored by this run, so no longer held from an earlier one.
+    # The run's figures and how much record backs each
+    # (member_figures, calculate_confidence).
+    existing.score_confidence = json.dumps(figures.get("confidence") or {})
+    existing.score_breakdown = stored_breakdown(figures.get("breakdown"))
+    # Processed by this run, so no longer held from an earlier one.
     existing.score_held = None
 
     existing.total_raised = funding.get("totalRaised", 0)
@@ -665,8 +483,6 @@ def upsert_representative(db: Session, rep_data: dict) -> Representative:
     existing.leadership_score = ls if ls is not None else existing.leadership_score
     bs = rep_data.get("bipartisanshipScore")
     existing.bipartisanship_score = bs if bs is not None else existing.bipartisanship_score
-    abs_score = rep_data.get("attractedBipartisanshipScore")
-    existing.attracted_bipartisanship_score = abs_score if abs_score is not None else existing.attracted_bipartisanship_score
     ids = rep_data.get("ideologyScore")
     existing.ideology_score = ids if ids is not None else existing.ideology_score
     existing.sponsorship_description = rep_data.get("sponsorshipDescription") or existing.sponsorship_description

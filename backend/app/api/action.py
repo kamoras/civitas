@@ -21,7 +21,7 @@ from app.database import get_db, get_visits_db
 from app.election_calendar import next_election_day, previous_election_day, seats_up_for_year
 from app.ballot_links import issue_ballot
 from app.election_phase import active_election, election_today
-from app.pipeline.analyze.score_calculator import compute_overall_score, get_district_pvi_map
+from app.pipeline.analyze.member_figures import get_district_pvi_map
 from app.issue_ids import from_public_id, to_public_id
 from app.ordinals import ordinal
 from app.photos import issue_photo
@@ -266,12 +266,9 @@ def _issue_member_ids(issue: ActionIssue) -> set[str]:
 
 
 def _current_member_facts(db: Session, member_ids: set[str]) -> dict[str, dict]:
-    """{member_id: name/state/party/overall_score as the scorecard shows them
-    now}. related_senators is written once, when the issue is built, and
-    issues stay readable for good; serving its stored score showed an
-    archived issue's members at whatever they scored that day — a
-    different whole number from the scorecard the entry links to for 195
-    of 203 entries (2026-10-09)."""
+    """{member_id: name, state, party, office phone} as they are now.
+    related_senators is written once, when the issue is built, and issues
+    stay readable for good, so its copy of these can be out of date."""
     if not member_ids:
         return {}
     facts: dict[str, dict] = {}
@@ -279,7 +276,6 @@ def _current_member_facts(db: Session, member_ids: set[str]) -> dict[str, dict]:
         for m in db.query(model).filter(model.id.in_(member_ids)).all():
             facts[m.id] = {
                 "name": m.name, "state": m.state, "party": m.party,
-                "overall_score": compute_overall_score(m),
                 "office_phone": m.office_phone or None,
             }
     return facts

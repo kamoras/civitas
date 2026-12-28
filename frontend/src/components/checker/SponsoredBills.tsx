@@ -16,13 +16,11 @@ interface SponsoredBillsProps {
 
 const INITIAL_VISIBLE = 8;
 
-// Matches SUBSTANTIVE_BILL_TYPES in backend/app/pipeline/analyze/score_calculator.py —
+// Matches SUBSTANTIVE_BILL_TYPES in backend/app/pipeline/analyze/member_figures.py —
 // simple/concurrent resolutions (sres/hres/sconres/hconres) are routinely
 // ceremonial ("designating April as Second Chance Month") and "agreed to"
-// without debate by unanimous consent. Legislative Effectiveness weights
-// them 1x against a bill's 5x (Volden & Wiseman's commemorative tier), so
-// counting them here as "became law" or "advancing" would put a bigger
-// number next to a score that credited them a fifth as much.
+// without debate by unanimous consent, so they are not counted here as
+// "became law" or "advancing".
 const SUBSTANTIVE_BILL_TYPES = new Set(["s", "hr", "sjres", "hjres"]);
 
 // "Advancing" means out of committee: reported (or discharged), on the

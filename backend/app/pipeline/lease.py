@@ -43,7 +43,6 @@ ACTION_REFRESH = "action-refresh-lock"
 # run that is live elsewhere from one a dead process left behind
 # (main._invalidate_orphaned_pipelines).
 SENATE_RUN = "senate-run-lock"
-STARTUP_RESCORE = "startup-rescore-lock"
 JUSTICE_PIPELINE = "justice-pipeline-lock"
 PRESIDENT_PIPELINE = "president-pipeline-lock"
 # The explore ingest (trigger and startup bootstrap) and the re-embed: all
@@ -64,7 +63,7 @@ CERTIFIED_SYNC = "certified-sync-lock"
 # The weekly agency list and budget sync (fetch/agencies.py).
 AGENCY_SYNC = "agency-sync-lock"
 # /data/district_pvi.json's writers, and every House run: a House run holds
-# it from settling the sitting Congress's district lines until its scoring
+# it from settling the sitting Congress's district lines until its figures
 # is done (fetch/district_pvi.run_house_on_sitting_lines), so the lines can
 # neither change under a House run nor be refreshed twice at once.
 DISTRICT_LINES = "district-lines-lock"
@@ -77,7 +76,6 @@ TIERS = {
     DATA_RESET: "Another data reset",
     ACTION_REFRESH: "Action Center refresh",
     SENATE_RUN: "Senate run",
-    STARTUP_RESCORE: "Startup rescore",
     JUSTICE_PIPELINE: "Justice pipeline",
     PRESIDENT_PIPELINE: "President pipeline",
     EXPLORE: "Explore ingest or re-embed",
@@ -110,7 +108,7 @@ STALE_S = 10 * 60
 # that has missed ten beats still counts as held until then. DISTRICT_LINES
 # is held for a whole House run, whose beats stall the same way: taken over
 # after ten minutes, a refresh could rewrite the lines under a House run
-# that is still scoring.
+# that is still running.
 _STALE_S_BY_TIER = {DATA_RESET: 30 * 60, SENATE_RUN: 60 * 60, DISTRICT_LINES: 60 * 60}
 
 
@@ -145,7 +143,6 @@ HUNG_AFTER = {
     JUSTICE_PIPELINE: _pipeline_timeout(),
     PRESIDENT_PIPELINE: _pipeline_timeout(),
     EXPLORE: _pipeline_timeout(),
-    STARTUP_RESCORE: timedelta(hours=2),
     BILL_REFRESH: timedelta(hours=2),
     BALLOT_SYNC: timedelta(hours=2),
     COVERAGE_REFRESH: timedelta(hours=2),

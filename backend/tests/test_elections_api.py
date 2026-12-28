@@ -56,12 +56,12 @@ def on_date(monkeypatch, tmp_path):
     """Pin the clock the elections API reads the cycle from, and serve the
     bundled (checked-in) PVI file, so a test of which district lines a race
     shows means the same thing on any date it runs."""
-    from app.pipeline.analyze import score_calculator
+    from app.pipeline.analyze import member_figures
     from app.pipeline.fetch import district_pvi
 
-    monkeypatch.setattr(score_calculator, "_PVI_PERSISTENT_DIR", str(tmp_path / "none"))
-    monkeypatch.setattr(score_calculator, "_district_pvi_cache", None)
-    monkeypatch.setattr(score_calculator, "_district_pvi_stamp", None)
+    monkeypatch.setattr(member_figures, "_PVI_PERSISTENT_DIR", str(tmp_path / "none"))
+    monkeypatch.setattr(member_figures, "_district_pvi_cache", None)
+    monkeypatch.setattr(member_figures, "_district_pvi_stamp", None)
     monkeypatch.setattr(district_pvi, "_file_cache", None)
     monkeypatch.setattr(district_pvi, "_file_stamp", None)
 
@@ -171,14 +171,14 @@ class TestListRaces:
         """TN redrew for 2026: the race is on the new TN-9 (R+9), while the
         sitting member — scored separately, from the bundled file's 119th-
         Congress table — was elected in a D+23 seat."""
-        from app.pipeline.analyze import score_calculator
+        from app.pipeline.analyze import member_figures
 
         on_date(datetime(2026, 10, 1))
         _race(db_session, "2026-HOUSE-TN-9", "TN", office="H", district=9)
         db_session.commit()
         data = _body(elections.list_races(db_session))
         assert data[0]["pvi"] == 9
-        assert score_calculator.get_district_pvi_map()["TN-9"] == -23
+        assert member_figures.get_district_pvi_map()["TN-9"] == -23
 
     def test_pvi_map_serves_and_labels_the_election_lines(self, db_session, on_date):
         on_date(datetime(2026, 10, 1))

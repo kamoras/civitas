@@ -117,24 +117,3 @@ class TestHouseRollCallsFollowTheHeldCongress:
         rcs = [{"rollNumber": 1, "congress": 119}, {"rollNumber": 2, "congress": 120}, {"rollNumber": 3, "congress": 0}]
         assert [rc["rollNumber"] for rc in in_congress(rcs, 120)] == [2, 3]
         assert [rc["rollNumber"] for rc in in_congress(rcs, 119)] == [1, 3]
-
-
-def test_the_les_reference_is_labelled_with_the_congress_it_measured(monkeypatch):
-    """The startup rescore measures STORED bills: after a restart between
-    noon ET on Jan 3 and the next run, those are still the 119th's while the
-    job holds the 120th. The reference names the 119th — the data's."""
-    from app import config
-    from app.pipeline import live_references
-
-    captured = {}
-    monkeypatch.setattr(
-        "app.pipeline.analyze.score_calculator.compute_les_reference",
-        lambda members, congress, majority, rates: captured.setdefault("congress", congress),
-    )
-    members = [([{"congress": 119}, {"congress": 119}], "R"), ([], "D")]
-    with patch.object(config.settings, "CURRENT_CONGRESS", 120):
-        live_references.measure_les_reference("house", members, "R")
-        assert captured["congress"] == 119
-        captured.clear()
-        live_references.measure_les_reference("house", [([], "R")], "R")
-        assert captured["congress"] == 120

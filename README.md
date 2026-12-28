@@ -14,9 +14,9 @@ record for each senator, House representative, president and Supreme Court
 justice.
 
 Members of Congress are compared with their peers measure by measure, with no
-composite grade on the site. Justices' votes are recorded but not scored.
+composite grade on the site. No one is scored or ranked.
 Classification uses sentence-transformer embeddings and nearest-neighbour
-votes, scoring is deterministic arithmetic, and a small local LLM is used
+votes, every figure is deterministic arithmetic, and a small local LLM is used
 only to locate and quote text. Everything runs on one Raspberry Pi 5 with no
 calls to cloud AI services, and the site asks visitors for no account,
 address or personal data.
@@ -49,7 +49,7 @@ More detail:
 | Rendered Mermaid diagrams | [docs/diagrams/](docs/diagrams/) |
 | Nightly pipeline phases, data sources, design rationale | [docs/data-pipeline.md](docs/data-pipeline.md) |
 | Classification tiers and disclosed exceptions | [docs/methodology/classification.md](docs/methodology/classification.md) |
-| Scoring and peer comparisons | [docs/methodology/scoring.md](docs/methodology/scoring.md), [docs/methodology/](docs/methodology/) |
+| Figures and peer comparisons | [docs/methodology/scoring.md](docs/methodology/scoring.md), [docs/methodology/](docs/methodology/) |
 | Action Center | [docs/action-center.md](docs/action-center.md) |
 | Congress record, votes with the president, agencies | [docs/congress.md](docs/congress.md) |
 | Elections, the map and live results | [docs/elections.md](docs/elections.md) |
@@ -160,7 +160,7 @@ what each supplies and how recent it is, is on the site at
 [/about/data](https://civitas-research.org/about/data); the fetch details are
 in [docs/data-pipeline.md](docs/data-pipeline.md).
 
-Civitas's own data (scores, breakdowns, classifications, the computed lean,
+Civitas's own data (figures, breakdowns, classifications, the computed lean,
 API answers and CSVs) is CC BY 4.0. Outputs built on sources with their own
 terms carry those terms: the Supreme Court record is non-commercial only
 (Supreme Court Database CC BY-NC 3.0 US, Oyez CC BY-NC 4.0), and
@@ -182,5 +182,5 @@ welcome.
 The code is licensed under the [GNU Affero General Public License v3.0](LICENSE)
 (AGPL-3.0). Anyone who runs a modified version of Civitas as a network service
 must publish their changes, not only anyone who redistributes it. That keeps
-every hosted fork's scoring open to inspection: if you can't see the source,
+every hosted fork's methods open to inspection: if you can't see the source,
 you can't trust the numbers.

@@ -19,8 +19,8 @@ import re
 from app.api.public import openapi_spec_dict
 
 MODULES = [
-    "app/pipeline/analyze/score_calculator.py",
-    "app/pipeline/analyze/president_scorer.py",
+    "app/pipeline/analyze/member_figures.py",
+    "app/pipeline/analyze/president_figures.py",
     # The donor-vote connection's description (LobbyingMatches on the scorecard).
     "app/pipeline/analyze/policy_alignment.py",
 ]

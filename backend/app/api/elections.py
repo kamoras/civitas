@@ -55,8 +55,7 @@ from app.models import (
     StatewideNominee,
 )
 from app.pipeline.cache import api_cache_get
-from app.pipeline.analyze.score_calculator import (
-    compute_overall_score,
+from app.pipeline.analyze.member_figures import (
     get_pvi_meta,
     get_state_pvi_map,
 )
@@ -202,7 +201,7 @@ router = APIRouter(prefix="/elections")
 
 def _election_district_pvi(cycle_year: int) -> tuple[dict[str, int], dict | None]:
     """District PVI on the lines a cycle's House races are fought on — the
-    Congress that election seats, NOT the sitting one member scoring uses.
+    Congress that election seats, NOT the sitting one the member figures use.
     In a redistricting year the two differ (2026: nine states redrew), and
     a sitting member's old-lines lean describes a different district from
     the one on the ballot."""
@@ -704,8 +703,8 @@ def _incumbent_link(
     cand: Candidate, race: Race, reps_by_district: dict[int, Representative], senators: list[Senator],
     namesake_fields: list[list[Candidate]], stale_incumbent_ids: frozenset[str] = frozenset(),
 ) -> dict | None:
-    """{id, score} for this candidate's matching Senator/Representative
-    scorecard row, or None — only ever populated for a real, uniquely-
+    """{id, ...} for this candidate's matching Senator/Representative
+    row, or None — only ever populated for a real, uniquely-
     identified match; never a guess (a wrong match here would attribute
     one member's voting record to a different person on the ballot).
 
@@ -750,7 +749,7 @@ def _incumbent_link(
         holders = reps_by_district.values() if race.office == "H" else senators
         holder = next((m for m in holders if m.bioguide_id == cand.member_bioguide), None)
         if holder is not None:
-            link = {"id": holder.id, "score": compute_overall_score(holder)}
+            link = {"id": holder.id}
             if race.office == "H" and not elected_congress_sits(race.cycle_year):
                 link.update(district=holder.district, seat=_seat_label(race.state, holder.district))
             return link
@@ -778,8 +777,8 @@ def _incumbent_link(
         # delegation shares the surname.
         if rep and last_name_matches(last_name, rep.name) and (not redrawn or same == [rep]):
             if seated:
-                return {"id": rep.id, "score": compute_overall_score(rep)}
-            return {"id": rep.id, "score": compute_overall_score(rep), "district": rep.district,
+                return {"id": rep.id}
+            return {"id": rep.id, "district": rep.district,
                     "seat": _seat_label(race.state, rep.district)}
         if not seated and redrawn:
             # A redrawn map renumbers seats: an incumbent can run in a
@@ -790,14 +789,14 @@ def _incumbent_link(
                 # a redrawn map is not this race's number: the page says
                 # "sitting member, TX-35" ("member before this election"
                 # from election day on), never "incumbent" of a seat they don't hold.
-                return {"id": same[0].id, "score": compute_overall_score(same[0]), "district": same[0].district,
+                return {"id": same[0].id, "district": same[0].district,
                         "seat": _seat_label(race.state, same[0].district)}
         return None
 
     if race.office == "S":
         matches = [s for s in senators if last_name_matches(last_name, s.name)]
         if len(matches) == 1:
-            return {"id": matches[0].id, "score": compute_overall_score(matches[0])}
+            return {"id": matches[0].id}
     return None
 
 
@@ -849,7 +848,7 @@ def _race_full(
 def _other_chamber_record(
     cand: Candidate, race: Race, reps_by_district: dict[int, Representative], senators: list[Senator],
 ) -> dict | None:
-    """{id, score, chamber, seat} for a sitting member of the OTHER chamber
+    """{id, chamber, seat} for a sitting member of the OTHER chamber
     running in this race (a House member running for the Senate), or None.
 
     Only by the bioguide->FEC crosswalk (`member_bioguide`), an identity
@@ -864,12 +863,12 @@ def _other_chamber_record(
     if race.office == "S":
         rep = next((r for r in reps_by_district.values() if r.bioguide_id == cand.member_bioguide), None)
         if rep is not None:
-            return {"id": rep.id, "score": compute_overall_score(rep), "chamber": "house",
+            return {"id": rep.id, "chamber": "house",
                     "seat": _seat_label(race.state, rep.district)}
         return None
     sen = next((s for s in senators if s.bioguide_id == cand.member_bioguide), None)
     if sen is not None:
-        return {"id": sen.id, "score": compute_overall_score(sen), "chamber": "senate", "seat": None}
+        return {"id": sen.id, "chamber": "senate", "seat": None}
     return None
 
 
@@ -2079,7 +2078,7 @@ def state_lean_marks(leans: dict[str, int], names: dict[str, str], states: set[s
 @router.get("/pvi")
 def pvi_map(db: Session = Depends(get_db)):
     """State + district PVI maps (positive = R lean, negative = D lean) —
-    already computed for internal scoring (score_calculator.py), exposed
+    already computed for internal scoring (member_figures.py), exposed
     publicly here with their provenance metadata (source, method, election
     window, as-of date) so the frontend can label what the number is and
     is not (2026-07 review F7)."""

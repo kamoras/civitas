@@ -320,7 +320,7 @@ export default function VotingRecord({
   }, [query]);
 
   // Every figure here is the API's: the party-line counts are the ones
-  // Constituent Alignment scores (each measure once, breaks toward the
+  // the member's record counts (each measure once, breaks toward the
   // other party only), so this panel and the column beside it agree.
 
   const statBoxes = (

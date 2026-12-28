@@ -29,21 +29,21 @@ def _outside_the_lame_duck(freeze_utcnow):
     freeze_utcnow(datetime(2026, 6, 1, 15))
 
 
-def _senator(id, score=50.0, **overrides):
+# The pool is the members a run has stored figures for.
+FIGURES = json.dumps({"scoredAt": "2026-05-31T03:00Z", "dimensions": {"fundingIndependence": {"facts": {}}}})
+
+
+def _senator(id, **overrides):
     kwargs = dict(
-        id=id, name=id, state="IA", party="R", is_current=True,
-        score_funding_independence=score, score_constituent_alignment=score,
-        score_legislative_effectiveness=score,
+        id=id, name=id, state="IA", party="R", is_current=True, score_breakdown=FIGURES,
     )
     kwargs.update(overrides)
     return Senator(**kwargs)
 
 
-def _representative(id, score=50.0, district=1, **overrides):
+def _representative(id, district=1, **overrides):
     kwargs = dict(
-        id=id, name=id, state="CA", district=district, party="D", is_current=True,
-        score_funding_independence=score, score_constituent_alignment=score,
-        score_legislative_effectiveness=score,
+        id=id, name=id, state="CA", district=district, party="D", is_current=True, score_breakdown=FIGURES,
     )
     kwargs.update(overrides)
     return Representative(**kwargs)
@@ -57,8 +57,8 @@ class TestPickPolitician:
         assert _pick_politician(db_session) == (None, "")
 
     def test_a_representative_can_be_picked_from_the_combined_pool(self, db_session):
-        db_session.add(_senator("senator-a", score=90.0))
-        db_session.add(_representative("rep-a", score=95.0))
+        db_session.add(_senator("senator-a"))
+        db_session.add(_representative("rep-a"))
         db_session.flush()
 
         with patch(
@@ -101,11 +101,10 @@ class TestPickPolitician:
 
 class TestComposeSpotlight:
     def test_no_score_or_rank_is_posted(self):
-        s = _senator("Chuck Grantham", score_funding_independence=43.0,
-                     score_constituent_alignment=71.25, score_legislative_effectiveness=94.0)
+        s = _senator("Chuck Grantham")
         text = compose_spotlight(s, "senate", "Sponsored no bills this Congress.")
         assert text == "Chuck Grantham (R-IA): Sponsored no bills this Congress."
-        assert not re.search(r"Score|#\d|\b43\b|\b71\b|\b94\b", text)
+        assert not re.search(r"[Ss]core|#\d", text)
 
     def test_a_representative_names_their_district(self):
         text = compose_spotlight(_representative("Jane Doe", district=12), "house")
@@ -144,18 +143,24 @@ class TestPublishSpotlight:
 
 class TestDistinctiveFinding:
     """The spotlight leads with the finding of the dimension where the
-    member stands furthest from the chamber (largest |z| of the stored
-    score), never a hand-picked one."""
+    member stands furthest from the chamber (largest |z| of the figure it
+    states), never a hand-picked one."""
+
+    def _with(self, id, small_gifts, breaks, bills_by_stage):
+        """A senator whose stored figures are these, beside an expected
+        20% of money in small gifts and 5% of party-line votes broken."""
+        return _senator(id, score_breakdown=json.dumps({"scoredAt": "2026-05-31T03:00Z", "dimensions": {
+            "fundingIndependence": {"facts": {"smallDonorShare": small_gifts, "smallDonorExpectedShare": 0.2}},
+            "constituentAlignment": {"facts": {"breakRate": breaks, "expectedBreakRate": 0.05}},
+            "legislativeEffectiveness": {"facts": {"bills": sum(bills_by_stage), "billsByStage": bills_by_stage}},
+        }}))
 
     def _chamber(self, db_session):
-        # Funding sits far out for "outlier"; the others are near the mean.
+        # Small gifts sit far out for "outlier"; the others are near the mean.
         db_session.add_all([
-            _senator("a", score_funding_independence=50.0, score_constituent_alignment=60.0,
-                     score_legislative_effectiveness=40.0),
-            _senator("b", score_funding_independence=52.0, score_constituent_alignment=40.0,
-                     score_legislative_effectiveness=60.0),
-            _senator("outlier", score_funding_independence=90.0, score_constituent_alignment=52.0,
-                     score_legislative_effectiveness=48.0),
+            self._with("a", 0.20, 0.06, [9, 0, 1, 0, 0]),
+            self._with("b", 0.22, 0.02, [6, 0, 4, 0, 0]),
+            self._with("outlier", 0.90, 0.045, [8, 0, 2, 0, 0]),
         ])
         db_session.flush()
         return db_session.query(Senator).filter_by(id="outlier").one()
@@ -165,6 +170,23 @@ class TestDistinctiveFinding:
         ranked = distinctiveness(outlier, db_session.query(Senator).all())
         assert ranked[0][0] == "fundingIndependence"
         assert ranked[0][1] > ranked[1][1] > 0
+
+    def test_a_figure_is_read_beside_what_was_expected_of_the_member(self, db_session):
+        """Two members raise the same share in small gifts; the one from the
+        state expected to raise far less stands out."""
+        small = self._with("small-state", 0.3, 0.05, [1, 0, 0, 0, 0])
+        kept = json.loads(small.score_breakdown)
+        kept["dimensions"]["fundingIndependence"]["facts"]["smallDonorExpectedShare"] = 0.05
+        small.score_breakdown = json.dumps(kept)
+        others = [self._with(x, 0.3, 0.05, [1, 0, 0, 0, 0]) for x in "abc"]
+        assert [k for k, _ in distinctiveness(small, [small, *others])] == ["fundingIndependence"]
+
+    def test_a_part_with_no_figure_is_left_out(self, db_session):
+        outlier = self._chamber(db_session)
+        blank = _senator("blank", score_breakdown=None)
+        pool = [*db_session.query(Senator).all(), blank]
+        assert distinctiveness(blank, pool) == []
+        assert len(distinctiveness(outlier, pool)) == 3
 
     def test_a_missing_finding_falls_through_to_the_next(self, db_session):
         outlier = self._chamber(db_session)
@@ -188,13 +210,13 @@ class TestComposeWithFinding:
     FINDING = "Breaks with the party about twice as often as Democrats in states that lean the same way."
 
     def test_it_leads_with_the_finding_by_name(self):
-        s = _senator("Jane Roe", state="NV", party="D", score=60.0)
+        s = _senator("Jane Roe", state="NV", party="D")
         text = compose_spotlight(s, "senate", self.FINDING)
         assert text == f"Jane Roe (D-NV): {self.FINDING}"
         assert not re.search(r"\b(he|she|they|his|her|their)\b", text, re.IGNORECASE)
 
     def test_the_longest_post_fits_with_its_link(self):
-        rep = _representative("Alexandria Q. Longername-Hyphenated", district=14, score=55.0)
+        rep = _representative("Alexandria Q. Longername-Hyphenated", district=14)
         rep.id = "alexandria-q-longername-hyphenated"
         # The longest finding template, with a two-digit rate.
         finding = ("Never broke with the party on a party-line vote, though Republicans in districts "
@@ -204,14 +226,14 @@ class TestComposeWithFinding:
         assert finding in text
 
     def test_a_finding_that_does_not_fit_gives_way_whole(self):
-        s = _senator("Jane Roe", state="NV", party="D", score=60.0)
+        s = _senator("Jane Roe", state="NV", party="D")
         s.id = "x" * 250  # a long link leaves no room for the finding
         text = compose_spotlight(s, "senate", self.FINDING)
         assert self.FINDING not in text
         assert text == "Jane Roe (D-NV): money, votes and bills beside colleagues in the same party."
 
     def test_without_a_finding_it_says_what_the_page_holds(self):
-        s = _senator("Jane Roe", state="NV", party="D", score=60.0)
+        s = _senator("Jane Roe", state="NV", party="D")
         assert compose_spotlight(s, "senate").endswith("beside colleagues in the same party.")
 
     def test_the_daily_post_carries_the_finding(self, db_session, bluesky_configured):

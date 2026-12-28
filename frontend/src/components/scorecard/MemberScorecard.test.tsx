@@ -7,7 +7,7 @@ import type { MemberBoxes } from "@/types/politicians";
 import { ConfigProvider } from "@/hooks/useConfig";
 import type { AppConfig } from "@/lib/api";
 import type { KeyVote, Senator } from "@/types/senator";
-import type { RepresentationScoreBreakdown } from "@/types/scoreBreakdown";
+import type { MemberBreakdown } from "@/types/scoreBreakdown";
 
 const fetchRepVotes = vi.fn();
 vi.mock("@/lib/api", () => ({
@@ -33,14 +33,7 @@ const member = {
   party: "R",
   yearsInOffice: 7,
   initials: "TB",
-  representationScore: {
-    fundingIndependence: 73,
-    promisePersistence: 55,
-    constituentAlignment: 8,
-    fundingDiversity: 62,
-    legislativeEffectiveness: 43,
-    overall: 41.35,
-  },
+  representationScore: { confidence: {}, held: null, thinData: [] },
   funding: {
     totalRaised: 1238070,
     totalContributions: 1212091,
@@ -124,17 +117,8 @@ const member = {
   officePhone: "(202) 225-5435",
 } as unknown as Senator;
 
-const breakdown: RepresentationScoreBreakdown = {
+const breakdown: MemberBreakdown = {
   fundingIndependence: {
-    score: 73,
-    components: [
-      {
-        label: "PAC dependency",
-        weight: 0.38,
-        score: 81.4,
-        detail: "11% of $1,212,091 in contributions came from PACs",
-      },
-    ],
     facts: {
       contributions: 1212091,
       pacShare: 0.1145,
@@ -144,27 +128,9 @@ const breakdown: RepresentationScoreBreakdown = {
     },
   },
   constituentAlignment: {
-    score: 8,
-    components: [
-      {
-        label: "Seat-relative vote alignment",
-        weight: 0.7,
-        score: 0,
-        detail: "broke with party on 7.9%",
-      },
-    ],
     facts: { party: "R", partyVotes: 76, breaks: 6, breakRate: 0.0789, expectedBreakRate: 0.011 },
   },
   legislativeEffectiveness: {
-    score: 43,
-    components: [
-      {
-        label: "Legislative leadership",
-        weight: 0.25,
-        score: 33.5,
-        detail: "PageRank leadership 33/100",
-      },
-    ],
     facts: { billsByStage: [58, 3, 0, 4, 0], bills: 65, resolutions: 6 },
   },
 };
@@ -202,7 +168,7 @@ const recommit: KeyVote = {
   },
 };
 
-function renderCard(cardBreakdown: RepresentationScoreBreakdown = breakdown) {
+function renderCard(cardBreakdown: MemberBreakdown = breakdown) {
   // Inside <main>, as the profile page mounts it.
   return render(
     <main>
@@ -237,7 +203,7 @@ beforeEach(() => {
 });
 
 describe("MemberScorecard", () => {
-  it("states each score's evidence without anything to expand", async () => {
+  it("states each figure's evidence without anything to expand", async () => {
     renderCard();
     expect(screen.getByRole("heading", { level: 1, name: "Jordan Hale" })).toBeInTheDocument();
     expect(
@@ -278,7 +244,7 @@ describe("MemberScorecard", () => {
     renderCard({
       ...breakdown,
       fundingIndependence: { ...fi, facts: { ...fi.facts, smallDonorShare: null } },
-    } as RepresentationScoreBreakdown);
+    } as MemberBreakdown);
     expect(
       screen.getByText(/The campaign itemizes every gift, so its filings can.t say how much came/)
     ).toBeInTheDocument();
@@ -295,7 +261,7 @@ describe("MemberScorecard", () => {
           shown: { pacShare: "under 1%", smallDonorShare: "20%", smallDonorExpectedShare: "6%" },
         },
       },
-    } as RepresentationScoreBreakdown);
+    } as MemberBreakdown);
     expect(
       screen.getByText(
         /Under 1% of \$1\.2M in contributions came from PACs\. 20% came from donors giving \$200 or less; the House median is 6%\./
@@ -325,7 +291,7 @@ describe("MemberScorecard", () => {
     );
   });
 
-  it("lists the breaks the score counts, and the flank's apart, from the breakdown", async () => {
+  it("lists the breaks counted, and the flank's apart, from the breakdown", async () => {
     const counted = {
       ...breakdown,
       constituentAlignment: {
@@ -362,7 +328,7 @@ describe("MemberScorecard", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/Each bill or nomination counts once/)).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: "H.R. 8800" })).toHaveLength(2);
-    // Served with the score: nothing to fetch.
+    // Served with the figures: nothing to fetch.
     expect(fetchRepVotes).not.toHaveBeenCalled();
   });
 
@@ -651,7 +617,7 @@ describe("MemberScorecard", () => {
         ...breakdown.legislativeEffectiveness,
         finding: "Of 65 bills sponsored this Congress, 4 passed the House; none has become law.",
       },
-    } as RepresentationScoreBreakdown;
+    } as MemberBreakdown;
     renderCard(withFindings);
     for (const [id, dimension] of [
       ["funding-independence", "fundingIndependence"],
@@ -662,11 +628,8 @@ describe("MemberScorecard", () => {
       const finding = within(column).getByText(withFindings[dimension].finding!);
       // The box's line, right under its title, before the evidence.
       expect(finding.previousElementSibling?.tagName).toMatch(/^H\d$/);
-      // No score disclosure and no component bars (redesign 2026-10).
+      // No score disclosure (redesign 2026-10).
       expect(within(column).queryByText("How this is computed")).not.toBeInTheDocument();
-      expect(
-        within(column).queryByText(withFindings[dimension].components[0].label)
-      ).not.toBeInTheDocument();
       expect(within(column).queryByText(/out of 100/)).not.toBeInTheDocument();
     }
     // The figures the findings leave out are still on the page.
@@ -691,11 +654,8 @@ describe("MemberScorecard", () => {
     await user.click(screen.getByRole("link", { name: "Methods, data & citation" }));
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     const section = document.getElementById("methods")!;
-    // Sources and periods, not component scores.
+    // Sources and periods.
     expect(within(section).getAllByText("Source")[0]).toBeVisible();
-    expect(
-      within(section).queryByText(breakdown.constituentAlignment.components[0].detail)
-    ).not.toBeInTheDocument();
     expect(
       within(section).getByRole("link", { name: /Every vote this Congress, as a spreadsheet/ })
     ).toHaveAttribute("href", "/api/public/v1/representatives/jordan-hale/votes.csv");

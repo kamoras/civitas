@@ -22,13 +22,7 @@ function member(id: string, name: string, state: string, party: "D" | "R"): Sena
     name,
     state,
     party,
-    representationScore: {
-      overall: 60,
-      fundingIndependence: 50,
-      constituentAlignment: 70,
-      legislativeEffectiveness: 40,
-      fundingDiversity: 55,
-    },
+    representationScore: { confidence: {}, held: null, thinData: [] },
     scoredOn: "2026-10-16",
     algorithmVersion: "v6.35",
     funding: { pacSharePct: 10, totalFromPacs: 1000, totalRaised: 10000 },
@@ -91,7 +85,7 @@ describe("compare: citable", () => {
     expect(await screen.findAllByText("Updated 2026-10-16 · v6.35")).toHaveLength(2);
     expect(screen.getByRole("heading", { name: "Cite this comparison" })).toBeInTheDocument();
     expect(
-      screen.getByText(/Member One and Member Two compared, scoring method v6\.35/)
+      screen.getByText(/Member One and Member Two compared, method v6\.35/)
     ).toBeInTheDocument();
   });
 });
