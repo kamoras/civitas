@@ -56,7 +56,8 @@ function names(ids: string[], byId: Map<string, CourtJustice>): string {
  * The latest decisions, each with its lineup: one cell per sitting justice
  * in Martin-Quinn order, filled for the majority and outlined for a
  * dissent, the three letters of each surname under it; then the same in
- * words. Paginated by URL (`?page=`), so every page is a link that works
+ * words. A case whose votes no source has entered says so in their place.
+ * Paginated by URL (`?page=`), so every page is a link that works
  * without JavaScript.
  */
 export default function RecentDecisions({
@@ -86,40 +87,48 @@ export default function RecentDecisions({
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <h4 className={TYPE.boxTitle}>{d.name}</h4>
                 <span className="font-mono text-small tabular-nums text-ink-lo">
-                  {splitLabel(d.split)}
-                  {d.unanimous ? " · unanimous" : ""}
-                  {date ? ` · ${date}` : ""}
+                  {[d.split && splitLabel(d.split), d.unanimous && "unanimous", date]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
               </div>
-              <div aria-hidden="true" className="flex gap-1">
-                {justices.map((j) => {
-                  const side = majority.has(j.id) ? "maj" : minority.has(j.id) ? "min" : "none";
-                  return (
-                    // Cells share the row and shrink with it (to the
-                    // screen at 200% text), up to the old 2.5rem each.
-                    <span
-                      key={j.id}
-                      className="flex min-w-0 max-w-10 flex-1 basis-0 flex-col items-center gap-0.5"
-                    >
+              {d.split && (
+                <div aria-hidden="true" className="flex gap-1">
+                  {justices.map((j) => {
+                    const side = majority.has(j.id) ? "maj" : minority.has(j.id) ? "min" : "none";
+                    return (
+                      // Cells share the row and shrink with it (to the
+                      // screen at 200% text), up to the old 2.5rem each.
                       <span
-                        className={`h-4 w-full ${
-                          side === "maj"
-                            ? "bg-ink-hi"
-                            : side === "min"
-                              ? "border-2 border-signal-red"
-                              : "border border-dashed border-white/30"
-                        }`}
-                      />
-                      <span className="font-mono text-small text-ink-min">
-                        {surname(j).slice(0, 3)}
+                        key={j.id}
+                        className="flex min-w-0 max-w-10 flex-1 basis-0 flex-col items-center gap-0.5"
+                      >
+                        <span
+                          className={`h-4 w-full ${
+                            side === "maj"
+                              ? "bg-ink-hi"
+                              : side === "min"
+                                ? "border-2 border-signal-red"
+                                : "border border-dashed border-white/30"
+                          }`}
+                        />
+                        <span className="font-mono text-small text-ink-min">
+                          {surname(j).slice(0, 3)}
+                        </span>
                       </span>
-                    </span>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
               <p className="text-small leading-relaxed text-ink">
-                <span className="text-ink-lo">Majority:</span>{" "}
-                {names(d.majority, byId) || "none stored"}
+                {d.split ? (
+                  <>
+                    <span className="text-ink-lo">Majority:</span>{" "}
+                    {names(d.majority, byId) || "none stored"}
+                  </>
+                ) : (
+                  "Decided; no source has entered the justices' votes yet."
+                )}
                 {d.minority.length > 0 && (
                   <>
                     {" · "}

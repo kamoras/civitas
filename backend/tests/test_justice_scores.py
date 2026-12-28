@@ -14,6 +14,7 @@ import pytest
 from app.models import Justice
 from app.pipeline.analyze.justice_loyalty import Vote, estimates_by_justice, fit, label, president_on
 from app.pipeline.fetch.justice_records import fetch_scdb, fjc_appointments, scdb_president_votes
+from app.pipeline.fetch.justice_votes import CaseVotes
 from app.pipeline.justice_pipeline import (
     _appointers,
     _bundled_rows,
@@ -172,10 +173,11 @@ def test_the_run_reports_when_loyalty_was_not_measured(db_session):
     justice = {"id": "clarence_thomas", "name": "Clarence Thomas", "last_name": "Thomas"}
     with patch("app.pipeline.justice_pipeline.fetch_justice_list", AsyncMock(return_value=None)), \
          patch("app.pipeline.justice_pipeline.fetch_current_justices", AsyncMock(return_value=[justice])), \
-         patch("app.pipeline.justice_pipeline.fetch_case_votes", AsyncMock(return_value=[])), \
+         patch("app.pipeline.justice_pipeline.fetch_case_votes", AsyncMock(return_value=CaseVotes())), \
          patch("app.pipeline.justice_pipeline._measure_loyalty", AsyncMock(return_value=(None, "x could not be read"))):
         result = asyncio.run(run_justice_pipeline(db_session))
-    assert result == {"justices": 1, "votes": 0, "loyalty_unmeasured": "x could not be read", "positions_unread": False}
+    assert result == {"justices": 1, "votes": 0, "loyalty_unmeasured": "x could not be read", "positions_unread": False,
+                      "votes_unread": 0}
 
 
 def test_unmeasured_loyalty_names_every_source_that_was_down(db_session):
@@ -301,7 +303,7 @@ class TestCourtRosterChanges:
     @staticmethod
     def _run(db_session, listed):
         with patch("app.pipeline.justice_pipeline.fetch_justice_list", AsyncMock(return_value=listed)), \
-             patch("app.pipeline.justice_pipeline.fetch_case_votes", AsyncMock(return_value=[])), \
+             patch("app.pipeline.justice_pipeline.fetch_case_votes", AsyncMock(return_value=CaseVotes())), \
              patch("app.pipeline.justice_pipeline._measure_loyalty", AsyncMock(return_value=(None, "not read"))):
             return asyncio.run(run_justice_pipeline(db_session))
 

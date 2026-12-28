@@ -5,6 +5,19 @@ export function splitLabel(split: string): string {
   return split.replace("-", "–");
 }
 
+/** What a count of splits leaves out: "11 more decided cases of the 2025
+ *  term aren't counted: no source has entered their votes yet." Null when
+ *  it leaves out nothing. */
+export function awaitingVotesLine(court: Pick<Court, "lineups">): string | null {
+  const short = court.lineups.terms.filter((t) => t.awaitingVotes);
+  const n = short.reduce((sum, t) => sum + (t.awaitingVotes ?? 0), 0);
+  if (n === 0) return null;
+  const terms = termsPhrase(short.map((t) => t.term));
+  return `${n} more decided ${n === 1 ? "case" : "cases"} of ${terms} ${
+    n === 1 ? "isn't" : "aren't"
+  } counted: no source has entered ${n === 1 ? "its" : "their"} votes yet.`;
+}
+
 /** The terms a record covers, in words: "the 2025 term", "the 2023 to 2025
  *  terms" (consecutive), "the 2022 and 2025 terms", "the 2021, 2023 and
  *  2025 terms". Never "the last four terms": a window can include a term
@@ -98,7 +111,9 @@ export function courtLead(
   return {
     figure: `${r.unanimousPct}%`,
     headline: `of the Court's decisions in ${terms} were unanimous.`,
-    detail: `${r.unanimous} of ${r.cases} orally argued cases had no dissent. ${r.oneVote} ${
+    detail: `${r.unanimous} of ${r.cases} orally argued cases${
+      r.awaitingVotes ? " with votes on record" : ""
+    } had no dissent. ${r.oneVote} ${
       r.oneVote === 1 ? "was" : "were"
     } decided by a single vote (${r.oneVotePct}%).`,
   };

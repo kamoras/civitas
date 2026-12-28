@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.contact import BOT_USER_AGENT
 from app.http_client import make_async_client
-from app.models import Justice, JusticeAppointment, President
+from app.models import Justice, JusticeAppointment, JusticeVote, President
 from app.pipeline.analyze.justice_analyzer import analyze_justice_votes
 from app.pipeline.analyze.justice_loyalty import Estimate, Vote, estimates_by_justice, label, president_on
 from app.pipeline.fetch.justice_records import RECENT_TERMS, fetch_fjc, fetch_martin_quinn, fetch_scdb
@@ -39,6 +39,10 @@ logger = logging.getLogger(__name__)
 # the Supreme Court Database's lead parties from 2015 on.
 _BUNDLE = Path(__file__).resolve().parents[1] / "data" / "justice_president_votes_1937_2014.csv.gz"
 _BUNDLE_LAST_TERM = 2014
+
+# A vote record's fields (fetch_case_votes), each a JusticeVote column.
+_VOTE_FIELDS = ("case_id", "case_name", "case_term", "decided_date", "justice_id", "vote", "opinion_type",
+                "is_unanimous", "is_close", "majority_votes", "minority_votes")
 
 
 def _bundled_rows() -> dict[str, list[tuple[int, int, int]]]:
@@ -116,6 +120,14 @@ def scdb_vote_records(cases: list[list], justices: list[dict], terms: set[int]) 
             "majority_votes": maj, "minority_votes": mnr,
         })
     return out
+
+
+def stored_vote_records(db: Session, cases: set[str], terms: set[str]) -> list[dict]:
+    """The votes already stored for these cases and terms, in the record
+    shape fetch_case_votes gives: what stands for a case Oyez didn't answer
+    for, since the refresh replaces every vote a justice has."""
+    rows = db.query(JusticeVote).filter(JusticeVote.case_id.in_(cases) | JusticeVote.case_term.in_(terms)).all()
+    return [{k: getattr(v, k) for k in _VOTE_FIELDS} for v in rows]
 
 
 def _database_name(justice: dict, current: list[str]) -> str | None:
@@ -246,8 +258,11 @@ async def run_justice_pipeline(db: Session) -> dict:
         from_scdb = window & {c[3] for c in (measured or {}).get("cases") or []}
         all_votes = scdb_vote_records(measured["cases"], justices, from_scdb) if from_scdb else []
         rest = sorted(window - from_scdb, reverse=True)
+        unread = 0
         if rest:
-            all_votes += await fetch_case_votes(client, [str(t) for t in rest])
+            read = await fetch_case_votes(client, [str(t) for t in rest])
+            all_votes += read.votes + stored_vote_records(db, read.unread_cases, read.unread_terms)
+            unread = len(read.unread_cases) + len(read.unread_terms)
 
     case_votes, justice_votes = group_votes_by_case_and_justice(all_votes)
 
@@ -308,6 +323,8 @@ async def run_justice_pipeline(db: Session) -> dict:
             # The Martin-Quinn file couldn't be read: the stored positions
             # stand, and the run says so rather than going quietly stale.
             "positions_unread": measured is not None and measured["ideal"] is None,
+            # Cases and whole terms Oyez didn't answer for, twice each.
+            "votes_unread": unread,
             **({"retired": retired} if retired else {})}
 
 

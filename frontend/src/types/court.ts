@@ -51,11 +51,13 @@ export interface CourtDecision {
   name: string;
   term: string;
   decided: string | null;
-  majorityVotes: number;
-  minorityVotes: number;
+  /** Null, like `split` and `unanimous`, while no source has entered the
+   *  case's votes: the sides are then empty. */
+  majorityVotes: number | null;
+  minorityVotes: number | null;
   /** "6-3": majority votes, then minority. */
-  split: string;
-  unanimous: boolean;
+  split: string | null;
+  unanimous: boolean | null;
   majority: string[];
   minority: string[];
   /** Who wrote the opinion of the Court; null for a per curiam. */
@@ -105,9 +107,12 @@ export interface Court {
     oneVotePct: number | null;
     /** Terms with decided cases stored, oldest first. */
     terms: number[];
+    /** Cases decided but in none of these counts, their votes not entered
+     *  by any source yet; absent from an older API. */
+    awaitingVotes?: number;
   };
   /** The term in session by the calendar, and how many of its cases are
-   *  decided and stored (0 early in a term). */
+   *  decided, votes entered or not (0 early in a term). */
   currentTerm: { term: number; decided: number };
   agreement: CourtPair[];
   lineups: {
@@ -116,6 +121,8 @@ export interface Court {
     terms: {
       term: number;
       cases: number;
+      /** The term's cases decided but not counted here (as in `record`). */
+      awaitingVotes?: number;
       counts: Record<string, number>;
       /** Each split's width, percent of the term's cases (the API's). */
       shares?: Record<string, number>;

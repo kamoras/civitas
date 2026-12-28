@@ -16,6 +16,7 @@ from app.main import app
 from app.models import ExploreDocument, Justice, JusticeVote
 from app.pipeline import justice_pipeline
 from app.pipeline.fetch import justice_records
+from app.pipeline.fetch.justice_votes import CaseVotes
 from app.services import court_service
 
 # Five made-up justices, left to right by their latest position.
@@ -105,8 +106,8 @@ def test_lineups_count_each_split_by_term_lopsided_first(db_session):
     assert c["lineups"]["splits"] == ["5-0", "4-1", "3-2"]
     terms = [{k: v for k, v in t.items() if k not in ("shares", "marks")} for t in c["lineups"]["terms"]]
     assert terms == [
-        {"term": 2023, "cases": 1, "counts": {"5-0": 1, "4-1": 0, "3-2": 0}},
-        {"term": 2024, "cases": 3, "counts": {"5-0": 1, "4-1": 1, "3-2": 1}},
+        {"term": 2023, "cases": 1, "counts": {"5-0": 1, "4-1": 0, "3-2": 0}, "awaitingVotes": 0},
+        {"term": 2024, "cases": 3, "counts": {"5-0": 1, "4-1": 1, "3-2": 1}, "awaitingVotes": 0},
     ]
     # Each segment's width and readout, from the API.
     later = c["lineups"]["terms"][1]
@@ -114,7 +115,8 @@ def test_lineups_count_each_split_by_term_lopsided_first(db_session):
     assert later["marks"][1] == {"id": "2024-4-1", "label": "4\u20131", "detail": "2024 term", "shown": "1 case",
                                  "context": "33% of the term's 3", "href": None}
     assert [m["id"] for m in c["lineups"]["terms"][0]["marks"]] == ["2023-5-0"]
-    assert c["record"] == {"cases": 4, "unanimous": 2, "oneVote": 1, "unanimousPct": 50, "oneVotePct": 25, "terms": [2023, 2024]}
+    assert c["record"] == {"cases": 4, "unanimous": 2, "oneVote": 1, "unanimousPct": 50, "oneVotePct": 25, "terms": [2023, 2024],
+                           "awaitingVotes": 0}
 
 
 def test_a_new_term_with_no_decisions_says_so(db_session, freeze_utcnow):
@@ -129,7 +131,8 @@ def test_a_new_term_with_no_decisions_says_so(db_session, freeze_utcnow):
 def test_nothing_stored_is_empty_never_a_made_up_figure(db_session):
     c = court_service.court(db_session)
     assert c["justices"] == [] and c["median"] == [] and c["mqTerm"] is None
-    assert c["record"] == {"cases": 0, "unanimous": 0, "oneVote": 0, "unanimousPct": None, "oneVotePct": None, "terms": []}
+    assert c["record"] == {"cases": 0, "unanimous": 0, "oneVote": 0, "unanimousPct": None, "oneVotePct": None, "terms": [],
+                           "awaitingVotes": 0}
     assert c["decisions"]["decisions"] == [] and c["agreement"] == []
 
 
@@ -151,6 +154,60 @@ def test_decisions_name_the_lineup_and_link_their_sources(db_session):
     [older] = _get(db_session, "/api/court/decisions?per_page=1&page=2").json()["decisions"]
     assert older["links"] == {"oyez": None, "opinion": None, "explore": None}
     assert older["name"] == "A V. B" and older["unanimous"] is True
+
+
+def _opinion(db, case_id, decided, name="Trump v. Slaughter", author="Middle", url="https://www.supremecourt.gov/opinions/25pdf/x.pdf"):
+    db.add(ExploreDocument(doc_type="Supreme Court Opinion", source="supremecourt.gov", title=f"{name} (No. 25-332)",
+                           date=decided, url=url, external_id=case_id, politician_name=author))
+    db.commit()
+
+
+def test_a_decision_with_no_votes_entered_is_listed_but_in_no_count(db_session):
+    """Oyez had no votes for 12 decided cases on 2026-12-28, and the page
+    said nothing of them."""
+    _seat(db_session)
+    _case(db_session, "scotus-2025-24-1", 2025, "2026-06-01", ALL)
+    before = court_service.court(db_session)
+    _opinion(db_session, "scotus-2025-25-332", "2026-06-29")
+    _opinion(db_session, "scotus-2025-24-1", "2026-06-01")  # its votes are in
+    _opinion(db_session, "scotus-2025-24-38", "2026-06-30",  # decided in another's opinion
+             url="https://www.supremecourt.gov/docket/docketfiles/html/public/24-38.html")
+    _opinion(db_session, "scotus-2025-25-51", "2026-01-26", author=None)  # an unargued per curiam
+    c = court_service.court(db_session)
+    assert c["decisions"]["total"] == 2
+    d = c["decisions"]["decisions"][0]
+    assert d["name"] == "Trump v. Slaughter" and d["decided"] == "2026-06-29" and d["author"] == "middle"
+    assert d["split"] is None and d["unanimous"] is None and d["majority"] == d["minority"] == []
+    assert d["links"]["opinion"] and d["links"]["oyez"].endswith("/2025/25-332")
+    assert c["record"] == {**before["record"], "awaitingVotes": 1}
+    assert c["agreement"] == before["agreement"]
+    [term] = c["lineups"]["terms"]
+    assert term["cases"] == 1 and term["awaitingVotes"] == 1
+    assert court_service.decisions(db_session, term="2024")["total"] == 0
+
+
+def test_a_term_the_database_covers_has_nothing_awaiting_votes(db_session):
+    _seat(db_session)
+    db_session.query(Justice).update({"loyalty_through_term": 2025})
+    _opinion(db_session, "scotus-2025-25-332", "2026-06-29")
+    assert court_service.decisions(db_session)["total"] == 0
+
+
+def test_a_case_oyez_doesnt_answer_for_keeps_its_stored_votes(db_session):
+    _seat(db_session, seats=[("j1", 0.0)])
+    _case(db_session, "scotus-2025-24-568", 2025, "2026-01-14", ["j1"], author="j1", name="Bost v. Illinois")
+    _case(db_session, "scotus-2025-24-1", 2025, "2026-01-15", ["j1"])  # read, and no longer decided there
+    listed = [{"identifier": "j1", "name": "J One", "last_name": "One",
+               "roles": [{"date_start": 1, "date_end": 0, "role_title": "Associate Justice"}]}]
+    read = CaseVotes(unread_cases={"scotus-2025-24-568"})
+    with patch.object(justice_pipeline, "fetch_justice_list", AsyncMock(return_value=listed)), \
+         patch.object(justice_pipeline, "fetch_case_votes", AsyncMock(return_value=read)), \
+         patch.object(justice_pipeline, "fetch_fjc", AsyncMock(return_value=None)), \
+         patch.object(justice_pipeline, "_measure_loyalty", AsyncMock(return_value=(None, "x"))):
+        result = asyncio.run(justice_pipeline.run_justice_pipeline(db_session))
+    assert result["votes_unread"] == 1
+    [v] = db_session.query(JusticeVote).all()
+    assert (v.case_id, v.case_name, v.opinion_type) == ("scotus-2025-24-568", "Bost v. Illinois", "majority")
 
 
 def test_a_docket_page_is_not_called_an_opinion(db_session):
@@ -207,7 +264,7 @@ def test_an_unread_martin_quinn_file_is_reported(db_session):
     listed = [{"identifier": "j1", "name": "J One", "last_name": "One",
                "roles": [{"date_start": 1, "date_end": 0, "role_title": "Associate Justice"}]}]
     with patch.object(justice_pipeline, "fetch_justice_list", AsyncMock(return_value=listed)), \
-         patch.object(justice_pipeline, "fetch_case_votes", AsyncMock(return_value=[])), \
+         patch.object(justice_pipeline, "fetch_case_votes", AsyncMock(return_value=CaseVotes())), \
          patch.object(justice_pipeline, "_measure_loyalty", AsyncMock(return_value=(measured, None))):
         result = asyncio.run(justice_pipeline.run_justice_pipeline(db_session))
     assert result["positions_unread"] is True

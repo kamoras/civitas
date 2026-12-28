@@ -11,10 +11,11 @@ the frontend only words and draws them.
 
 import json
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date, timedelta
 
-from sqlalchemy.orm import Session
+from sqlalchemy import func
+from sqlalchemy.orm import Session, load_only
 
 from app import data_refresh
 from app.models import ExploreDocument, Justice, JusticeVote
@@ -126,6 +127,50 @@ def _cases(votes: list[JusticeVote]) -> dict[str, dict]:
     return cases
 
 
+# An opinion's id in Explore (supreme_court.fetch_scotus_cases).
+_OPINION_ID = re.compile(r"^scotus-(\d{4})-")
+
+
+def _awaiting_votes(db: Session, recorded: set[str]) -> list[dict]:
+    """The decided cases whose votes no source has entered yet: the signed
+    opinions Explore holds that no stored vote names, in the terms after the
+    Supreme Court Database's (it has every argued case of a term it covers).
+    Oyez enters votes case by case and can be months behind: on 2026-12-28 it
+    had none for 12 of the 58 argued cases decided in 2026, Trump v.
+    Slaughter among them, and the page left them out without a word. They
+    are listed with no lineup and counted apart: never in a split, a share or
+    an agreement rate.
+
+    Signed, because this is a record of argued cases and nothing stored says
+    which were argued: the Court signs its opinion in an argued case, and
+    nearly every unsigned one (per curiam) decides an application or a
+    petition without argument."""
+    through = db.query(func.max(Justice.loyalty_through_term)).scalar() or 0
+    justices = {j.name: j.id for j in db.query(Justice).options(load_only(Justice.id, Justice.name))}
+    # A docket's letter is "25A312" at the Court and "25a312" at Oyez.
+    have = {case_id.lower() for case_id in recorded}
+    docs = db.query(ExploreDocument).options(load_only(
+        ExploreDocument.external_id, ExploreDocument.title, ExploreDocument.date, ExploreDocument.politician_name,
+    )).filter(
+        ExploreDocument.doc_type == "Supreme Court Opinion",
+        # The Court's posted opinion, not a docket page: a companion case
+        # decided in another's opinion has only the latter.
+        ExploreDocument.url.contains("/opinions/"),
+        ExploreDocument.politician_name != "",
+    )
+    out = []
+    for d in docs:
+        m = _OPINION_ID.match(d.external_id or "")
+        if not m or int(m[1]) <= through or d.external_id.lower() in have:
+            continue
+        out.append({
+            "caseId": d.external_id, "name": _case_name(d.title, d), "term": m[1], "decided": d.date,
+            "majorityVotes": None, "minorityVotes": None, "majority": [], "minority": [],
+            "author": justices.get(d.politician_name or ""), "split": None, "unanimous": None,
+        })
+    return out
+
+
 def _page(items: list, page: int, per_page: int) -> tuple[list, int, int]:
     per_page = max(1, min(per_page, MAX_PER_PAGE))
     page = max(1, page)
@@ -138,11 +183,12 @@ def _newest_first(cases: list[dict]) -> list[dict]:
 
 
 def decisions(db: Session, page: int = 1, per_page: int = 10, term: str | None = None) -> dict:
-    """Decisions newest first, each with its lineup and its sources."""
-    q = db.query(JusticeVote)
-    if term:
-        q = q.filter(JusticeVote.case_term == term)
-    cases = _newest_first(list(_cases(q.all()).values()))
+    """Decisions newest first, each with its sources and its lineup, or a
+    null split while its votes aren't recorded (_awaiting_votes)."""
+    recorded = _cases(db.query(JusticeVote).all())
+    cases = _newest_first([
+        c for c in [*recorded.values(), *_awaiting_votes(db, set(recorded))] if not term or c["term"] == term
+    ])
     shown, page, per_page = _page(cases, page, per_page)
     docs = _documents(db, {c["caseId"] for c in shown})
     for c in shown:
@@ -192,9 +238,10 @@ def _agreement(sitting: list[str], cases: dict[str, dict]) -> list[dict]:
     ]
 
 
-def _lineups(cases: dict[str, dict]) -> dict:
+def _lineups(cases: dict[str, dict], awaiting: Counter) -> dict:
     """How the Court split, term by term: the splits in order, and each
-    term's count of each."""
+    term's count of each, with how many more were decided whose votes
+    aren't recorded."""
     by_term: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     splits: set[tuple[int, int]] = set()
     for c in cases.values():
@@ -206,7 +253,8 @@ def _lineups(cases: dict[str, dict]) -> dict:
         if not t.isdigit():
             continue
         cases = sum(counts.values())
-        row = {"term": int(t), "cases": cases, "counts": {s: counts.get(s, 0) for s in order}}
+        row = {"term": int(t), "cases": cases, "awaitingVotes": awaiting[t],
+               "counts": {s: counts.get(s, 0) for s in order}}
         # Each segment's width (percent of the term's cases) and readout,
         # so the page divides nothing.
         row["shares"] = {s: round(100 * n / cases, 2) for s, n in row["counts"].items()}
@@ -245,6 +293,7 @@ def court(db: Session, recent: int = 10) -> dict:
     sitting = [r["id"] for r in rows]
     all_votes = db.query(JusticeVote).all()
     cases = _cases(all_votes)
+    awaiting = Counter(c["term"] for c in _awaiting_votes(db, set(cases)))
     terms = sorted({int(c["term"]) for c in cases.values() if c["term"].isdigit()})
     unanimous = sum(1 for c in cases.values() if c["unanimous"])
     one_vote = sum(1 for c in cases.values() if c["majorityVotes"] - c["minorityVotes"] == 1)
@@ -258,10 +307,13 @@ def court(db: Session, recent: int = 10) -> dict:
             "unanimousPct": round(unanimous / len(cases) * 100) if cases else None,
             "oneVotePct": round(one_vote / len(cases) * 100) if cases else None,
             "terms": terms,
+            # Decided, but in none of the counts here: no votes recorded yet.
+            "awaitingVotes": awaiting.total(),
         },
-        "currentTerm": {"term": now, "decided": sum(1 for c in cases.values() if c["term"] == str(now))},
+        "currentTerm": {"term": now,
+                        "decided": sum(1 for c in cases.values() if c["term"] == str(now)) + awaiting[str(now)]},
         "agreement": _agreement(sitting, cases),
-        "lineups": _lineups(cases),
+        "lineups": _lineups(cases, awaiting),
         "decisions": decisions(db, 1, recent),
         "appointerFinding": appointer_finding(),
     }
