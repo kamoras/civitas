@@ -14,6 +14,16 @@ export function yearSummary(review: Pick<YearReview, "status" | "sentence">): st
   return [review.status, review.sentence].filter(Boolean).join(" ");
 }
 
+/** The year "The year" opens (backend latest_year), or null before any. */
+export async function fetchLatestYear(): Promise<number | null> {
+  const latest = await fetchRecord<{ year: number | null }>(
+    `${BACKEND}/api/year`,
+    { next: { revalidate: 300 } },
+    "year"
+  );
+  return latest?.year ?? null;
+}
+
 /** A year's page, or null when no day of it is on record. An outage throws
  *  (fetchRecord), so a shared link isn't answered with a 404. */
 export async function fetchYear(segment: string): Promise<YearReview | null> {

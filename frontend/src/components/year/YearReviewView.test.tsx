@@ -15,7 +15,7 @@ const row = (n: number): YearReviewRow => ({
 
 const review: YearReview = {
   year: 2026,
-  title: "Congress and elections in 2026",
+  title: "US politics in 2026",
   finished: false,
   throughDay: "2026-12-28",
   status: "The year so far, through December 28, 2026.",

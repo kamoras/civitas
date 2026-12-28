@@ -1,4 +1,4 @@
-"""A year of Congress and its election (/year/{year}, services/year_review.py)."""
+"""A year of US politics (/year/{year}, services/year_review.py)."""
 
 import json
 from datetime import date
@@ -8,7 +8,18 @@ from fastapi.testclient import TestClient
 
 from app.database import get_db
 from app.main import app
-from app.models import CongressDay, CongressEvent, ElectionArchive, Nomination, RaceCertification, RollCall
+from app.models import (
+    CongressDay,
+    CongressEvent,
+    ElectionArchive,
+    ExploreDocument,
+    MonitorUpdate,
+    NationalMonitor,
+    Nomination,
+    RaceCertification,
+    RollCall,
+    TimelineEntry,
+)
 from app.services import congress_service, nomination_service, year_review
 
 
@@ -71,7 +82,7 @@ def _boxes(review):
 
 def test_only_the_years_own_days_are_counted(year):
     review = year_review.year_review(year, 2026)
-    assert (review["title"], review["finished"], review["status"]) == ("Congress and elections in 2026", True, None)
+    assert (review["title"], review["finished"], review["status"]) == ("US politics in 2026", True, None)
     boxes = _boxes(review)
     assert boxes["votes"]["figure"]["value"] == 5
     assert boxes["votes"]["dek"] == "The Senate took 3 and the House 2."
@@ -96,7 +107,6 @@ def test_a_measure_both_chambers_voted_on_again_counts_once(year):
     year.commit()
     review = year_review.year_review(year, 2026)
     laws = _boxes(review)["laws"]
-    assert "passed 1 bill." in review["sentence"]  # the House's, voted on twice
     assert "2 measures passed both chambers" in json.dumps(laws)
     both, one = congress_service.passed_bills(year, date(2026, 1, 1), date(2026, 12, 31))
     assert [(b["billId"], b["date"]) for b in both] == [("HR.1", "2026-03-02"), ("HR.2", "2026-03-02")]
@@ -131,11 +141,12 @@ def test_an_uncertified_change_of_party_is_not_listed(year):
     assert "changed" not in boxes and "closest-races" not in boxes
 
 
-def test_a_year_with_no_general_election_is_congress_alone(year):
+def test_a_year_with_only_congress_on_record_is_congress_alone(year):
     review = year_review.year_review(year, 2025)
-    assert review["title"] == "Congress in 2025"
+    assert review["title"] == "US politics in 2025"
     assert [g["id"] for g in review["groups"]] == ["congress"]
-    assert len(review["tiles"]) == 2
+    assert review["tiles"] == [{"value": "1", "label": "Record votes"}]
+    assert review["sentence"] == "Congress took 1 record vote and 0 bills became law."
 
 
 def test_a_running_year_says_how_far_it_goes(year, today):
@@ -166,12 +177,78 @@ def test_nominations_wait_for_the_whole_record(year, monkeypatch):
     assert box["dek"].startswith("1 was to the judiciary. The Senate also confirmed 1 military nomination")
 
 
+def test_the_news_says_when_its_record_began(year):
+    areas = {"2026-04-27": ["FOREIGN_POLICY"], "2026-04-28": ["TRADE", "FOREIGN_POLICY"], "2027-01-02": ["TRADE"]}
+    year.add_all([TimelineEntry(date=d, title=d, policy_areas=json.dumps(a), source_url=d) for d, a in areas.items()])
+    monitors = [NationalMonitor(slug=s, title=s.title()) for s in ("quiet", "busy", "old")]
+    year.add_all(monitors)
+    year.flush()
+    for monitor, days in zip(monitors, (["2026-05-01"], ["2026-05-01", "2026-07-04"], ["2025-05-01"])):
+        year.add_all([MonitorUpdate(monitor_id=monitor.id, date=d, summary="s", source_url="u") for d in days])
+    year.commit()
+    boxes = _boxes(year_review.year_review(year, 2026))
+    assert boxes["subjects"]["figure"]["value"] == 2
+    assert "since April 27, 2026" in boxes["subjects"]["dek"]
+    assert [(r["label"], r["note"], r["href"]) for r in boxes["subjects"]["rows"]] == [
+        ("Foreign policy", "2 days", None), ("Trade", "1 day", None)]
+    assert [(r["label"], r["note"]) for r in boxes["followed"]["rows"]] == [
+        ("Busy", "2 developments, the last on July 4, 2026"), ("Quiet", "1 development, the last on May 1, 2026")]
+    # The next year's record was whole from its first day.
+    assert "since" not in _boxes(year_review.year_review(year, 2027))["subjects"]["dek"]
+
+
+def _document(doc_type, day, title):
+    return ExploreDocument(doc_type=doc_type, source="Federal Register", title=title, date=day,
+                           external_id=f"fr-{day}-{title[:8]}")
+
+
+def test_the_president_and_the_agencies_are_counted_from_the_register(year):
+    year.add_all([
+        _document("Executive Order", "2025-05-01", "EO 14300: Before"),
+        _document("Executive Order", "2026-02-03", "EO 14400: Naming a Thing"),
+        _document("Final Rule", "2026-04-02", "A rule"), _document("Final Rule", "2026-04-03", "Another"),
+    ])
+    year.commit()
+    review = year_review.year_review(year, 2026)
+    boxes = _boxes(review)
+    assert boxes["orders"]["figure"]["value"] == 1 and "since" not in boxes["orders"]["dek"]
+    assert (boxes["orders"]["rows"][0]["label"], boxes["orders"]["rows"][0]["text"]) == (
+        "Executive Order 14400", "Naming a Thing")
+    assert boxes["final-rules"]["figure"]["value"] == 2
+    assert boxes["final-rules"]["dek"].endswith("counted since April 2, 2026.")
+    assert "proclamations" not in boxes  # none held: left out, not a zero
+    assert "The president signed 1 executive order." in review["sentence"]
+
+
+def test_the_court_is_counted_from_its_own_list(year):
+    def opinion(docket, day, listed=True):
+        return ExploreDocument(doc_type="Supreme Court Opinion", source="s", title=f"Case {docket} (No. {docket})", date=day,
+                               summary="The Court holds.", external_id=f"scotus-2025-{docket}",
+                               identifiers=json.dumps([f"scotusop:{docket}"] if listed else []))
+    year.add_all([opinion("24-1", "2026-06-30"), opinion("24-2", "2026-03-01"), opinion("24-3", "2025-12-10"),
+                  opinion("24-4", "2026-03-01", listed=False)])
+    year.commit()
+    review = year_review.year_review(year, 2026)
+    box = _boxes(review)["opinions"]
+    assert box["figure"]["value"] == 2
+    assert [(r["label"], r["text"], r["note"]) for r in box["rows"]] == [
+        ("Case 24-2", "The Court holds.", "March 1, 2026"), ("Case 24-1", "The Court holds.", "June 30, 2026")]
+    assert "The Supreme Court issued 2 opinions." in review["sentence"]
+
+
+@pytest.mark.parametrize("day, opens", [("2026-11-30", 2025), ("2026-12-01", 2026), ("2027-01-06", 2026)])
+def test_the_tab_opens_the_year_being_looked_back_on(year, today, day, opens):
+    today(day)
+    assert year_review.latest_year(year) == opens
+
+
 def test_the_route(year):
     app.dependency_overrides[get_db] = lambda: year
     try:
         client = TestClient(app)
         body = client.get("/api/year/2026").json()
         assert body["years"] == [2027, 2026, 2025]
+        assert client.get("/api/year").json() == {"year": 2026}
         assert client.get("/api/year/2024").status_code == 404
         assert client.get("/api/year/2028").status_code == 404
         assert client.get("/api/year/0").status_code == 422

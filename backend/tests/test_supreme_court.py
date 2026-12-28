@@ -187,6 +187,30 @@ async def test_a_decided_case_links_its_opinion_and_names_its_author():
 
     client = AsyncMock()
     client.get = AsyncMock(side_effect=get)
-    [doc] = await fetch_scotus_cases(client, terms=["2025"], justices=SITTING)
+    docs = await fetch_scotus_cases(client, terms=["2025"], justices=SITTING)
+    [doc] = [d for d in docs if d["external_id"] == "scotus-2025-24-43"]
     assert doc["url"].endswith("24-43_2b35.pdf") and doc["politician_name"] == "Brett M. Kavanaugh"
     assert doc["summary"].startswith("Title IX allows schools")
+
+
+@pytest.mark.asyncio
+async def test_an_opinion_oyez_has_not_marked_decided_is_kept_from_the_courts_list():
+    """The whole list is stored: one opinion through Oyez's case, the rest
+    from the Court's own row."""
+    decided = {**TestFetchScotusCases.SAMPLE_CASE, "docket_number": "24-43", "name": "Oyez's name"}
+
+    async def get(url, **kwargs):
+        if "slipopinion" in url:
+            return MagicMock(status_code=200, text=SLIP)
+        return MagicMock(status_code=200, json=lambda: [decided, {"docket_number": "26A388", "name": "Pending"}])
+
+    docs = await fetch_scotus_cases(AsyncMock(get=AsyncMock(side_effect=get)), terms=["2025"], justices=SITTING)
+    slips = parse_slip_opinions(SLIP)
+    assert {d["external_id"] for d in docs} == {f"scotus-2025-{docket}" for docket in slips}
+    assert len(docs) == len(slips)
+    by_id = {d["external_id"]: d for d in docs}
+    assert by_id["scotus-2025-24-43"]["title"] == "Oyez's name (No. 24-43)"
+    listed = by_id["scotus-2025-26A388"]
+    assert listed["title"] == f"{slips['26A388']['name']} (No. 26A388)" and slips["26A388"]["name"]
+    assert listed["url"].endswith(".pdf") and listed["date"] == slips["26A388"]["date"]
+    assert all(d["identifiers"] == [f"scotusop:{d['external_id'].removeprefix('scotus-2025-')}"] for d in docs)

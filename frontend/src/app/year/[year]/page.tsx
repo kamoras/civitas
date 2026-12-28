@@ -12,10 +12,7 @@ type Props = { params: Promise<{ year: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const review = await fetchYear((await params).year);
   if (!review)
-    return notFoundMetadata(
-      "Year not found",
-      "No day of this year is in Civitas's record of Congress."
-    );
+    return notFoundMetadata("Year not found", "No day of this year is in Civitas's record.");
   return pageMetadata({
     title: review.title,
     description: yearSummary(review),
@@ -25,7 +22,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   });
 }
 
-/** /year/{year}: a year of Congress and its federal election, in boxes. */
+/** /year/{year}: a year of US politics, in boxes. */
 export default async function YearPage({ params }: Props) {
   // Per request: the backend isn't reachable under `next build`.
   await connection();

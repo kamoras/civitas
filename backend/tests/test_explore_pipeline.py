@@ -893,6 +893,20 @@ class TestTheWholeRun:
             "https://supremecourt.gov/2.pdf", "Held in case 2.", "roberts",
         )
 
+    def test_an_opinion_from_the_courts_list_is_the_same_document_once_oyez_has_it(self, db_session):
+        """The Court writes the docket 25A312 and Oyez 25a312, and Oyez's
+        case adds what the Court's list doesn't say."""
+        listed = {**_case(1, url="https://supremecourt.gov/1.pdf"), "external_id": "scotus-2025-25A312",
+                  "identifiers": ["scotusop:25A312"]}
+        self._seed(db_session)
+        self._night(db_session, fetch_scotus_cases=AsyncMock(return_value=[listed]))
+        fuller = {**listed, "external_id": "scotus-2025-25a312", "body": "Question Presented: whether. Opinion."}
+        result = self._night(db_session, fetch_scotus_cases=AsyncMock(return_value=[fuller]))
+        assert result["new_documents"]["scotus"] == 0
+        opinion = db_session.query(ExploreDocument).filter_by(doc_type="Supreme Court Opinion").one()
+        assert (opinion.external_id, opinion.body) == ("scotus-2025-25A312", fuller["body"])
+        assert opinion.identifiers == '["scotusop:25A312"]'
+
     @pytest.mark.parametrize("source, counted", [
         ("fetch_crec_packages", None),
         ("fetch_recent_presidential_actions", "presidential"),

@@ -3,7 +3,8 @@ import type { StatFigure } from "./figure";
 /** GET /api/year/{year} (backend services/year_review.py). Every line and
  *  figure is the backend's; the page only draws them. */
 export interface YearReviewRow {
-  href: string;
+  /** Null for a row that is only a count. */
+  href: string | null;
   label: string;
   text: string;
   note: string;

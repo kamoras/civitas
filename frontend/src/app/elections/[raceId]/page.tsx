@@ -148,7 +148,7 @@ async function ArchivePage({
               Every archived election →
             </Link>{" "}
             <Link href={yearHref(cycle)} className="text-ink-hi underline">
-              Congress and elections in {cycle} →
+              US politics in {cycle} →
             </Link>
           </PageMasthead>
           <CycleArchive

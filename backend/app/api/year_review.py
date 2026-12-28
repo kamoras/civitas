@@ -1,4 +1,4 @@
-"""A year of Congress and its election (/year/{year}, services/year_review.py)."""
+"""A year of US politics (/year/{year}, services/year_review.py)."""
 
 from datetime import date
 
@@ -15,6 +15,12 @@ router = APIRouter(prefix="/year")
 # changes a few times a day; a finished one only when a late certification
 # or correction lands.
 _TTL_S = 3600
+
+
+@router.get("")
+def latest(db: Session = Depends(get_db)) -> JSONResponse:
+    """The year the Action Center's "The year" tab opens."""
+    return cached_json({"year": year_review.latest_year(db)}, max_age=_TTL_S)
 
 
 @router.get("/{year}")

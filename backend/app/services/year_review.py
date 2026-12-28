@@ -1,37 +1,59 @@
-"""A year of Congress and its federal election, in boxes (/year/2026).
+"""A year of US politics in boxes (/year/2026, the Action Center's "The
+year"): the news Civitas captured, Congress, the president and the agencies,
+the Supreme Court and the year's federal election.
 
-Every figure is counted here from rows the site already holds: the Daily
-Digest and roll calls (congress_service), Congress.gov's list of laws, the
-nominations and the election archive. Every line is a fixed template around
-those counts, or the source's own words; nothing is generated. No member is
-ranked or named as a best or a worst (AGENTS.md section 3): a "closest" list
-orders votes and races, by one figure the box states.
+Every figure is counted here from rows the site already holds: the Action
+Center's stories, archive and monitors; the Daily Digest and roll calls
+(congress_service), Congress.gov's list of laws and the nominations; the
+Federal Register's documents and the Court's opinions in Explore; the election
+archive. Every line is a fixed template around those counts, or the source's
+own words (a headline is its newsroom's); nothing is generated. No person is
+ranked or named as a best or a worst (AGENTS.md section 3): a list orders
+votes, races, cases or stories, by one figure the box states.
 
-A part the site holds nothing for is left out, never shown as zero: an odd
-year has no general election, and a year before the record began is a 404.
+Nothing here names a year, so each year fills its own page in. A part the
+site holds nothing for is left out, never shown as zero: an odd year has no
+general election, and a year before the record began is a 404. A record that
+began during the year says from which day it counts (_since).
 """
 
+import json
 from collections import Counter
 from datetime import date
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.api.election_archive import archived_record
 from app.config import settings
-from app.models import CongressDay, Nomination, RollCall
+from app.models import (
+    CongressDay,
+    ExploreDocument,
+    MonitorUpdate,
+    NationalMonitor,
+    Nomination,
+    RollCall,
+    TimelineEntry,
+)
 from app.pipeline.congress_activity import eastern_today
 from app.pipeline.fetch.congress import congress_of_date
+from app.pipeline.fetch.supreme_court import OPINION_NAMESPACE
 from app.readout import seat_name
 from app.services import congress_service as cs
 from app.services import nomination_service
 from app.services.bill_journey import long_date
+from app.services.explore_keys import public_key
 from app.state_names import STATE_NAMES
+from app.timeline_entries import without_repeat_leads
 
 _CHAMBER = {"senate": "Senate", "house": "House"}
 # How many of an ordered list a box shows.
 LISTED = 5
 _CONGRESS_SOURCE = "Congressional Record (Daily Digest), senate.gov, clerk.house.gov, Congress.gov"
 _ELECTION_SOURCE = "Each state's election office, as archived by Civitas"
+_NEWS_SOURCE = "The newsrooms each story credits, as collected by the Action Center"
+_EXECUTIVE_SOURCE = "Federal Register"
+_COURT_SOURCE = "Supreme Court of the United States"
 
 
 def _n(n: int, one: str, many: str | None = None) -> str:
@@ -48,6 +70,131 @@ def _box(box_id: str, kicker: str, title: str, dek: str, *, value: int | None = 
         "rows": rows or [], "more": more,
     }
 
+
+def _since(first: str | None, year: int) -> str | None:
+    """The day a count for `year` starts from, when its record began during
+    the year ("since April 27, 2026"); None when it holds the whole year."""
+    return f"since {long_date(first)}" if first and first > f"{year}-01-01" else None
+
+
+# ── The news ──────────────────────────────────────────────────────
+
+def _news_boxes(db: Session, year: int, start: str, end: str) -> list[dict]:
+    entries = without_repeat_leads(
+        db.query(TimelineEntry).filter(TimelineEntry.date >= start, TimelineEntry.date <= end)
+        .order_by(TimelineEntry.date).all())
+    since = _since(db.query(func.min(TimelineEntry.date)).scalar(), year)
+    areas = Counter(a for e in entries for a in json.loads(e.policy_areas or "[]"))
+    followed = (
+        db.query(NationalMonitor.slug, NationalMonitor.title, func.count(MonitorUpdate.id), func.max(MonitorUpdate.date))
+        .join(MonitorUpdate, MonitorUpdate.monitor_id == NationalMonitor.id)
+        .filter(MonitorUpdate.date >= start, MonitorUpdate.date <= end)
+        .group_by(NationalMonitor.id)
+        .order_by(func.count(MonitorUpdate.id).desc(), NationalMonitor.title).all())
+    boxes = [
+        _box("subjects", "Top stories", "What led the news",
+             f"The subjects of each day's top story{f', {since}' if since else ''}. A story can have several, or none.",
+             value=len(entries), caption="days with a top story",
+             href=f"/action?tab=timeline&year={year}", link="Every day's top story",
+             rows=[{"href": None, "label": area.replace("_", " ").capitalize(), "text": "", "note": _n(n, "day")}
+                   for area, n in sorted(areas.items(), key=lambda kv: (-kv[1], kv[0]))[:LISTED]]) if entries else None,
+        _box("followed", "Ongoing stories", "The stories with the most developments",
+             "Stories the Action Center followed over time, by how many developments each had in the year.",
+             value=len(followed), caption="story followed" if len(followed) == 1 else "stories followed",
+             rows=[{"href": f"/action?tab=monitors&monitor={slug}", "label": title, "text": "",
+                    "note": f"{_n(n, 'development')}, the last on {long_date(last)}"}
+                   for slug, title, n, last in followed[:LISTED]]) if followed else None,
+    ]
+    return [b for b in boxes if b]
+
+
+# ── The president and the agencies ────────────────────────────────
+
+def _document_row(doc: ExploreDocument) -> dict:
+    number, _, name = doc.title.partition(": ") if doc.title.startswith("EO ") else ("", "", doc.title)
+    return {
+        "href": f"/explore/{public_key(doc.external_id, doc.id)}",
+        "label": number.replace("EO", "Executive Order", 1) if number else name,
+        "text": name if number else "", "note": long_date(doc.date),
+    }
+
+
+def _documents(db: Session, doc_type: str, year: int, start: str, end: str) -> tuple[int, str | None]:
+    """How many documents of a type are dated in the year, and the day the
+    count starts from when Explore's record of the type began during it."""
+    q = db.query(ExploreDocument).filter(ExploreDocument.doc_type == doc_type)
+    count = q.filter(ExploreDocument.date >= start, ExploreDocument.date <= end).count()
+    return count, _since(q.with_entities(func.min(ExploreDocument.date)).scalar(), year)
+
+
+def _executive_boxes(db: Session, year: int, start: str, end: str) -> list[dict]:
+    held = {t: _documents(db, t, year, start, end)
+            for t in ("Executive Order", "Proclamation", "Presidential Memorandum", "Final Rule", "Proposed Rule")}
+
+    def simple(box_id: str, doc_type: str, kicker: str, title: str, line: str, caption: str) -> dict | None:
+        n, since = held[doc_type]
+        return _box(box_id, kicker, title, f"{line}{f', counted {since}' if since else ''}.",
+                    value=n, caption=caption if n == 1 else caption + "s") if n else None
+
+    orders, since = held["Executive Order"]
+    signed = db.query(ExploreDocument).filter(
+        ExploreDocument.doc_type == "Executive Order", ExploreDocument.date >= start, ExploreDocument.date <= end,
+    ).order_by(ExploreDocument.date, ExploreDocument.title).all() if orders else []
+    boxes = [
+        _box("orders", "Executive orders", "Orders the president signed",
+             f"Each as the Federal Register printed it, by the day it was signed{f', {since}' if since else ''}.",
+             value=orders, caption="executive order" if orders == 1 else "executive orders",
+             rows=[_document_row(d) for d in signed], more="every executive order") if orders else None,
+        simple("proclamations", "Proclamation", "Proclamations", "Proclamations the president signed",
+               "Observances, tariffs, public lands and other declarations", "proclamation"),
+        simple("memoranda", "Presidential Memorandum", "Memoranda", "Directions to the agencies",
+               "Presidential memoranda printed in the Federal Register", "memorandum"),
+        simple("final-rules", "Final Rule", "Final rules", "Rules the agencies finished",
+               "Final rules printed in the Federal Register", "final rule"),
+        simple("proposed-rules", "Proposed Rule", "Proposed rules", "Rules the agencies proposed",
+               "Proposed rules printed in the Federal Register", "proposed rule"),
+    ]
+    out = [b for b in boxes if b]
+    for b in out:
+        if b["id"] == "memoranda" and b["figure"]["value"] != 1:
+            b["figure"]["caption"] = "memoranda"
+    return out
+
+
+# ── The Supreme Court ─────────────────────────────────────────────
+
+def _opinions(db: Session, start: str, end: str) -> list[ExploreDocument]:
+    """The opinions on the Court's own list issued from start through end.
+    Not the cases with stored votes (services/court_service.py): those come from Oyez,
+    which posts some decisions' votes months late and some never."""
+    return db.query(ExploreDocument).filter(
+        ExploreDocument.doc_type == "Supreme Court Opinion",
+        ExploreDocument.identifiers.contains(f'"{OPINION_NAMESPACE}:'),
+        ExploreDocument.date >= start, ExploreDocument.date <= end,
+    ).order_by(ExploreDocument.date, ExploreDocument.title).all()
+
+
+def _opinion_row(doc: ExploreDocument) -> dict:
+    return {
+        "href": f"/explore/{public_key(doc.external_id, doc.id)}",
+        "label": doc.title.rpartition(" (No. ")[0] or doc.title, "text": doc.summary or "", "note": long_date(doc.date),
+    }
+
+
+def _court_boxes(opinions: list[ExploreDocument]) -> list[dict]:
+    if not opinions:
+        return []
+    return [_box(
+        "opinions", "Opinions", "What the Court decided",
+        "Every opinion on the Court's own list, signed or not, with its holding as the Court states it. Terms run "
+        "from October into the next summer, so a year holds parts of two.",
+        value=len(opinions), caption="opinion" if len(opinions) == 1 else "opinions",
+        href="/court", link="The Court's record",
+        rows=[_opinion_row(d) for d in opinions], more="every opinion and its holding",
+    )]
+
+
+# ── Congress ──────────────────────────────────────────────────────
 
 def _vote_row(rc: RollCall) -> dict:
     # The House's record often leaves the title to the bill it names.
@@ -213,6 +360,16 @@ def _election_boxes(record: dict) -> list[dict]:
     return [b for b in boxes if b]
 
 
+def _sentence(year_votes: int, laws: int, orders: dict | None, opinions: int) -> str:
+    """The year in one line a branch, for the masthead and the shared card."""
+    parts = [f"Congress took {_n(year_votes, 'record vote')} and {_n(laws, 'bill')} became law."]
+    if orders:
+        parts.append(f"The president signed {_n(orders['figure']['value'], 'executive order')}.")
+    if opinions:
+        parts.append(f"The Supreme Court issued {_n(opinions, 'opinion')}.")
+    return " ".join(parts)
+
+
 def year_review(db: Session, year: int) -> dict | None:
     """The year's page, or None for a year with no day of Congress on record."""
     span = cs.record_span(db)
@@ -221,35 +378,58 @@ def year_review(db: Session, year: int) -> dict | None:
     end = min(year_end, today)
     if span is None or year_end < span[0] or start > span[1]:
         return None
+    first, last = start.isoformat(), end.isoformat()
     facts = cs.year_facts(db, start, end, LISTED)
     pending = sum(facts["totals"][c]["daysPending"] for c in cs.CHAMBERS)
     record = archived_record(db, year)
-    groups = [{"id": "congress", "label": "Congress", "source": _CONGRESS_SOURCE,
-               "boxes": _congress_boxes(db, year, end, facts)}]
-    if record is not None:
-        groups.append({"id": "elections", "label": "The election", "source": _ELECTION_SOURCE,
-                       "boxes": _election_boxes(record)})
-    subject = "Congress and elections" if record is not None else "Congress"
+    executive = _executive_boxes(db, year, first, last)
+    opinions = _opinions(db, first, last)
+    votes, laws = len(facts["votes"]), len(facts["becameLaw"])
+    orders = next((b for b in executive if b["id"] == "orders"), None)
+    groups = [
+        {"id": "news", "label": "In the news", "source": _NEWS_SOURCE, "boxes": _news_boxes(db, year, first, last)},
+        {"id": "congress", "label": "Congress", "source": _CONGRESS_SOURCE,
+         "boxes": _congress_boxes(db, year, end, facts)},
+        {"id": "executive", "label": "The president and the agencies", "source": _EXECUTIVE_SOURCE,
+         "boxes": executive},
+        {"id": "court", "label": "The Supreme Court", "source": _COURT_SOURCE, "boxes": _court_boxes(opinions)},
+        {"id": "elections", "label": "The election", "source": _ELECTION_SOURCE,
+         "boxes": _election_boxes(record) if record is not None else []},
+    ]
     return {
         "year": year,
-        "title": f"{subject} in {year}",
+        "title": f"US politics in {year}",
         # Over once the calendar is and the last sitting's Digest is in:
         # until then its passed and confirmed measures are missing.
         "finished": today > year_end and not pending,
-        "throughDay": end.isoformat(),
+        "throughDay": last,
         "status": None if today > year_end and not pending else (
-            f"The year so far, through {long_date(end.isoformat())}." if today <= year_end else
+            f"The year so far, through {long_date(last)}." if today <= year_end else
             f"{_n(pending, 'session day')} still {'waits' if pending == 1 else 'wait'} for the Daily Digest, "
             "so these counts can still grow."),
-        "sentence": facts["sentence"],
-        "groups": groups,
+        "sentence": _sentence(votes, laws, orders, len(opinions)),
+        "groups": [g for g in groups if g["boxes"]],
         "months": facts["months"],
+        # The shared card's: one a branch, then more of Congress's while a
+        # branch has nothing on record.
         "tiles": [
-            {"value": f"{len(facts['votes']):,}", "label": "Record votes"},
-            {"value": f"{len(facts['becameLaw']):,}", "label": "Became law"},
-            *([{"value": f"{record['totals']['races']:,}", "label": "Federal races"}] if record is not None else []),
-        ],
+            {"value": f"{n:,}", "label": label} for n, label in (
+                (laws, "New laws"),
+                (orders["figure"]["value"] if orders else 0, "Executive orders"),
+                (len(opinions), "Supreme Court opinions"),
+                (votes, "Record votes"),
+            ) if n
+        ][:3],
     }
+
+
+def latest_year(db: Session) -> int | None:
+    """The year /year opens: the one just over, until its successor's last
+    month. In January "the year" is the one everybody is looking back on."""
+    years = review_years(db)
+    today = eastern_today()
+    wanted = today.year if today.month == 12 else today.year - 1
+    return wanted if wanted in years else (years[0] if years else None)
 
 
 def review_years(db: Session) -> list[int]:

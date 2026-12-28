@@ -20,10 +20,21 @@ function Rows({ rows }: { rows: YearReviewRow[] }) {
   return (
     <ul className="flex flex-col">
       {rows.map((r) => (
-        <li key={r.href} className="border-b border-white/[0.09] py-2 last:border-b-0">
-          <Link href={r.href} className={INLINE_LINK}>
-            {r.label}
-          </Link>
+        <li
+          key={`${r.href} ${r.label}`}
+          className="border-b border-white/[0.09] py-2 last:border-b-0"
+        >
+          {r.href === null ? (
+            <span className="text-body text-ink-hi">{r.label}</span>
+          ) : r.href.startsWith("/") ? (
+            <Link href={r.href} className={INLINE_LINK}>
+              {r.label}
+            </Link>
+          ) : (
+            <a href={r.href} className={INLINE_LINK}>
+              {r.label}
+            </a>
+          )}
           {r.text && <span className="block text-body text-ink">{r.text}</span>}
           {r.note && <span className={`block ${TYPE.small}`}>{r.note}</span>}
         </li>
@@ -66,7 +77,7 @@ function Months({ months }: { months: YearReview["months"] }) {
   return (
     <section aria-labelledby="months-heading">
       <h2 id="months-heading" className={`${TYPE.section} border-b-2 border-ink-hi pb-1.5`}>
-        Month by month
+        Congress, month by month
       </h2>
       <ScrollRegion label="Days in session and record votes by month">
         <table className="mt-2 w-full max-w-3xl text-left text-small">
@@ -132,8 +143,12 @@ export default function YearReviewView({
       <Navbar />
       <main id="main-content" tabIndex={-1} className="px-4 pb-16 pt-[var(--header-clearance)]">
         <div className="mx-auto max-w-6xl">
-          <SectionTabs section="congress" active="reports" />
-          <PageMasthead className="mb-6" eyebrow="The year on the record" title={review.title}>
+          <SectionTabs section="action" active="year" />
+          <PageMasthead
+            className="mb-6"
+            eyebrow="Action Center · the year on the record"
+            title={review.title}
+          >
             <p>{review.sentence}</p>
             {review.status && <p className="mt-1 text-body text-ink-min">{review.status}</p>}
           </PageMasthead>
