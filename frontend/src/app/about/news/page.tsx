@@ -467,7 +467,7 @@ export default function NewsChapter() {
           </Box>
           <Box
             title="Archive"
-            dek="Each day's top issue is kept permanently, building a month-by-month record with a summary of each finished week and month, and the civic dates coming up."
+            dek="Each day's top issue is kept permanently, building a month-by-month record with a summary of each finished week, month and year, and the civic dates coming up. Past years stay open to read."
           />
           <Box
             title="Members and documents"

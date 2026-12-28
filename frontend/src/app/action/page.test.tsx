@@ -65,9 +65,11 @@ function softLink(href: string, label: string) {
   );
 }
 vi.mock("./TimelineTab", () => ({
-  default: () => (
+  default: ({ year, onSelectYear }: { year: number | null; onSelectYear: (y: number) => void }) => (
     <div>
       <p>timeline</p>
+      <p>archive year {year ?? "current"}</p>
+      <button onClick={() => onSelectYear(2026)}>Open 2026</button>
       {softLink("/action?date=2026-09-01", "Sept 1 entry")}
     </div>
   ),
@@ -321,5 +323,25 @@ describe("the latest day, as the server read it", () => {
     );
     expect(fetchActionIssues).toHaveBeenCalledWith("2026-09-20");
     expect(screen.queryByText(`Issue a of ${LATEST}`)).toBeNull();
+  });
+});
+
+describe("the Archive's year", () => {
+  it("is read from the address bar, and written to it", async () => {
+    window.history.replaceState(null, "", "/action?tab=timeline");
+    render(<ActionPage />);
+    expect(await screen.findByText("archive year current")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Open 2026" }));
+    expect(window.location.search).toBe("?tab=timeline&year=2026");
+  });
+
+  it("opens a past year's link on that year, and ignores one that is no year", async () => {
+    window.history.replaceState(null, "", "/action?tab=timeline&year=2026");
+    const { unmount } = render(<ActionPage />);
+    expect(await screen.findByText("archive year 2026")).toBeInTheDocument();
+    unmount();
+    window.history.replaceState(null, "", "/action?tab=timeline&year=abc");
+    render(<ActionPage />);
+    expect(await screen.findByText("archive year current")).toBeInTheDocument();
   });
 });
