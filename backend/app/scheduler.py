@@ -39,6 +39,7 @@ from app.background import WritesHeld, start_writer
 from app.broadcast import deliver_pending, refresh_engagement
 from app.pipeline.analyze.trend_poster import run_trend_posts
 from app.whats_new import post_whats_new
+from app.year_post import post_year
 from app.pipeline import lease
 from app.pipeline.run_tracker import PipelineRunTracker
 from app.pipeline import bill_refresh
@@ -489,8 +490,9 @@ def _post_trends() -> None:
     """The hourly trend posts (analyze/trend_poster.py), after the refresh
     so an issue posted this hour already counts as covering its record, and
     the engagement read their image-vs-card trial is measured by; first,
-    the hour's "New on Civitas" check (app/whats_new.py). Under the Action
-    Center's lease, which yields to a data reset."""
+    the hour's "New on Civitas" check (app/whats_new.py) and, as a year ends,
+    its post (app/year_post.py). Under the Action Center's lease, which
+    yields to a data reset."""
     db = SessionLocal()
     try:
         with lease.holding(db, lease.ACTION_REFRESH, yield_to=lease.DATA_RESET) as token:
@@ -501,6 +503,10 @@ def _post_trends() -> None:
                 logger.info("What's new: %s", post_whats_new(db))
             except Exception:
                 logger.exception("What's new post failed (non-fatal)")
+            try:
+                logger.info("The year's post: %s", post_year(db))
+            except Exception:
+                logger.exception("The year's post failed (non-fatal)")
             logger.info("Trend posts: %s", run_trend_posts(db))
             refresh_engagement(db)
     except Exception:

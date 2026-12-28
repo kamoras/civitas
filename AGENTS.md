@@ -2238,9 +2238,10 @@ path). That one entry is `/changelog`'s "New on the site" list, the What's
 new feed and one Bluesky post (`app/whats_new.py`, kind `feature`): no post
 is ever written by hand, and no code is written per feature. The posting
 rule (at most one a day, in the posting window, never on a day busier than
-the median of the fortnight before except from an entry's optional
-`post_by` day, never an entry over 28 days old, never a page that doesn't
-load) is in the module's docstring with the replay behind it. Write the sentence to stay true: no named politicians, no
+the median of the fortnight before, never an entry over 28 days old, never
+a page that doesn't load) is in the module's docstring with the replay
+behind it. An entry whose page has a post of its own (the year's,
+`app/year_post.py`) is marked `"post": false`. Write the sentence to stay true: no named politicians, no
 pronouns, no em dashes, no emoji, no year or Congress number
 (`tests/test_whats_new.py`). Changing an entry's id posts it again.
 

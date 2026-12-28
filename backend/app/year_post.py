@@ -1,0 +1,71 @@
+"""The year's one post: US politics in the year just ending, as figures.
+
+Every year, with nobody writing, dating or approving it: the words are the
+year page's own (services/year_review.py, a template around counts of stored
+records), the link is that page, and its card is the page's own picture. No
+model writes any of it.
+
+When (post_year, hourly from the scheduler):
+  - from December 31 in UTC, which is the evening of December 30 Eastern,
+    until the year is out Eastern: before the year ends, as a year's
+    look back is read, and after the nightly run of December 30;
+  - inside a posting window (app/data/bluesky_post_windows.json);
+  - once the page shows the very figures the post gives
+    (congress_bluesky.page_shows), and never when it can't be read: the next
+    hour tries again, and through the last day an ops alert says it is
+    waiting;
+  - once a year, whatever posted it: any earlier post linking the page
+    counts, so the announcement that carried the first one is not repeated.
+
+The busy-day rule of feature posts (app/whats_new.py) doesn't hold it: it is
+one post a year, and a day later it would be about last year.
+"""
+
+import logging
+from datetime import date
+
+from sqlalchemy.orm import Session
+
+from app import broadcast
+from app.models import BroadcastPost
+from app.ops_alerts import send_ops_alert
+from app.pipeline.analyze.congress_bluesky import page_shows
+from app.pipeline.congress_activity import eastern_today
+from app.services.year_review import year_review
+from app.time_utils import utcnow
+
+logger = logging.getLogger(__name__)
+
+KIND = "year"
+
+
+def post_text(review: dict) -> str:
+    return f"{review['title']}. {review['status']} {review['sentence']}"
+
+
+def post_year(db: Session) -> str:
+    """Publish the year's post if it is due (module docstring). Returns what
+    it did, for the log."""
+    now, today = utcnow(), eastern_today()
+    year = today.year
+    if now.date() < date(year, 12, 31):
+        return "not due"
+    if not broadcast.in_window(now):
+        return "outside the posting window"
+    url = f"{broadcast.SITE_URL}/year/{year}"
+    if db.query(BroadcastPost.id).filter(BroadcastPost.url == url).first():
+        return "already posted"
+    review = year_review(db, year)
+    if review is None:
+        return f"no record of {year}"
+    if not page_shows(url, f"{review['status']} {review['sentence']}"):
+        if today == date(year, 12, 31):
+            send_ops_alert(
+                f"The post for {year} is waiting for its page",
+                f"{url} can't be read, or doesn't show the stored figures yet. The post is tried again every hour "
+                "until midnight Eastern, when the year is over and it is dropped.",
+                dedupe_key=f"year-post:{year}",
+            )
+        return f"held: {url} doesn't show the year's figures yet"
+    broadcast.publish(db, kind=KIND, subject=f"{KIND}:{year}", title=review["title"], text=post_text(review), url=url)
+    return f"posted {year}"
