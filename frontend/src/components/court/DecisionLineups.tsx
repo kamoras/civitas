@@ -1,5 +1,5 @@
 import type { Court } from "@/types/court";
-import { splitLabel, termsPhrase } from "@/lib/court";
+import { awaitingVotesLine, splitLabel, termsPhrase } from "@/lib/court";
 import ChartReadout from "@/components/shared/ChartReadout";
 import { MARK_ATTR } from "@/types/readout";
 import { TYPE } from "@/lib/typeStyles";
@@ -31,9 +31,11 @@ export function shade(i: number): { background: string; color: string } {
 export default function DecisionLineups({ court }: { court: Court }) {
   const { splits, terms } = court.lineups;
   if (terms.length === 0) return null;
+  const awaiting = awaitingVotesLine(court);
   return (
     <div className="flex flex-col gap-4">
       <h3 className={TYPE.boxTitle}>How the Court split, by term</h3>
+      {awaiting && <p className="max-w-prose text-small text-ink-lo">{awaiting}</p>}
       <div className="flex flex-col gap-2">
         <ChartReadout
           label="How the Court split, by term"

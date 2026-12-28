@@ -236,6 +236,17 @@ async def _justice_step(db: Session, run: SupplementaryPipelineRun, progress: Pr
                         )
                     else:
                         resolve_ops_alert("justice-positions-unread")
+                    if unread := justice_result.get("votes_unread"):
+                        detail += f", {unread} case or term reads failed"
+                        send_ops_alert(
+                            "Supreme Court votes not read",
+                            f"Oyez did not answer for {unread} cases or terms; any votes stored for them stand "
+                            "until a later run can read them.",
+                            dedupe_key=f"justice-votes-unread-{utcnow():%Y-%m-%d}",
+                            condition="justice-votes-unread",
+                        )
+                    else:
+                        resolve_ops_alert("justice-votes-unread")
                     progress.complete("justice_scorecards", detail=detail)
         except Exception:
             db.rollback()  # drop partial justice upserts before the next commit

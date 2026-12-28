@@ -9,11 +9,13 @@ votes wrote 2 rows per justice for cases like this — see JusticeVote's and
 fetch_case_votes' docstrings.
 """
 
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 
-from app.pipeline.fetch.justice_votes import fetch_case_votes
+from app.pipeline.fetch import justice_votes
+from app.pipeline.fetch.justice_votes import decided_on, fetch_case_votes
 
 
 def _json_response(payload):
@@ -23,14 +25,21 @@ def _json_response(payload):
     return resp
 
 
-async def _fetch_one_case(case_data, docket, term="2023"):
-    """fetch_case_votes over a term whose case list holds just this case."""
+async def _crawl(case_replies, docket, term="2023", slips=None):
+    """fetch_case_votes over a term whose case list holds just this case,
+    which answers with `case_replies` in turn; `slips` is the Court's own
+    list (None when it can't be read)."""
     client = MagicMock()
     client.get = AsyncMock(side_effect=[
-        _json_response([{"docket_number": docket, "href": "http://x/case"}]),
-        _json_response(case_data),
+        _json_response([{"docket_number": docket, "href": "http://x/case"}]), *case_replies,
     ])
-    return await fetch_case_votes(client, terms=[term])
+    with patch.object(justice_votes, "fetch_slip_opinions", AsyncMock(return_value=slips)), \
+         patch.object(justice_votes.asyncio, "sleep", AsyncMock()):
+        return await fetch_case_votes(client, terms=[term])
+
+
+async def _fetch_one_case(case_data, docket, term="2023", slips=None):
+    return (await _crawl([_json_response(case_data)], docket, term, slips or {})).votes
 
 
 def _decided_timeline(date_ms):
@@ -149,3 +158,58 @@ class TestDuplicateJusticeInOneDecision:
             _vote("Ketanji Brown Jackson", "ketanji_brown_jackson", "minority"),
         ])
         assert [v["justice_id"] for v in votes] == ["sonia_sotomayor"]
+
+
+class TestCasesTheCrawlUsedToDrop:
+    """Live, 2026-12-28: 14 argued cases the Court had decided were missing."""
+
+    CASE = {
+        "name": "Havana Docks Corp. v. Royal Caribbean Cruises, Ltd.",
+        "timeline": [{"event": "Argued", "dates": [1771826400]}],
+        "decisions": [{"majority_vote": 8, "minority_vote": 1,
+                       "votes": [_vote("Clarence Thomas", "clarence_thomas", "majority", "majority")]}],
+    }
+
+    @pytest.mark.asyncio
+    async def test_a_case_oyez_never_marked_decided_takes_the_courts_date(self):
+        [vote] = await _fetch_one_case(self.CASE, "24-983", "2025", {"24-983": {"date": "2026-05-21"}})
+        assert vote["decided_date"] == "2026-05-21" and vote["majority_votes"] == 8
+
+    @pytest.mark.asyncio
+    async def test_the_courts_date_wins_over_oyezs(self):
+        case = {**self.CASE, "timeline": _decided_timeline(1785301200)}  # Slaughter, a month late at Oyez
+        [vote] = await _fetch_one_case(case, "25-332", "2025", {"25-332": {"date": "2026-06-29"}})
+        assert vote["decided_date"] == "2026-06-29"
+
+    @pytest.mark.asyncio
+    async def test_a_read_that_fails_once_is_asked_again(self):
+        got = await _crawl([MagicMock(status_code=503), _json_response(self.CASE)], "24-983", "2025",
+                           {"24-983": {"date": "2026-05-21"}})
+        assert len(got.votes) == 1 and not got.unread_cases
+
+    @pytest.mark.asyncio
+    async def test_a_case_that_cant_be_read_is_named_not_passed_over(self):
+        got = await _crawl([MagicMock(status_code=503), httpx.ReadTimeout("slow")], "24-568", "2025", {})
+        assert got.votes == [] and got.unread_cases == {"scotus-2025-24-568"}
+
+    @pytest.mark.asyncio
+    async def test_votes_with_no_date_are_unread_while_the_courts_list_is(self):
+        got = await _crawl([_json_response(self.CASE)], "24-983", "2025", None)
+        assert got.unread_cases == {"scotus-2025-24-983"}
+
+    @pytest.mark.asyncio
+    async def test_a_term_that_cant_be_listed_is_named(self):
+        client = MagicMock(get=AsyncMock(return_value=MagicMock(status_code=500)))
+        with patch.object(justice_votes.asyncio, "sleep", AsyncMock()):
+            got = await fetch_case_votes(client, terms=["2025"])
+        assert got.unread_terms == {"2025"}
+
+    @pytest.mark.parametrize("events,slip,expected", [
+        pytest.param(["Argued", "Decided"], {"date": "2026-06-29"}, "2026-06-29", id="the_courts_date_first"),
+        pytest.param(["Argued", "Decided"], None, "2025-02-21", id="oyezs_until_posted"),
+        pytest.param(["Argued"], {"date": "2026-05-21"}, "2026-05-21", id="oyez_never_marked_it_decided"),
+        pytest.param(["Argued"], None, None, id="pending"),
+        pytest.param([], {"date": "2026-01-26"}, None, id="unargued_per_curiam"),
+    ])
+    def test_when_a_case_was_decided(self, events, slip, expected):
+        assert decided_on({"timeline": [{"event": e, "dates": [1740117600]} for e in events]}, slip) == expected

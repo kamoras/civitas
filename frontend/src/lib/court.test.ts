@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  awaitingVotesLine,
   courtLead,
   currentTermLine,
   heatColor,
@@ -63,6 +64,30 @@ describe("words", () => {
     expect(
       currentTermLine({ currentTerm: { term: 2026, decided: 0 }, record: record({ terms: [] }) })
     ).toBe("The 2026 term opened in October 2026 and has no decision on record yet.");
+  });
+});
+
+describe("what the counts leave out", () => {
+  const terms = (...awaiting: number[]) => ({
+    lineups: {
+      splits: [],
+      terms: awaiting.map((awaitingVotes, i) => ({
+        term: 2025 + i,
+        cases: 1,
+        counts: {},
+        awaitingVotes,
+      })),
+    },
+  });
+
+  it("says how many decided cases have no votes entered, and of which terms", () => {
+    expect(awaitingVotesLine(terms(0))).toBeNull();
+    expect(awaitingVotesLine(terms(11, 0))).toBe(
+      "11 more decided cases of the 2025 term aren't counted: no source has entered their votes yet."
+    );
+    expect(awaitingVotesLine(terms(0, 1))).toBe(
+      "1 more decided case of the 2026 term isn't counted: no source has entered its votes yet."
+    );
   });
 });
 

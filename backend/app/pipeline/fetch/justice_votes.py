@@ -10,12 +10,14 @@ for each sitting justice.
 
 import asyncio
 import logging
+from dataclasses import dataclass, field
 
 import httpx
 
 from app.photos import photo_source_allowed
 from app.pipeline.fetch.http_utils import DEFAULT_FETCH_TIMEOUT_S
 from app.pipeline.fetch.oyez_common import OYEZ_BASE, unix_to_date as _unix_to_date
+from app.pipeline.fetch.supreme_court import fetch_slip_opinions
 from app.time_utils import utcnow
 
 logger = logging.getLogger(__name__)
@@ -124,12 +126,61 @@ def _one_vote_per_justice(votes: list[dict], case_id: str) -> list[tuple[str, st
     return kept
 
 
+def decided_on(case: dict, slip: dict | None) -> str | None:
+    """The day an Oyez case was decided, or None while it is pending. The
+    Court's own date where it has posted the opinion: Oyez's "Decided" event
+    is a copy, a month late for some (Trump v. Slaughter), and never entered
+    for others (Havana Docks v. Royal Caribbean, 24-983, had all nine votes
+    and no such event, so the site left the case out until 2026-12-28). A
+    case with no such event counts only if it was argued, which keeps an
+    unargued per curiam out of a record of argued cases."""
+    slip_date = (slip or {}).get("date")
+    dates = {e.get("event"): e.get("dates") or [] for e in case.get("timeline") or [] if e}
+    if dates.get("Decided"):
+        return slip_date or _unix_to_date(dates["Decided"][-1]) or None
+    return slip_date if "Argued" in dates or "Reargued" in dates else None
+
+
+@dataclass
+class CaseVotes:
+    """What one crawl of Oyez read, and what it couldn't: the caller keeps
+    the stored votes of an unread case or term (justice_pipeline), since a
+    request that failed says nothing about the case."""
+
+    votes: list[dict] = field(default_factory=list)
+    unread_cases: set[str] = field(default_factory=set)
+    unread_terms: set[str] = field(default_factory=set)
+
+
+async def _read_json(client: httpx.AsyncClient, url: str, **kwargs) -> dict | list | None:
+    """The JSON at an Oyez address, asked a second time if the first fails;
+    None when both do."""
+    why: object = None
+    for attempt in range(2):
+        if attempt:
+            await asyncio.sleep(1)
+        try:
+            resp = await client.get(url, timeout=DEFAULT_FETCH_TIMEOUT_S, **kwargs)
+            if resp.status_code == 200:
+                return resp.json()
+            why = resp.status_code
+        except (httpx.HTTPError, ValueError) as e:
+            why = repr(e)
+    logger.warning("Oyez could not be read at %s: %s", url, why)
+    return None
+
+
 async def fetch_case_votes(
     client: httpx.AsyncClient,
     terms: list[str] | None = None,
     per_page: int = 100,
-) -> list[dict]:
+) -> CaseVotes:
     """Fetch per-justice vote data for cases in the given SCOTUS terms.
+
+    A case is decided when Oyez or the Court's own slip-opinion list says
+    so (decided_on). A case or term Oyez didn't answer for is
+    named in the result, never passed over: until 2026-12-28 it was, and
+    the refresh then deleted the votes stored for it.
 
     A case's `decisions` array can legitimately hold more than one entry —
     e.g. Moyle v. United States (2023-23-726) carries both a "dismissal -
@@ -142,7 +193,7 @@ async def fetch_case_votes(
     kept — same "final/most recent event wins" convention this function
     already uses for decided_date below (`dates[-1]`).
 
-    Returns a list of vote records:
+    Each vote record:
     {
         "case_id": str,
         "case_name": str,
@@ -161,54 +212,38 @@ async def fetch_case_votes(
         current_year = utcnow().year
         terms = [str(y) for y in range(current_year, current_year - 4, -1)]
 
+    out = CaseVotes()
+    slips: dict[str, dict[str, dict] | None] = {}
     case_refs: list[dict] = []
     for term in terms:
-        try:
-            resp = await client.get(
-                f"{OYEZ_BASE}/cases",
-                params={"per_page": per_page, "filter": f"term:{term}"},
-                timeout=DEFAULT_FETCH_TIMEOUT_S,
-            )
-            if resp.status_code != 200:
-                continue
-            cases = resp.json()
-            if isinstance(cases, list):
-                for c in cases:
-                    docket = (c.get("docket_number") or "").strip()
-                    if docket:
-                        case_refs.append({"term": term, "docket": docket, "href": c.get("href", "")})
-        except Exception as e:
-            logger.warning("Oyez case list fetch failed for term %s: %s", term, e)
+        cases = await _read_json(client, f"{OYEZ_BASE}/cases", params={"per_page": per_page, "filter": f"term:{term}"})
+        if not isinstance(cases, list):
+            out.unread_terms.add(term)
+            continue
+        listed = await fetch_slip_opinions(client, term)
+        # In capitals, as the Court writes a docket: Oyez has "25a312" too.
+        slips[term] = None if listed is None else {docket.upper(): slip for docket, slip in listed.items()}
+        for c in cases:
+            docket = (c.get("docket_number") or "").strip()
+            if docket:
+                case_refs.append({"term": term, "docket": docket, "href": c.get("href", "")})
         await asyncio.sleep(0.3)
 
     logger.info("Found %d case refs across terms %s", len(case_refs), ", ".join(terms))
 
-    all_votes: list[dict] = []
     for i, ref in enumerate(case_refs):
-        try:
-            detail_url = ref["href"] or f"{OYEZ_BASE}/cases/{ref['term']}/{ref['docket']}"
-            resp = await client.get(detail_url, timeout=DEFAULT_FETCH_TIMEOUT_S)
-            if resp.status_code != 200:
-                continue
-
-            case_data = resp.json()
-            decisions = case_data.get("decisions") or []
-            if not decisions:
-                continue
-
+        case_id = f"scotus-{ref['term']}-{ref['docket']}"
+        case_data = await _read_json(client, ref["href"] or f"{OYEZ_BASE}/cases/{ref['term']}/{ref['docket']}")
+        if not isinstance(case_data, dict):
+            out.unread_cases.add(case_id)
+            continue
+        decisions = case_data.get("decisions") or []
+        listed = slips[ref["term"]]
+        decided_date = decided_on(case_data, (listed or {}).get(ref["docket"].upper()))
+        if decisions and not decided_date and listed is None:
+            out.unread_cases.add(case_id)  # the Court's list might have dated it
+        elif decisions and decided_date:
             case_name = case_data.get("name", "")
-            decided_date = ""
-            for ev in (case_data.get("timeline") or []):
-                if ev.get("event") == "Decided":
-                    dates = ev.get("dates", [])
-                    if dates:
-                        decided_date = _unix_to_date(dates[-1])
-                    break
-
-            if not decided_date:
-                continue
-
-            case_id = f"scotus-{ref['term']}-{ref['docket']}"
 
             # Only the last decision — see this function's docstring on why
             # a case can carry more than one and why "last" is the tie-break.
@@ -220,7 +255,7 @@ async def fetch_case_votes(
             is_close = (maj_count - min_count) <= 1 and min_count > 0
 
             for justice_id, vote_side, opinion in _one_vote_per_justice(votes, case_id):
-                all_votes.append({
+                out.votes.append({
                     "case_id": case_id,
                     "case_name": case_name,
                     "case_term": ref["term"],
@@ -234,16 +269,11 @@ async def fetch_case_votes(
                     "minority_votes": min_count,
                 })
 
-        except httpx.TimeoutException:
-            logger.warning("Oyez case detail timed out for %s", ref["docket"])
-        except Exception as e:
-            logger.warning("Oyez case detail failed for %s: %s", ref["docket"], e)
-
         if (i + 1) % 20 == 0:
             logger.info("  Fetched case details: %d/%d", i + 1, len(case_refs))
             await asyncio.sleep(0.5)
         else:
             await asyncio.sleep(0.2)
 
-    logger.info("Extracted %d vote records from %d cases", len(all_votes), len(case_refs))
-    return all_votes
+    logger.info("Extracted %d vote records from %d cases", len(out.votes), len(case_refs))
+    return out

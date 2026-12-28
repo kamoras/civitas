@@ -174,7 +174,9 @@ export default async function CourtPage({ searchParams }: { searchParams: Promis
                         opinions they wrote: from the Supreme Court Database for every term its
                         newest release covers, and from Oyez for a term after that. Unanimous means
                         no justice dissented; a case a justice sat out counts the justices who voted
-                        (8&ndash;0).
+                        (8&ndash;0). Oyez can enter a case&apos;s votes months after the decision:
+                        until then the case is listed here without them, and no count or share
+                        includes it.
                       </p>
                     ),
                   }}

@@ -69,6 +69,32 @@ describe("RecentDecisions", () => {
     expect(r.violations.map((v) => v.id)).toEqual([]);
   });
 
+  it("lists a decision whose votes no source has entered, without a lineup", () => {
+    const c = court();
+    const d = {
+      ...c.decisions.decisions[0],
+      majorityVotes: null,
+      minorityVotes: null,
+      split: null,
+      unanimous: null,
+      majority: [],
+      minority: [],
+    };
+    render(
+      <RecentDecisions
+        page={{ ...c.decisions, decisions: [d] }}
+        justices={c.justices}
+        hrefFor={hrefFor}
+      />
+    );
+    expect(screen.getByText("Jun 30, 2026")).toBeInTheDocument();
+    expect(screen.getByText(/no source has entered the justices' votes yet/)).toHaveTextContent(
+      "Opinion of the Court: Cole"
+    );
+    expect(screen.queryByText(/Majority:|Dissent:|unanimous/)).toBeNull();
+    expect(screen.queryByText("Ame")).toBeNull();
+  });
+
   it("pages by link", () => {
     const c = court();
     render(
