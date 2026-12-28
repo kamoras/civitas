@@ -100,6 +100,11 @@ export const CALENDAR_HREF = "/elections/calendar";
  */
 export const ELECTIONS_ARCHIVE_HREF = "/elections/archive";
 
+/** A year of Congress and its federal election (app/year/[year]). */
+export function yearHref(year: number): string {
+  return `/year/${year}`;
+}
+
 /** One archived general election's page. */
 export function electionArchiveHref(cycle: number): string {
   return `/elections/${cycle}`;
@@ -230,7 +235,7 @@ export const SECTIONS = {
     // `/politicians` is every member's, president's and justice's record:
     // most are members, and a president's or justice's page passes its own
     // section to the Navbar (recordTrail).
-    match: ["/congress", "/compare", "/politicians"],
+    match: ["/congress", "/compare", "/politicians", "/year"],
     tabs: [
       // The floor's record, four ways: the Congress so far, and a day, a
       // week or a month of it. PeriodNav draws them (ownToggle), so Day,

@@ -25,6 +25,7 @@ import { agencyBudget } from "@/lib/seo";
 import type { BillRecord, Chamber, ChamberStatus, DayReport, PeriodReport } from "@/types/congress";
 import type { StateBallot } from "@/types/election";
 import type { ArchiveRecord } from "@/types/electionArchive";
+import { fetchYear, parseYear } from "@/lib/yearServer";
 import type { NominationDetail } from "@/types/nomination";
 import type { StateRedistricting } from "@/types/redistricting";
 
@@ -1302,6 +1303,24 @@ async function redistrictingImage(code: string) {
   });
 }
 
+async function yearImage(year: number) {
+  const review = await tryFetch(() => fetchYear(String(year)));
+  if (!review)
+    return genericCard({
+      section: "The year",
+      title: `Congress in ${year}`,
+      description: "A year of Congress, from the official record.",
+      footerLabel: "Public federal records",
+    });
+  return tileCard({
+    section: "The year",
+    title: review.title,
+    description: summaryLine(review.sentence),
+    tiles: review.tiles,
+    footerLabel: "Public federal records",
+  });
+}
+
 async function electionArchiveImage(cycle: number) {
   const r = await fetchJson<ArchiveRecord>(`/api/elections/archive/${cycle}`, 300);
   if (!r?.totals) {
@@ -1578,6 +1597,9 @@ export async function GET(req: NextRequest) {
 
   const redrawn = parseStateCode(q.get("redistricting"));
   if (redrawn) return redistrictingImage(redrawn);
+
+  const year = parseYear(q.get("year"));
+  if (year) return yearImage(year);
 
   const cycle = q.get("electionArchive");
   if (cycle && /^\d{4}$/.test(cycle)) return electionArchiveImage(Number(cycle));

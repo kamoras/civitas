@@ -1,4 +1,4 @@
-"""The Congress reports: a day, a week or a month of what each chamber did.
+"""The Congress reports: a day, a week, a month or a year of what each chamber did.
 
 Built only from what congress_activity.py stored: the Daily Digest's
 entries (quoted as published), the chambers' floor logs and the roll
@@ -209,8 +209,16 @@ def _vote(rc: RollCall, shaped: dict | None = None) -> dict:
     }
 
 
+def _measure_key(e: CongressEvent) -> tuple:
+    """The measure an entry is about. A bill number starts over with each
+    Congress; an entry naming none stands for itself."""
+    return (congress_of_date(e.date), e.bill_id) if e.bill_id else (e.date, e.chamber, e.seq)
+
+
 def _counts(events: list[CongressEvent], votes: list[RollCall]) -> dict:
-    passed = [e for e in events if e.kind == "passed"]
+    """One chamber's totals. A bill it passed and later agreed to again, as
+    the other chamber amended it, is one bill passed."""
+    passed = {_measure_key(e): e for e in events if e.kind == "passed"}.values()
     return {
         "recordVotes": len(votes),
         "billsPassed": sum(1 for e in passed if not is_resolution(e.bill_id)),
@@ -225,7 +233,7 @@ def _counts(events: list[CongressEvent], votes: list[RollCall]) -> dict:
 
 # ── A day ─────────────────────────────────────────────────────────
 
-def _minutes(convened: str | None, adjourned: str | None) -> int | None:
+def minutes_in_session(convened: str | None, adjourned: str | None) -> int | None:
     """Minutes between two of the record's clock times ("2:30 p.m.",
     "2:33:35 P.M.", "12 noon"), or None when either is missing or the
     day ran past midnight."""
@@ -325,7 +333,7 @@ def chamber_day(row: CongressDay | None, events: list[CongressEvent], votes: lis
         "status": status,
         "convenedAt": row.convened_at if row else None,
         "adjournedAt": row.adjourned_at if row else None,
-        "minutesInSession": _minutes(row.convened_at, row.adjourned_at) if row else None,
+        "minutesInSession": minutes_in_session(row.convened_at, row.adjourned_at) if row else None,
         "adjournmentText": row.adjournment_text if row else "",
         "nextMeeting": row.next_meeting if row else None,
         "nextProgram": row.next_program if row else "",
@@ -694,12 +702,14 @@ def _passed_bills(events: list[CongressEvent]) -> tuple[list[dict], list[dict]]:
     """(measures that have now passed both chambers, bills that passed one)
     among the period's Digest events, each in the order the Digest gives
     them. A bill that passed its first chamber and then its second in the
-    same period is listed once, as through both."""
+    same period is listed once, as through both. So is one the second chamber
+    amended and the first then concurred in, under the later vote."""
     passed = sorted((e for e in events if e.kind == "passed"), key=lambda e: (e.date, e.seq))
-    both = [_event(e) for e in passed if passed_both_chambers(e.bill_id, e.chamber, e.text)]
-    cleared = {b["billId"] for b in both}
+    through = [e for e in passed if passed_both_chambers(e.bill_id, e.chamber, e.text)]
+    last = {_measure_key(e): e for e in through}
+    both = [_event(e) for e in through if last[_measure_key(e)] is e]
     one = [_event(e) for e in passed
-           if not is_resolution(e.bill_id) and e.bill_id and e.bill_id not in cleared
+           if not is_resolution(e.bill_id) and e.bill_id and _measure_key(e) not in last
            and not passed_both_chambers(e.bill_id, e.chamber, e.text)]
     return both, one
 
@@ -709,13 +719,41 @@ def passed_bills(db: Session, start: date, end: date) -> tuple[list[dict], list[
     return _passed_bills(_period(db, start, end)["events"])
 
 
+def closest_votes(votes: list[RollCall], count: int) -> list[RollCall]:
+    """The roll calls decided by the fewest votes (votes_from_threshold)."""
+    decided = [v for v in votes if v.yeas + v.nays > 0]
+    return sorted(decided, key=lambda v: (votes_from_threshold(v), v.date, v.number))[:count]
+
+
+def year_facts(db: Session, start: date, end: date, closest: int) -> dict:
+    """What services/year_review.py draws of start..end: the stored rows,
+    each chamber's totals and each month's, without period_report's list of
+    days (a year of them compares every row with every day)."""
+    p = _period(db, start, end)
+    totals = {c: _totals(p, c) for c in CHAMBERS}
+    by_month: dict[str, dict] = defaultdict(lambda: {"rows": [], "events": [], "votes": []})
+    for kind, rows in p.items():
+        for row in rows:
+            by_month[row.date[:7]][kind].append(row)
+    return {
+        "rows": p["rows"], "votes": p["votes"], "totals": totals, "sentence": _period_sentence(totals),
+        "passedBothChambers": _passed_bills(p["events"])[0],
+        "becameLaw": became_law(db, start, end),
+        "closest": closest_votes(p["votes"], closest),
+        "months": [
+            {"month": m, **{c: {"daysInSession": t["daysInSession"], "recordVotes": t["recordVotes"]}
+                            for c in CHAMBERS for t in (_totals(by_month[m], c),)}}
+            for m in sorted(by_month)
+        ],
+    }
+
+
 def period_report(db: Session, start: date, end: date) -> dict:
     p = _period(db, start, end)
     totals = {c: _totals(p, c) for c in CHAMBERS}
     both, one = _passed_bills(p["events"])
-    decided = [v for v in p["votes"] if v.yeas + v.nays > 0]
     shaped = shapes(db, p["votes"])
-    closest = sorted(decided, key=lambda v: (votes_from_threshold(v), v.date, v.number))[:3]
+    closest = closest_votes(p["votes"], 3)
 
     days = []
     run = last_run(db)
@@ -735,7 +773,7 @@ def period_report(db: Session, start: date, end: date) -> dict:
                 "recorded": row is not None or bool(votes),
                 "convenedAt": row.convened_at if row else None,
                 "adjournedAt": row.adjourned_at if row else None,
-                "minutesInSession": _minutes(row.convened_at, row.adjourned_at) if row else None,
+                "minutesInSession": minutes_in_session(row.convened_at, row.adjourned_at) if row else None,
                 "counts": _counts(events, votes),
             }
         days.append(entry)

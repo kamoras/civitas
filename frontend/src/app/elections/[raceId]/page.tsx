@@ -5,7 +5,12 @@ import { connection } from "next/server";
 import { fetchRecord } from "@/lib/ssrPayload";
 import { stateBallotHref } from "@/lib/elections";
 import { parseChamber, parseView } from "@/lib/electionMap";
-import { archivedRaceHref, electionArchiveHref, ELECTIONS_ARCHIVE_HREF } from "@/lib/routes";
+import {
+  archivedRaceHref,
+  electionArchiveHref,
+  ELECTIONS_ARCHIVE_HREF,
+  yearHref,
+} from "@/lib/routes";
 import { absoluteUrl, notFoundMetadata, pageMetadata } from "@/lib/site";
 import { CARD_ALT, cardImage, describeElectionArchive } from "@/lib/seo";
 import type { ArchiveRecord } from "@/types/electionArchive";
@@ -141,6 +146,9 @@ async function ArchivePage({
             judicial contests, and statewide measures), quoted from their sources.{" "}
             <Link href={ELECTIONS_ARCHIVE_HREF} className="text-ink-hi underline">
               Every archived election →
+            </Link>{" "}
+            <Link href={yearHref(cycle)} className="text-ink-hi underline">
+              Congress and elections in {cycle} →
             </Link>
           </PageMasthead>
           <CycleArchive

@@ -8,7 +8,7 @@ import type { BillDetail } from "@/types/bill";
 import type { PoliticianProfile } from "@/types/politicians";
 import type { VoteDetail } from "@/types/congress";
 import type { AgencyDetail } from "@/types/agency";
-import { formatCurrency } from "@/lib/formatting";
+import { formatCurrency, midSentence } from "@/lib/formatting";
 import type { NominationDetail } from "@/types/nomination";
 import {
   BSKY_PROFILE_URL,
@@ -591,6 +591,8 @@ export const CARD_ALT = {
     `${heading}: the nomination's status, when it was received and the Senate's vote.`,
   redistricting: (stateName: string) =>
     `${stateName}'s new congressional map: its districts, how many kept their lines and the share of residents moved.`,
+  year: (title: string, tiles: { value: string; label: string }[]) =>
+    `${title}: ${tiles.map((t) => `${t.value} ${midSentence(t.label)}`).join(", ")}.`,
   archive: (cycle: number) =>
     `The ${cycle} general election: the number of Senate and House races and statewide ballot measures recorded.`,
   day: (title: string) =>

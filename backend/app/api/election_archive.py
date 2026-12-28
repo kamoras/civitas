@@ -112,6 +112,16 @@ def archive_index(db: Session = Depends(get_db)):
     }, max_age=phase_cache_s(election))
 
 
+def archived_record(db: Session, cycle: int) -> dict | None:
+    """One election's record with its certifications and totals, for the
+    year's page (services/year_review.py); None with no archive."""
+    row = db.get(ElectionArchive, cycle)
+    if row is None or row.record_json is None:
+        return None
+    record = _with_certifications(db, row)
+    return dict(record, totals=_counts(record))
+
+
 @router.get("/{cycle}")
 def archive_record(cycle: int = CYCLE, db: Session = Depends(get_db)):
     """One election's record: each federal race with the candidates on its

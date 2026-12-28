@@ -15,6 +15,7 @@ import type {
   TimelineWeek,
   UpcomingEvent,
 } from "@/lib/api";
+import { yearHref } from "@/lib/routes";
 import { TYPE } from "@/lib/typeStyles";
 
 /*
@@ -324,6 +325,14 @@ function YearRecord({
         , with a summary of each finished week and month.
         {!isPast && " Recent days open in Today, with every issue from that day."}
       </p>
+
+      {isPast && (
+        <p className="mb-5">
+          <Link href={yearHref(data.year)} className={TEXT_LINK}>
+            Congress in {data.year}, in figures
+          </Link>
+        </p>
+      )}
 
       <dl className="grid grid-cols-1 gap-px border border-white/[0.07] bg-white/[0.07] sm:grid-cols-3">
         <div className="bg-surface-base px-4 py-3.5">
