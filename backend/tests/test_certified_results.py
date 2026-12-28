@@ -524,6 +524,16 @@ class TestFetchPaths:
         assert [(c.office, c.district) for c in count.contests] == [("H", 1), ("H", 2)]
         assert count.page_url.endswith("/general-election-november-3-2026/statement-vote")
 
+        # The 2026 certificate's text layer, which stops short of the signed
+        # date: the count is still the certified one, undated.
+        _fake_pdf(monkeypatch, ca, [_Page("Certificate of the Secretary of State I, Shirley N. Weber, Ph.D., Secretary "
+                                          "of State of the State of California, hereby certify: That the following is "
+                                          "a full, true, and correct statement of the result of the official canvass "
+                                          "of the returns of the November 3, 2026, General Election.")])
+        async with _client(routes) as c:
+            count = await ca.fetch_certified_general(c, date(2026, 11, 3), "CA", {})
+        assert count.certified_on is None and len(count.contests) == 2
+
     async def test_vermont(self):
         from app.pipeline.fetch import state_candidates_vt as vt
 

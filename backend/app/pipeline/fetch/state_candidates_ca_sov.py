@@ -11,7 +11,9 @@ certify by the 38th day after the election; a page still under neither
 name after that is a renamed page, not a late one, and is alerted. The page
 links one workbook per office, and the Secretary's signed certificate
 ("15-sov-certificate.pdf" in 2024, "19-sov-certificate.pdf" in 2026), whose
-"this 13 day of December, 2024" is the certification date read here.
+"this 13 day of December, 2024" is the certification date read here. The
+2026 certificate is a scan with that line in the image only, so its count is
+returned undated.
 
 Each workbook is one sheet of county rows under each contest's candidate
 names (several lines in one cell, "*" marking the incumbent) and their
@@ -150,7 +152,10 @@ async def fetch_certified_general(client: httpx.AsyncClient, election_day: date,
     except (httpx.HTTPError, ValueError) as exc:
         raise FeedUnreadable(f"{state} Statement of Vote certificate could not be read") from exc
     if on is None:
-        raise FeedUnreadable(f"{state} Statement of Vote certificate states no date this reader can read")
+        # The 2026 certificate is a scan whose text layer leaves out the
+        # signed date line. The count is certified all the same: it is
+        # stored undated, and dated by its first read (certified.py).
+        logger.warning("%s Statement of Vote certificate states no date in its text", state)
     contests = []
     for href in dict.fromkeys(re.findall(r'href="([^"]*\.xlsx)"', page.text)):
         kind = next((v for k, v in _WORKBOOKS.items() if href.endswith(k)), None)
