@@ -25,7 +25,7 @@ import { agencyBudget } from "@/lib/seo";
 import type { BillRecord, Chamber, ChamberStatus, DayReport, PeriodReport } from "@/types/congress";
 import type { StateBallot } from "@/types/election";
 import type { ArchiveRecord } from "@/types/electionArchive";
-import { fetchYear, parseYear } from "@/lib/yearServer";
+import { fetchYear, parseYear, yearSummary } from "@/lib/yearServer";
 import type { NominationDetail } from "@/types/nomination";
 import type { StateRedistricting } from "@/types/redistricting";
 
@@ -1315,7 +1315,7 @@ async function yearImage(year: number) {
   return tileCard({
     section: "The year",
     title: review.title,
-    description: summaryLine(review.sentence),
+    description: summaryLine(yearSummary(review)),
     tiles: review.tiles,
     footerLabel: "Public federal records",
   });
