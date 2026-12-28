@@ -1335,3 +1335,61 @@ def test_headline_outlet_is_the_newsroom_whose_headline_titles_the_issue(db_sess
     db_session.commit()
     got = headline_outlets(db_session, [news, pruned, drafted])
     assert got == {news.id: "B", pruned.id: "A", drafted.id: None}
+
+
+class TestTimelineAcrossNewYear:
+    """On January 1 the Archive's default year changes; the year just ended
+    has to stay whole and reachable."""
+
+    def _timeline(self, db, year):
+        from datetime import datetime
+
+        from fastapi import Response
+
+        from app.api.action import get_timeline
+        with patch("app.api.action.utcnow", return_value=datetime(2027, 1, 5, 12)):
+            return get_timeline(Response(), year=year, db=db)
+
+    def _seed(self, db):
+        from datetime import datetime
+
+        from app.models import MonthSummary, NationalMonitor, TimelineEntry, WeekSummary, YearSummary
+        for day in ("2026-04-27", "2026-12-29", "2027-01-02", "2027-01-04"):
+            db.add(TimelineEntry(date=day, title=day, summary="s", policy_areas="[]", source_url=f"https://a.example/{day}"))
+        db.add(MonthSummary(year=2026, month=12, summary="December."))
+        db.add(WeekSummary(year=2026, week_num=53, start_date="2026-12-28", end_date="2027-01-03", summary="New Year week."))
+        db.add(YearSummary(year=2026, summary="The year."))
+        for slug, opened, last in (("ended", datetime(2026, 6, 1), "2026-07-01"),
+                                   ("carried-over", datetime(2026, 6, 1), "2027-01-04"),
+                                   ("new", datetime(2027, 1, 2), "2027-01-04")):
+            db.add(NationalMonitor(slug=slug, title=slug, created_at=opened, last_article_date=last))
+        db.commit()
+
+    def test_the_year_just_ended_is_offered_and_finished(self, db_session):
+        self._seed(db_session)
+        out = self._timeline(db_session, 2026)
+        assert out["years"] == [2027, 2026]
+        assert out["firstDay"] == "2026-04-27"
+        assert out["yearSummary"]["summary"] == "The year."
+        december = out["months"][0]
+        # A finished December: marked current, the page left its summary out.
+        assert (december["month"], december["isCurrent"], december["summary"]) == (12, False, "December.")
+        assert {m["slug"] for m in out["monitors"]} == {"ended", "carried-over"}
+
+    def test_the_new_year_keeps_the_week_that_spans_it(self, db_session):
+        self._seed(db_session)
+        out = self._timeline(db_session, None)
+        assert out["year"] == 2027
+        weeks = out["months"][0]["weeks"]
+        assert [(w["startDate"], w["isCurrent"], w["summary"]) for w in weeks] == [
+            ("2027-01-04", True, None), ("2026-12-28", False, "New Year week."),
+        ]
+        assert {m["slug"] for m in out["monitors"]} == {"carried-over", "new"}
+
+    def test_a_year_whose_summary_was_refused_has_none(self, db_session):
+        from app.models import YearSummary
+        db_session.add(YearSummary(year=2026, summary=""))
+        db_session.commit()
+        out = self._timeline(db_session, 2026)
+        assert out["yearSummary"] is None
+        assert out["years"] == [2027]

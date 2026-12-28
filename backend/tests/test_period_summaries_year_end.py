@@ -2,8 +2,10 @@
 January has begun, and the week spanning it has days in both years."""
 
 import json
+import re
+from datetime import date, timedelta
 
-from app.models import MonthSummary, TimelineEntry, WeekSummary
+from app.models import MonthSummary, TimelineEntry, WeekSummary, YearSummary
 from app.pipeline.analyze import action_center as ac
 
 
@@ -38,3 +40,31 @@ def test_december_is_summarized_in_january(db_session, monkeypatch):
     labels.clear()
     ac.generate_period_summaries("2026-01-06", db_session)
     assert labels == []
+
+
+def test_a_years_summary_reads_the_whole_year(db_session, monkeypatch):
+    """It read the first 30 entries: 2026's would have ended in May."""
+    prompts = {}
+
+    def fake_llm(*, user_prompt, cache_key, **_):
+        prompts[tuple(cache_key.values())] = user_prompt
+        return {"summary": "", "topAreas": ["Sampled"]}
+
+    monkeypatch.setattr(ac, "call_llm", fake_llm)
+    first = date(2026, 4, 27)
+    days = [(first + timedelta(days=i)).isoformat() for i in range((date(2026, 12, 31) - first).days + 1)]
+    _entries(db_session, days)
+    ac.generate_period_summaries("2027-01-01", db_session)
+
+    def read(*key):
+        return re.findall(r"^- \[(\S+)\]", prompts[key], re.MULTILINE)
+
+    year = read("year", 2026)
+    assert (year[0], year[-1], len(year)) == ("2026-04-27", "2026-12-31", 31)
+    assert len(set(year)) == 31
+    assert {d[:7] for d in year} == {f"2026-{m:02d}" for m in range(4, 13)}
+    # A month is read whole, its 31st day included.
+    assert read("month", 2026, 10) == [d for d in days if d.startswith("2026-10")]
+
+    # The areas are counted over every entry, not taken from the sample.
+    assert json.loads(db_session.query(YearSummary).one().top_policy_areas) == ["Economy"]

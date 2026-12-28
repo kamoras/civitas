@@ -2191,6 +2191,10 @@ export interface UpcomingEvent {
 
 export interface TimelineResponse {
   year: number;
+  /** Every year the archive holds, newest first, the current one included. */
+  years: number[];
+  /** The year's first day on record: the timeline began partway through 2026. */
+  firstDay: string | null;
   totalDays: number;
   currentMonth: number;
   currentWeekNum: number;
@@ -2206,7 +2210,7 @@ export async function fetchTimeline(year?: number): Promise<TimelineResponse> {
   const url = `${API_BASE}/action/timeline${params}`;
   return withShape<TimelineResponse>(
     await cachedFetch(url, TTL.MEDIUM),
-    { lists: ["months", "monitors", "topThemes", "upcomingEvents"] },
+    { lists: ["years", "months", "monitors", "topThemes", "upcomingEvents"] },
     url
   );
 }
