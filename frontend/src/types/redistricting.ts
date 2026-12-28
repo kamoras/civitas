@@ -33,7 +33,7 @@ export interface NewDistrict {
   pviAfter: number | null;
   pviShift: number | null;
   /** Civitas's computed lean of the predecessor (old lines) and of this
-   * district, beside Cook's; never scored. */
+   * district, beside Cook's. */
   computedLeanBefore?: number | null;
   computedLeanAfter?: number | null;
   leanBefore: LeanCategory | null;

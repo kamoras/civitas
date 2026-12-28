@@ -48,10 +48,6 @@ def seed(db) -> None:
             id=sid, bioguide_id=sid, name=name, state=state, party=party,
             caucus_party="D" if party == "I" else party, years_in_office=rng.randint(1, 20),
             initials=_initials(name), is_current=True,
-            score_funding_independence=rng.randint(25, 90),
-            score_constituent_alignment=rng.randint(25, 90),
-            score_legislative_effectiveness=rng.randint(25, 90),
-            score_promise_persistence=50, score_funding_diversity=rng.randint(30, 90),
             total_raised=rng.randint(3, 30) * 1e6, total_contributions=rng.randint(3, 30) * 1e6,
             total_from_pacs=rng.randint(1, 5) * 1e6, small_donor_percentage=rng.randint(5, 40),
             ideology_score=round(rng.uniform(0, 1), 3), leadership_score=round(rng.uniform(0, 1), 3),
@@ -82,8 +78,6 @@ def seed(db) -> None:
             id=rid, bioguide_id=rid, name=f"Morgan Example {d}", state="CT", district=d,
             party="D" if d != 5 else "R", is_current=True, years_in_office=d * 2,
             initials="ME", ideology_score=round(rng.uniform(0, 1), 3),
-            score_funding_independence=rng.randint(25, 90), score_constituent_alignment=rng.randint(25, 90),
-            score_legislative_effectiveness=rng.randint(25, 90),
             total_raised=rng.randint(1, 5) * 1e6, total_contributions=rng.randint(1, 5) * 1e6,
             total_from_pacs=rng.randint(1, 9) * 1e5, small_donor_percentage=rng.randint(5, 40),
         ))
@@ -129,12 +123,9 @@ def seed(db) -> None:
         (3, "President Example Three", "Republican", "1913-03-04", "1921-03-04"),
     ):
         db.add(M.President(id=f"P{number}", name=name, party=party, number=number,
-                           term_start=start, term_end=end,
-                           score_public_mandate=rng.randint(30, 90), score_effectiveness=rng.randint(30, 90),
-                           score_historical_legacy=rng.randint(30, 90)))
+                           term_start=start, term_end=end))
     for i, name in enumerate(("Jane Example", "John Sample", "Ruth Placeholder")):
         db.add(M.Justice(id=f"J{i}", name=name, last_name=name.split()[-1], is_active=True,
-                         score_loyalty=rng.randint(30, 90), loyalty=rng.uniform(-0.1, 0.2), loyalty_se=0.04,
                          loyalty_votes_in=rng.randint(100, 400), loyalty_votes_out=rng.randint(100, 400),
                          loyalty_rate_in=0.55, loyalty_rate_out=0.5, loyalty_through_term=2025,
                          ideal_points=json.dumps([[2024, -1.5 + 1.5 * i, -2.0 + 1.5 * i, -1.0 + 1.5 * i]])))
@@ -157,8 +148,6 @@ def seed(db) -> None:
         id="R-UT1", bioguide_id="R-UT1", name="Quinn Example", state="UT", district=1,
         party="R", is_current=True, years_in_office=4, initials="QE",
         ideology_score=round(ut.uniform(0, 1), 3),
-        score_funding_independence=ut.randint(25, 90), score_constituent_alignment=ut.randint(25, 90),
-        score_legislative_effectiveness=ut.randint(25, 90),
         total_raised=2e6, total_contributions=2e6, total_from_pacs=4e5, small_donor_percentage=20,
     ))
     for d in range(1, 5):

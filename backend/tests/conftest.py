@@ -255,62 +255,14 @@ def fixed_ranking():
         yield TEST_RANKING_CALIBRATION
 
 
-# Legislative Effectiveness scores each member against a population
-# reference the pipeline measures every run (/data/les_reference.json, with
-# a bundled fallback in app/data/). Tests must not inherit whichever of
-# those happens to be on disk — a dev machine's /data, or the next
-# regeneration of the bundled file, would silently change what they assert.
-# Test scaffolding, not a proposal for production values: the v6.17
-# five-stage, stage-normalized scale (a chamber averages 1.0), measured by
-# compute_les_reference over the 118th Congress's per-member stage counts in
-# Volden & Wiseman's published data (scripts/research_les_stage_weighting.py,
-# members_from_counts), majority members labelled R and relabelled congress
-# 119 to match the test bills. Advancement rates and average baselines are
-# the 2026-07-23 production audit figures.
-TEST_LES_REFERENCE = {
-    "senate": {
-        "congress": 119, "majority": "R", "n": 102, "median_credit": 0.7484,
-        "mean_credit": 1.0, "stdev_credit": 1.2481, "avg_baseline": 0.0305,
-        "advancement_rates": {"majority": 0.036, "minority": 0.024, "pooled": 0.030},
-        "stage_totals": [28855.0, 3695.0, 3215.0, 1415.0, 455.0], "n_members": 102,
-        "status_median": {"majority": 0.8114, "minority": 0.5562},
-    },
-    "house": {
-        "congress": 119, "majority": "R", "n": 446, "median_credit": 0.7974,
-        "mean_credit": 1.0045, "stdev_credit": 0.892, "avg_baseline": 0.0444,
-        "advancement_rates": {"majority": 0.064, "minority": 0.024, "pooled": 0.030},
-        "stage_totals": [51325.0, 7055.0, 6155.0, 3250.0, 870.0], "n_members": 448,
-        "status_median": {"majority": 1.2324, "minority": 0.3715},
-    },
-}
-
-
-# Funding Independence's PAC-share reference, pinned the same way: the
-# 2026-07 audit medians that were hand-typed as the multipliers 3.2 / 1.35.
+# The small-gift share a member's own is stated beside, pinned.
 TEST_FUNDING_REFERENCE = {
-    "senate": {
-        "n": 100, "pac_ratio_median": 0.157,
-        # Top-10 donors' share of outside contributions and the HHI of the
-        # industry mix (v6.26 scales).
-        "top10_share_deciles": [0.004, 0.006, 0.008, 0.01, 0.012, 0.016, 0.02, 0.028, 0.04],
-        "top10_share_median": 0.012,
-        "industry_hhi_deciles": [0.12, 0.13, 0.15, 0.16, 0.18, 0.2, 0.22, 0.25, 0.3],
-        "industry_hhi_median": 0.18,
-        "small_donor_p10": 8.0, "small_donor_median": 18.62, "small_donor_p90": 29.2,
-    },
-    "house": {
-        "n": 435, "pac_ratio_median": 0.371,
-        "top10_share_deciles": [0.02, 0.03, 0.035, 0.045, 0.05, 0.06, 0.07, 0.09, 0.12],
-        "top10_share_median": 0.05,
-        "industry_hhi_deciles": [0.12, 0.13, 0.15, 0.16, 0.18, 0.2, 0.22, 0.25, 0.3],
-        "industry_hhi_median": 0.18,
-        "small_donor_p10": 8.0, "small_donor_median": 18.62, "small_donor_p90": 29.2,
-    },
+    "senate": {"n": 100, "small_donor_median": 18.62},
+    "house": {"n": 435, "small_donor_median": 18.62},
 }
 
 
-# Presidential z-score population stats, pinned to the 2026-07 values that
-# were hand-typed in president_scorer.py.
+# Averages across the presidencies, pinned.
 TEST_PRESIDENT_REFERENCE = {
     "presidents": {
         "avg_approval": {"mean": 50.93, "stdev": 9.06, "n": 15},
@@ -327,13 +279,13 @@ TEST_PRESIDENT_REFERENCE = {
 }
 
 
-# Constituent Alignment's seat expectation, pinned to round numbers so test
+# The break rate expected of a seat, pinned to round numbers so test
 # arithmetic is readable: expected break rate 10% in a swing seat
 # (alignment 0), 5% in a maximally safe one (+1), 30% in a maximally
 # opposed one (-1), a linear fit (link unset, as the bundled prior); the
 # scale 0.3 standard deviations per vote — 9 points at the swing seat's
 # 10%, where the binomial spread is sqrt(0.1 * 0.9) = 0.3.
-from app.pipeline.analyze.score_calculator import CONSTITUENT_REFERENCE_STATISTIC  # noqa: E402
+from app.pipeline.analyze.member_figures import CONSTITUENT_REFERENCE_STATISTIC  # noqa: E402
 
 _TEST_EXPECTED = {"a": 0.10, "b": -0.05, "b_opposed": -0.15, "n": 50}
 TEST_CONSTITUENT_REFERENCE = {
@@ -353,8 +305,8 @@ def pinned_population_references(tmp_path, monkeypatch):
 
 def pin_population_references(monkeypatch, tmp_path) -> None:
     """pinned_population_references' work, for a fixture with a wider scope
-    than a test — one that starts the real app's lifespan, whose startup
-    rescore reads and writes these — with its own MonkeyPatch."""
+    than a test — one that starts the real app's lifespan, which reads
+    these — with its own MonkeyPatch."""
     import json
 
     from app.pipeline.analyze import population_reference
@@ -362,7 +314,6 @@ def pin_population_references(monkeypatch, tmp_path) -> None:
     tmp_path = pathlib.Path(tmp_path)
 
     for ref, values in (
-        (population_reference.LES_REFERENCE, TEST_LES_REFERENCE),
         (population_reference.FUNDING_REFERENCE, TEST_FUNDING_REFERENCE),
         (population_reference.PRESIDENT_REFERENCE, TEST_PRESIDENT_REFERENCE),
         (population_reference.CONSTITUENT_REFERENCE, TEST_CONSTITUENT_REFERENCE),
@@ -372,13 +323,6 @@ def pin_population_references(monkeypatch, tmp_path) -> None:
         monkeypatch.setattr(ref, "bundled_path", bundled)
         monkeypatch.setattr(ref, "live_path", tmp_path / f"{ref.name}_live.json")
         monkeypatch.setattr(ref, "_cache", None)
-    # The last run's overlap reading (/data/signal_overlap.json), written by
-    # every member pipeline and the startup rescore (record_signal_overlap):
-    # its live file here too, over the real bundled one.
-    from app.pipeline.analyze.signal_overlap import SIGNAL_OVERLAP
-
-    monkeypatch.setattr(SIGNAL_OVERLAP, "live_path", tmp_path / "signal_overlap_live.json")
-    monkeypatch.setattr(SIGNAL_OVERLAP, "_cache", None)
     # The presidential-support fit (/data/presidential_support_reference.json),
     # written by the Supplementary pipeline's step; it has no bundled file.
     from app.pipeline.analyze.presidential_support import PRESIDENTIAL_SUPPORT_REFERENCE
@@ -386,11 +330,6 @@ def pin_population_references(monkeypatch, tmp_path) -> None:
     monkeypatch.setattr(PRESIDENTIAL_SUPPORT_REFERENCE, "live_path", tmp_path / "presidential_support_live.json")
     monkeypatch.setattr(PRESIDENTIAL_SUPPORT_REFERENCE, "bundled_path", tmp_path / "presidential_support_bundled.json")
     monkeypatch.setattr(PRESIDENTIAL_SUPPORT_REFERENCE, "_cache", None)
-
-
-@pytest.fixture()
-def pinned_les_reference(pinned_population_references):
-    return TEST_LES_REFERENCE
 
 
 @pytest.fixture()
@@ -685,7 +624,7 @@ def _no_running_pipeline_chains(monkeypatch):
 # Where /data exists (the backend container, a dev machine that mounts it),
 # it is the site's: the live references, the vector store, the heartbeat the
 # API process reads to decide the pipeline service is alive. Tests used to
-# write it — the rescore tests replaced signal_overlap.json, the app-startup
+# write it — the app-startup
 # test the heartbeat and vectors.db, the election tests senate_classes.json —
 # and to read it, so a host with a live volume ran them on its data (its
 # senate_classes.json, state_candidate_sources.json, district_pvi.json)
@@ -828,7 +767,7 @@ os.mknod = _audited(os.mknod, "os.mknod")
 _DATA_PATH_MODULES = (
     "app.election_calendar",
     "app.pipeline.analyze.population_reference",
-    "app.pipeline.analyze.score_calculator",
+    "app.pipeline.analyze.member_figures",
     "app.pipeline.fetch.ballot_lookup",
     "app.pipeline.fetch.ballot_measure_pdf_sources",
     "app.pipeline.fetch.committee_leadership",
@@ -993,7 +932,7 @@ def use_app_database(monkeypatch, directory):
     connect closes one of the others, whichever a set.pop() picks, and its
     database with it. A real lifespan builds its schema on one thread
     (init_db, on TestClient's portal thread), and its own background
-    threads (the startup rescore, the bill cache, the explore reindex) each
+    threads (the bill cache, the explore reindex) each
     connect too, on top of whatever earlier tests' threads left in the
     pool: the portal's connection was closed under /api/health, which then
     read "no such table" or "Cannot operate on a closed database",

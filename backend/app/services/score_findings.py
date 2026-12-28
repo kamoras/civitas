@@ -1,9 +1,9 @@
-"""The one plain sentence at the top of each scored dimension on a member's
-scorecard: what the score found, before how it was computed.
+"""The one plain sentence at the top of each measured dimension on a member's
+scorecard: what the figures say, in words.
 
-Each sentence is a fixed template filled with figures the scorer already
-computed and serves in the dimension's `facts` (score_calculator's *_core
-functions); nothing here measures anything new, and no model writes any of
+Each sentence is a fixed template filled with figures the pipeline already
+computed and serves in the dimension's `facts` (member_figures's
+*_facts functions); nothing here measures anything new, and no model writes any of
 it. The words around the figures are chosen to read at about an
 eighth-grade level (Flesch-Kincaid), and name no one: the subject is the
 member the page is about, so the sentences are subjectless ("Breaks with

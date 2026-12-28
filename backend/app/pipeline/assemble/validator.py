@@ -1,27 +1,22 @@
 """
 Validator — validates and fixes a senator record to match the Senator type.
-Ports all validation rules and valid sets. ``clamp`` is the one the
-scoring engine uses (score_bounds), so validation and scoring bound identically.
+Ports all validation rules and valid sets.
 """
 
 import logging
 
 from app.config_definitions import VALID_INDUSTRIES
 from app.pipeline.analyze.nn_classifier import UNDETERMINED_DONOR_TYPE
-from app.pipeline.analyze.score_bounds import clamp
 
 logger = logging.getLogger(__name__)
 
 VALID_PARTIES = {"D", "R", "I"}
 VALID_VOTES = {"Yea", "Nay", "Present", "Not Voting"}
 
-# Neutral prior for a score dimension we have no computed value for. Matches
-# the scoring engine's own standard (score_calculator's module docstring:
-# "Missing data yields a neutral 50, never a perfect 100 or 0") and its
-# _funding_independence_core no-funding early-return. Only applies when a
-# dimension key is genuinely ABSENT — a value that was actually computed
-# (even a real 0 for a fully-captured profile) is preserved as-is.
-NEUTRAL_SCORE = 50
+
+def clamp(value: float, low: int = 0, high: int = 100) -> int:
+    """`value` as a whole number held to [low, high]."""
+    return max(low, min(high, round(value)))
 
 
 def _validate_vote(v: dict, default_category: str = "recent") -> dict:
@@ -88,25 +83,6 @@ def validate_senator(senator: dict) -> dict:
         senator["initials"] = "".join(
             w[0].upper() for w in parts[:2] if w
         )
-    # Representation score
-    cs = senator.get("representationScore") or {}
-    validated_score = {
-        "fundingIndependence": clamp(cs.get("fundingIndependence", NEUTRAL_SCORE)),
-        "promisePersistence": clamp(cs.get("promisePersistence", NEUTRAL_SCORE)),
-        "constituentAlignment": clamp(cs.get("constituentAlignment", NEUTRAL_SCORE)),
-        "fundingDiversity": clamp(cs.get("fundingDiversity", NEUTRAL_SCORE)),
-        "legislativeEffectiveness": clamp(cs.get("legislativeEffectiveness", NEUTRAL_SCORE)),
-    }
-    # Data-sufficiency grades (calculate_confidence) ride alongside the
-    # numeric scores, not IN them — pass through untouched so senator_service
-    # can persist it. Dropping this here silently zeroed score_confidence
-    # for every senator (stuck at "{}" since 2026-07-04): the House pipeline
-    # bypasses this validator and was unaffected, which is how the gap
-    # stayed invisible.
-    if cs.get("confidence") is not None:
-        validated_score["confidence"] = cs["confidence"]
-    senator["representationScore"] = validated_score
-
     # Funding
     f = senator.get("funding") or {}
     # PAC money is part of contributions (FEC's other_political_committee_
@@ -191,10 +167,10 @@ def validate_senator(senator: dict) -> dict:
         "votedAgainstPartyCount": max(0, vr.get("votedAgainstPartyCount", 0)),
         "partyLoyaltyPct": max(0.0, vr.get("partyLoyaltyPct", 0.0)),
         # The party an Independent caucuses with (normalize_votes); kept so
-        # it is persisted and the score breakdown scores them the same way.
+        # it is persisted and the breakdown reads them the same way.
         "effectiveParty": vr.get("effectiveParty") if vr.get("effectiveParty") in ("D", "R") else None,
         # The whole Congress's party-line record (party_line_record), persisted
-        # for the score breakdown and the scorecard's list of breaks.
+        # for the breakdown and the scorecard's list of breaks.
         "partyLineRecord": vr.get("partyLineRecord") if isinstance(vr.get("partyLineRecord"), dict) else None,
         "recentVotes": [
             _validate_vote(v, "recent")
@@ -225,9 +201,6 @@ def validate_senator(senator: dict) -> dict:
                 else []
             ),
             "senatorVoteAligned": m.get("senatorVoteAligned"),
-            # Persisted for the score breakdown's on-demand recompute
-            # (models.LobbyingMatch.is_consensus_vote); was dropped here, so
-            # every senator row stored NULL.
             "isConsensusVote": m.get("isConsensusVote"),
             "description": m.get("description", ""),
             "lobbiedBills": [

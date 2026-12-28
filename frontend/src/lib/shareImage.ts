@@ -8,11 +8,10 @@
  * re-implementation of it). A cropped section rarely says whose it is or
  * where it came from, so the capture is then framed on a canvas: a strip
  * naming the page's subject above it, and below it where the figures come
- * from, the page's link, the date the figures are as of, the scale any
- * score is on, and the capture date. A picture travels without its page:
- * the source and the as-of date are what let it be checked, the scale what
- * makes "72" mean something, and the link how the friend who receives it
- * gets to the rest.
+ * from, the page's link, the date the figures are as of, and the
+ * capture date. A picture travels without its page: the source and the
+ * as-of date are what let it be checked, and the link how the friend who
+ * receives it gets to the rest.
  *
  * Nothing leaves the browser, and a capture requests nothing from any host
  * but this site: every photo the site shows is already same-origin
@@ -26,12 +25,11 @@ import type { ActionIssue } from "@/types/action";
 
 export const SHARE_EXCLUDE_ATTR = "data-share-exclude";
 export const SHARE_SECTION_ATTR = "data-share-section";
-/** A section's own source, as-of date and score scale, where they differ
+/** A section's own source and as-of date, where they differ
  *  from the page's (a profile's holdings come from the annual disclosure,
  *  not the scorecard's sources). See `shareMetaAttrs`. */
 const SOURCE_ATTR = "data-share-source";
 const AS_OF_ATTR = "data-share-as-of";
-const SCALE_ATTR = "data-share-scale";
 /** Set on a section only while it is measured and cloned; see globals.css. */
 const CAPTURING_ATTR = "data-share-capturing";
 
@@ -55,16 +53,12 @@ export interface ShareSubject {
   /** YYYY-MM-DD (or an ISO time) the figures are as of, from the backend;
    *  null where the page reads them live, so the capture's day is theirs. */
   asOf: string | null;
-  /** The top of the scale the page's scores are on (100): printed in the
-   *  footer. Omitted where nothing is a score. */
-  scaleMax?: number;
 }
 
 /** What one picture's footer states: the page's, or the section's own. */
 export interface ShareMeta {
   source: string;
   asOf: string | null;
-  scaleMax?: number;
 }
 
 /** A section's own source, as-of date and scale, as attributes to spread
@@ -73,25 +67,21 @@ export interface ShareMeta {
 export function shareMetaAttrs(meta: {
   source: string;
   asOf: string | null;
-  scaleMax?: number | null;
 }): Record<string, string> {
   return {
     [SOURCE_ATTR]: meta.source,
     [AS_OF_ATTR]: meta.asOf ?? "",
-    ...(meta.scaleMax !== undefined ? { [SCALE_ATTR]: String(meta.scaleMax ?? "") } : {}),
   };
 }
 
 /** The footer's facts for a section: its own attributes where it has
  *  them, else the page subject's. */
 export function sectionMeta(section: Element, subject: ShareSubject): ShareMeta {
-  const scale = section.getAttribute(SCALE_ATTR);
   return {
     source: section.getAttribute(SOURCE_ATTR) || subject.source,
     asOf: section.hasAttribute(AS_OF_ATTR)
       ? section.getAttribute(AS_OF_ATTR) || null
       : subject.asOf,
-    scaleMax: scale === null ? subject.scaleMax : Number(scale) || undefined,
   };
 }
 
@@ -119,8 +109,7 @@ function shortIsoDate(iso: string): string | null {
     : null;
 }
 
-/** The footer's two lines of facts: the source, and the dates with the
- *  scale between them. */
+/** The footer's two lines of facts: the source, and the dates. */
 export function footerFacts(meta: ShareMeta, today: Date): { source: string; dates: string } {
   const captured = captureDate(today);
   const asOf = meta.asOf ? shortIsoDate(meta.asOf) : null;
@@ -128,7 +117,6 @@ export function footerFacts(meta: ShareMeta, today: Date): { source: string; dat
     source: `Source: ${meta.source}`,
     dates: [
       asOf ? `Data as of ${asOf}` : `Data as of ${captured}`,
-      meta.scaleMax ? `scores out of ${meta.scaleMax}` : null,
       asOf ? `captured ${captured}` : null,
     ]
       .filter(Boolean)
@@ -437,7 +425,7 @@ export async function captureSection(
     : subtitleBaseline - 22 * scale;
   const stripH = withStrip ? Math.max(68 * scale, stripBottom + 18 * scale) : 0;
 
-  // The footer: the source, the link, then the dates and the scale. The
+  // The footer: the source, the link, then the dates. The
   // link is how the picture's recipient gets to the page, so it is never
   // cut short: it wraps like the rest. Measured before sizing the canvas
   // (resizing a canvas resets its context).

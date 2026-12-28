@@ -85,11 +85,11 @@ def test_reads_and_other_directories_are_left_alone(tmp_path):
 
 def test_runtime_paths_point_into_the_test_s_tmp_path(tmp_path):
     from app.atomic_write import runtime_data_path
-    from app.pipeline.analyze.signal_overlap import SIGNAL_OVERLAP
+    from app.pipeline.analyze.population_reference import FUNDING_REFERENCE
     from app.shared_state import record_path
 
     for path in (runtime_data_path("x.json"), record_path("scheduler_heartbeat.json"),
-                 str(SIGNAL_OVERLAP.live_path)):
+                 str(FUNDING_REFERENCE.live_path)):
         assert path.startswith(str(tmp_path)), path
 
 

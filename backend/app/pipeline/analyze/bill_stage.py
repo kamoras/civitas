@@ -47,7 +47,7 @@ engagement) collapsed a meaningful distinction: a sponsor with 100 bills
 that all just sit where they were automatically dropped looks identical,
 under the old single IN_COMMITTEE bucket, to one whose bills are
 genuinely getting worked. REFERRED now captures the former (no credit
-beyond bare introduction — see score_calculator.py's _LES_STAGE_ORDER);
+beyond bare introduction — see member_figures.py's _LES_STAGE_ORDER);
 IN_COMMITTEE is reserved for confirmed real committee action: a hearing,
 a markup, being ordered reported. A House committee's referral to one of
 its subcommittees is still REFERRED.

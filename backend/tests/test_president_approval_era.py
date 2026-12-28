@@ -2,9 +2,9 @@
 
 from datetime import date, timedelta
 
-from app.pipeline.analyze.president_scorer import (
-    _public_mandate_core,
+from app.pipeline.analyze.president_figures import (
     approval_by_group,
+    approval_facts,
     approval_vs_era,
     partisan_reference,
     term_polarization,
@@ -48,7 +48,7 @@ def _population():
     return points
 
 
-def test_reference_recovers_each_groups_era_and_scores_what_is_left():
+def test_reference_recovers_each_groups_era_and_leaves_what_is_left():
     ref = partisan_reference(_population())
     assert abs(ref["fits"]["opp"]["slope"] - -90) < 1e-6
     assert abs(ref["fits"]["own"]["slope"] - 30) < 1e-6
@@ -62,12 +62,11 @@ def test_reference_recovers_each_groups_era_and_scores_what_is_left():
     assert partisan_reference(_population()[:3])["n"] == 3
 
 
-def test_public_mandate_scores_the_era_comparison_when_it_can():
+def test_the_facts_state_the_era_comparison_when_it_can_be_made():
     ref = partisan_reference(_population())
     reference = {"partisan_approval": ref, "avg_approval": {"mean": 55.0, "stdev": 9.0, "n": 12}}
     late = {"own": 60 + 30 * 0.90 + 2, "opp": 90 - 90 * 0.90 + 2, "ind": 70 - 35 * 0.90 + 2}
-    core = _public_mandate_core(45.0, None, None, reference, approval_groups=late, polarization=0.90)
-    assert core["components"][0]["score"] > 50  # above its era, though below the raw average
-    assert core["facts"]["approvalVsEra"] == 2.0
-    raw = _public_mandate_core(45.0, None, None, reference)
-    assert raw["components"][0]["score"] < 50  # without the breakdown: overall approval, as before
+    facts = approval_facts(45.0, None, None, reference, approval_groups=late, polarization=0.90)
+    assert facts["approvalVsEra"] == 2.0  # above its era, though below the raw average
+    assert facts["approval"] < facts["approvalMean"]
+    assert "approvalVsEra" not in approval_facts(45.0, None, None, reference)  # no breakdown by party

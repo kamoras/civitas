@@ -1,5 +1,9 @@
 # Constituent Alignment: what the evidence supports
 
+*Kept as a record. The 0 to 100 scores this note studies are no longer
+computed, and the script named below went with them; it is in git history at
+commit 208be445.*
+
 This note records how Constituent Alignment's design was chosen, from v6.13
 on. Before v6.13, several of its rules rested on arguments that were never
 tested: the claim that party loyalty is "unreadable", and discounts for safe
@@ -9,7 +13,7 @@ ways, the member's own party's voters one way and the whole electorate the
 other, and says which the score follows and why.
 
 Every number here is printed by
-[`backend/scripts/research_constituent_alignment.py`](../../backend/scripts/research_constituent_alignment.py),
+`backend/scripts/research_constituent_alignment.py`,
 which downloads the public data at pinned commits and runs every test,
 except the earlier drafts' figures in section 14, which are marked as
 such, and figures marked computed, derived from the printed output or from

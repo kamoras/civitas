@@ -66,7 +66,7 @@ A candidate's votes are every ballot line in the state carrying their
 name (fit_forecast_model.presidential_totals: New York's fusion lines sum).
 The per-state two-party counts are written beside the PVIs ("inputs"), so
 the figures can be recomputed from the file alone
-(tests/test_score_calculator.py does).
+(tests/test_member_figures.py does).
 
 Fidelity gates (all must pass or the script exits 1 without trusting the
 output): 51 jurisdictions each with a Democratic and a Republican count in

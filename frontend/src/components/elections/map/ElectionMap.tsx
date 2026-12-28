@@ -1214,7 +1214,6 @@ export default function ElectionMap({
             {...shareMetaAttrs({
               source: SHARE_SOURCE,
               asOf: data.asOf,
-              scaleMax: null,
             })}
           >
             <div className="flex items-start justify-between gap-3">

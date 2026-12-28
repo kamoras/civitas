@@ -1,8 +1,8 @@
 """The four measures a member is compared on, read from the facts the
-scorer stores beside each member's scores (score_breakdown): breaks with
+pipeline stores for each member (score_breakdown): breaks with
 party, PAC money, small donors, bills past committee. One definition for the peer
 comparison (app/peer_comparison.py), the measures page and the facts each
-score snapshot keeps (models.ScoreSnapshot.facts).
+snapshot keeps (models.ScoreSnapshot.facts).
 
 Imports nothing from the app, so models.py can use it. Outside
 app/pipeline/, so it never moves the analysis-code fingerprint.
@@ -149,7 +149,7 @@ BY_KEY = {m.key: m for m in MEASURES}
 
 def snapshot_facts(dimensions: dict | None) -> dict | None:
     """The four measures' figures, with the counts behind them, from a
-    stored breakdown's dimensions: what a score snapshot keeps so history
+    stored breakdown's dimensions: what a snapshot keeps so history
     can show a measure over time. None without a breakdown."""
     if not isinstance(dimensions, dict):
         return None

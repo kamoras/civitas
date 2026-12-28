@@ -23,7 +23,7 @@ const SITE_JSON_LD = siteJsonLd();
 /*
   The full-screen canvas animation that used to sit behind this page is gone,
   along with the component itself — it was a conspiracy motif in front of a
-  project whose entire claim is deterministic, auditable scoring from public
+  project whose entire claim is deterministic, auditable measurement from public
   filings. The terminal identity is carried now by the phosphor palette, the
   mono data face and the records band.
 */

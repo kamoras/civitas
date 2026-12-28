@@ -3,7 +3,7 @@ import json
 from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
 
-from app.models import IndustryDonation, KeyVote, PromiseAlignment, Senator, StockTrade
+from app.models import KeyVote, PromiseAlignment, Senator, StockTrade
 
 # Promise quality rules are shared with the pipeline (which now cleans
 # promises before scoring/persisting); the read path keeps applying them
@@ -12,15 +12,11 @@ from app.pipeline.analyze.promise_quality import (
     _FILLER_RE,
     clean_promises,
 )
-from app.pipeline.analyze.score_calculator import NON_INDUSTRY_CODES, compute_overall_score
-from app.pipeline.analyze.sponsorship_analysis import (
-    describe_senator_position,
-    party_ideology_bounds,
-)
 from app.services._scorecard_common import (
     latest_snapshot,
     pac_share_pct,
     party_line_counts,
+    record_quality,
     related_votes,
     score_breakdown,
     score_method,
@@ -30,22 +26,16 @@ from app.services._scorecard_common import (
 from app.services.constituent_survey import constituent_approval
 from app.services.bill_record import roll_call_summaries
 from app.services.pagination import paginate_bounds
-from app.services.score_trends import compute_score_trend_map
-from app.score_display import thin_dimensions
-from app.score_keeping import held
 from app.schemas import (
     CampaignPromiseSchema,
     PaginatedVotesSchema,
     PartisanDepthSchema,
     PolicyAlignmentSchema,
     PolicyAreaDetail,
-    RepresentationScoreSchema,
     DonorSchema,
     FundingSchema,
     IndustryDonationSchema,
     KeyVoteSchema,
-    LeaderboardEntrySchema,
-    ScoreTrendSchema,
     LobbyingMatchSchema,
     PaginatedStockTradesSchema,
     SenatorSchema,
@@ -213,7 +203,7 @@ def build_senator_response(senator: Senator, db: Session) -> SenatorSchema:
     key_votes_db = [v for v in key_votes if v.vote_category == "key"]
 
     total_votes = len(key_votes)
-    # Party-line counts as Constituent Alignment scores them, not the
+    # Party-line counts as the profile's figures state them, not the
     # stored sample's: the drawer and the column must agree.
     voted_with, voted_against, party_loyalty_pct = party_line_counts(senator)
 
@@ -230,17 +220,7 @@ def build_senator_response(senator: Senator, db: Session) -> SenatorSchema:
         initials=initials,
         leadership_title=senator.leadership_title,
         committees=json.loads(senator.committees or "[]"),
-        representation_score=RepresentationScoreSchema(
-            funding_independence=senator.score_funding_independence,
-            promise_persistence=None,  # not measured: RepresentationScoreSchema
-            constituent_alignment=senator.score_constituent_alignment,
-            funding_diversity=senator.score_funding_diversity,
-            legislative_effectiveness=senator.score_legislative_effectiveness,
-            overall=compute_overall_score(senator),
-            confidence=json.loads(senator.score_confidence or "{}") or None,
-            held=held(senator),
-            thin_data=thin_dimensions(json.loads(senator.score_confidence or "{}")),
-        ),
+        representation_score=record_quality(senator),
         funding=FundingSchema(
             total_raised=senator.total_raised,
             total_contributions=senator.total_contributions,
@@ -345,16 +325,8 @@ def get_senator_by_id(db: Session, senator_id: str) -> SenatorSchema | None:
 
 
 def get_senator_score_breakdown(db: Session, senator_id: str) -> dict | None:
-    """Recompute a senator's full score-derivation breakdown on-demand.
-
-    Builds the same dict shape score_calculator.calculate_scores() consumes
-    during the pipeline (funding, votingRecord with full per-vote keyVotes/
-    recentVotes, lobbyingMatches, sponsoredBills) directly from the ORM
-    relationships — NOT from build_senator_response()'s SenatorSchema, which
-    only exposes vote *counts* (totalVotes, votedWithPartyCount, ...), not
-    the per-vote votedWithParty fields the scoring formulas actually read.
-    """
-
+    """A senator's figures per dimension (_scorecard_common.score_breakdown);
+    None when there is no such senator."""
     senator = (
         db.query(Senator)
         .options(*_senator_eager_options())
@@ -364,7 +336,7 @@ def get_senator_score_breakdown(db: Session, senator_id: str) -> dict | None:
     if senator is None:
         return None
 
-    return score_breakdown(db, senator, lobbying_donation_attr="donation_to_senator")
+    return score_breakdown(db, senator)
 
 
 def get_states_with_counts(db: Session) -> list[StateCountSchema]:
@@ -386,106 +358,6 @@ def get_states_with_counts(db: Session) -> list[StateCountSchema]:
             senator_count=row.cnt,
         )
         for row in rows
-    ]
-
-
-def _compute_trend_map(db: Session) -> dict[str, ScoreTrendSchema]:
-    """Compare latest snapshots to the best available prior snapshot.
-
-    Prefers a snapshot from ~7 days ago; falls back to the oldest available
-    snapshot that is at least 1 day older than the latest.
-    """
-    raw = compute_score_trend_map(db, "senator")
-    return {
-        sid: ScoreTrendSchema(
-            direction=d["direction"], change=d["change"], previous_score=d["previousScore"],
-        )
-        for sid, d in raw.items()
-    }
-
-
-def get_leaderboard(db: Session) -> list[LeaderboardEntrySchema]:
-    """Currently-serving senators ranked by weighted representation score
-    (higher = better representative).
-
-    Departed members are excluded on principle: a ranking of how well the
-    Senate represents constituents right now is a statement about people
-    who hold the office, and a member who left mid-term keeps a rank they
-    can no longer act on. They stay fully browsable on their profile and
-    in the directory (marked as a former member) until member_lifecycle.py
-    removes them for good. Presidents are the deliberate exception — the
-    only meaningful presidential comparison is against the historical
-    field, so that leaderboard ranks former presidents and excludes the
-    sitting one (see president_service.get_president_leaderboard)."""
-    senators = db.query(Senator).filter(Senator.is_current == True).all()  # noqa: E712
-
-    top_industry_map: dict[str, str] = {}
-    ind_rows = (
-        db.query(IndustryDonation.senator_id, IndustryDonation.name)
-        # An industry, not small donors, unattributed individuals or
-        # unclassified money: the leaderboard and public API read this as
-        # the member's top industry.
-        .filter(IndustryDonation.industry.notin_(NON_INDUSTRY_CODES))
-        .order_by(IndustryDonation.senator_id, IndustryDonation.total.desc())
-        .all()
-    )
-    for senator_id, name in ind_rows:
-        if senator_id not in top_industry_map:
-            top_industry_map[senator_id] = name
-
-    trend_map = _compute_trend_map(db)
-
-    # Name tiebreaker: overall scores tie often (int sub-scores), and
-    # Python's sort is stable over an UNORDERED query result — without
-    # a secondary key, tied members can swap ranks between requests.
-    senators.sort(key=lambda m: (-compute_overall_score(m), m.name))
-
-    # Party-relative ideology label thresholds over the full cohort (this
-    # query is .all(), so no pagination skew) — keeps progressive/moderate/
-    # centrist meaningful within a party. See party_ideology_bounds.
-    ideology_bounds_by_party = party_ideology_bounds(
-        [(s.ideology_score, s.party) for s in senators]
-    )
-
-    return [
-        LeaderboardEntrySchema(
-            id=s.id,
-            name=s.name,
-            state=s.state,
-            party=s.party,
-            years_in_office=s.years_in_office,
-            initials=_compute_initials(s.name) or s.initials,
-            representation_score=RepresentationScoreSchema(
-                funding_independence=s.score_funding_independence,
-                promise_persistence=None,
-                constituent_alignment=s.score_constituent_alignment,
-                funding_diversity=s.score_funding_diversity,
-                legislative_effectiveness=s.score_legislative_effectiveness,
-                overall=compute_overall_score(s),
-                confidence=json.loads(s.score_confidence or "{}") or None,
-                held=held(s),
-            ),
-            total_raised=s.total_raised,
-            total_contributions=s.total_contributions,
-            total_from_pacs=s.total_from_pacs,
-            pac_share_pct=pac_share_pct(s),
-            small_donor_percentage=s.small_donor_percentage,
-            top_industry=top_industry_map.get(s.id),
-            trend=trend_map.get(s.id, ScoreTrendSchema()),
-            ideology_score=s.ideology_score,
-            ideology_label=(
-                describe_senator_position(
-                    s.ideology_score, s.leadership_score, s.party,
-                    years_in_office=s.years_in_office,
-                    ideology_bounds=ideology_bounds_by_party.get(s.party),
-                )
-                if s.ideology_score is not None and s.leadership_score is not None
-                else None
-            ),
-            leadership_score=s.leadership_score,
-            thin_data=thin_dimensions(json.loads(s.score_confidence or "{}")),
-        )
-        for s in senators
     ]
 
 
@@ -592,9 +464,8 @@ def get_senator_stock_trades(
 ) -> PaginatedStockTradesSchema | None:
     """Return paginated STOCK Act trade disclosures for a senator.
 
-    Informational only — not part of the weighted score dimensions, since
-    trade-disclosure completeness varies too much per member to score
-    fairly (see issue #45).
+    Disclosure completeness varies too much per member for the figures to
+    be compared across them (see issue #45).
     """
     senator = db.query(Senator).filter(Senator.id == senator_id).first()
     if senator is None:

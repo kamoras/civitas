@@ -200,8 +200,7 @@ def vote_identity(vote: dict) -> str:
 
 def stored_vote(row_id: int, bill_id: str, voted_with_party: bool | None) -> dict:
     """A stored key_votes / rep_key_votes row as the dict party_break_rate
-    reads — the one shape the ground-truth gate, the score-breakdown API and
-    rescore.py rebuild stored votes in.
+    reads — the one shape stored votes are rebuilt in.
 
     Storage holds each roll call once (the Senate splits one deduped pool
     into key and recent votes; the House drops recent roll calls a key bill

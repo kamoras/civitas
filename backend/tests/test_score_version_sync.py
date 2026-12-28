@@ -10,7 +10,7 @@ import re
 
 import pytest
 
-from app.pipeline.analyze.score_calculator import ALGORITHM_VERSION
+from app.pipeline.analyze.member_figures import ALGORITHM_VERSION
 
 _VERSIONS_TS = (
     pathlib.Path(__file__).resolve().parents[2] / "frontend" / "src" / "lib" / "scoreVersions.ts"

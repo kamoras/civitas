@@ -256,7 +256,6 @@ export default function RaceContext({
             : "Cook PVI; Civitas-computed lean from open precinct returns",
         // Read when the page loads.
         asOf: null,
-        scaleMax: null,
       })}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-white/[0.09] pb-1">

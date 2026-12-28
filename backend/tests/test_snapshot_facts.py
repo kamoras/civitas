@@ -1,4 +1,4 @@
-"""A score snapshot keeps the four measures' figures on the day
+"""A daily snapshot keeps the four measures' figures on the day
 (models.ScoreSnapshot.facts, filled from the member's stored breakdown)."""
 
 import json
@@ -15,8 +15,7 @@ BREAKDOWN = {"scoredAt": "2026-10-19T03:00Z", "dimensions": {
 
 
 def _snapshot(entity_type, entity_id):
-    return ScoreSnapshot(entity_type=entity_type, entity_id=entity_id, date="2026-10-19", overall_score=60,
-                         score_1=50, score_2=50, score_3=50, score_4=50, score_5=50)
+    return ScoreSnapshot(entity_type=entity_type, entity_id=entity_id, date="2026-10-19")
 
 
 def test_snapshot_keeps_the_members_measures(db_session):

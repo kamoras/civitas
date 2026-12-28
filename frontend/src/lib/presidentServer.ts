@@ -3,7 +3,7 @@ import { fetchRecord } from "@/lib/ssrPayload";
 
 const BACKEND = process.env.BACKEND_URL || "http://backend:8000";
 
-// The roster changes at an inauguration; the scores nightly.
+// The roster changes at an inauguration; the figures nightly.
 const REVALIDATE_S = 300;
 
 /** The sitting president, or null when none is on record (the API's 404,

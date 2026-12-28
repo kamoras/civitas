@@ -1,59 +1,24 @@
 import type { VoteRollCall } from "./senator";
 
-// Shapes returned by the /{entityType}/{id}/score-breakdown endpoints —
-// the "click a score, see the math" panel's data source. Senator,
-// representative, and president dimensions share the same shape. A
-// justice's scorecard reads its loyalty figures off the justice itself.
-
-export interface ScoreBreakdownComponent {
-  label: string;
-  weight?: number;
-  /** null when the scorer couldn't measure it; the dimension is then
-   *  weighed over its other components. */
-  score?: number | null;
-  detail: string;
-  /** "mean": takes part in the weighted mean; "points": adds
-   *  weight × (score − 50) points to it (`points`). */
-  combines?: "mean" | "points";
-  /** A "points" component: the points it adds (negative: takes away). */
-  points?: number;
-}
-
-/** Set when today's records would give the dimension a different score
- *  than the stored one (records changed after the run). */
-export interface SinceScored {
-  score: number;
-  /** Legislative Effectiveness: bills that reached a new stage since. */
-  billsChanged: number | null;
-  /** When the run worked the stored score out (YYYY-MM-DDTHH:MMZ). */
-  scoredAt: string | null;
-}
+// Shapes returned by the /{entityType}/{id}/score-breakdown endpoints: the
+// figures behind a member's or president's page. The three share a shape; a
+// justice's page reads its figures off the justice itself.
 
 export interface ScoreBreakdownDimension {
-  score: number;
-  components: ScoreBreakdownComponent[];
-  note?: string;
-  /** The numbers a scorecard sentence states, computed by the scorer that
-   *  produced the score (score_calculator's *_core functions). Absent when
-   *  the dimension had no data to score. */
-  facts?: Record<string, unknown>;
+  /** The numbers the page's sentences state, worked out by the backend
+   *  (member_figures, president_figures). Absent when there was no data. */
+  facts?: Record<string, unknown> | null;
   /** Senators and representatives: one plain sentence saying what the
-   *  score found, a template around `facts` (services/score_findings.py).
-   *  Null when the facts can't support one; absent from a breakdown
-   *  served before findings existed. */
+   *  figures show, a template around `facts` (services/score_findings.py).
+   *  Null when the facts can't support one. */
   finding?: string | null;
-  /** The components combined, before rounding and the 0 to 100 clamp. */
-  sum?: number | null;
-  /** True when `sum` fell outside 0 to 100 and the score was held at the bound. */
-  clamped?: boolean;
-  /** "scored": the run's own components, kept with the score.
-   *  "recomputed": worked out now, for a score stored before they were kept. */
+  /** "scored": the figures the member's last run stored. "recomputed":
+   *  worked out now, for a member with none stored. */
   basis?: "scored" | "recomputed";
-  sinceScored?: SinceScored | null;
 }
 
-/** Senator/representative: fundingIndependence, constituentAlignment, fundingDiversity, legislativeEffectiveness. */
-export type RepresentationScoreBreakdown = Record<string, ScoreBreakdownDimension>;
+/** Senator/representative: fundingIndependence, constituentAlignment, legislativeEffectiveness. */
+export type MemberBreakdown = Record<string, ScoreBreakdownDimension>;
 
 /** fundingIndependence.facts */
 export interface FundingFacts {
@@ -92,17 +57,17 @@ export interface AlignmentFacts {
   flankBreaks?: number | null;
   breakVotes?: BreakVote[];
   flankBreakVotes?: BreakVote[];
-  /** Senators: the approval groups the score reads (the state's other-party
-   *  voters and independents), against the typical senator; null where
-   *  approval isn't scored (the House) or not measured. */
+  /** Senators: approval among the state's other-party voters and
+   *  independents, against the typical senator; null for the House, or
+   *  where it isn't measured. */
   approval?: {
     groups: { group: "D" | "R" | "I"; approve: number; typical: number }[];
     z: number;
     survey: string;
   } | null;
-  /** The seat's lean as the score read it (Cook's PVI), and Civitas's own
-   *  computed lean beside it (House seats; null for senators, or lines
-   *  with no computed table). Shown, never scored. */
+  /** The seat's lean the expected rate is read from (Cook's PVI), and
+   *  Civitas's own computed lean beside it (House seats; null for senators,
+   *  or lines with no computed table). */
   seatLean?: {
     cookPvi: number;
     computedLean: number | null;
@@ -120,9 +85,8 @@ export interface EffectivenessFacts {
   resolutions: number;
 }
 
-/** President: the three dimensions, each with `facts` (the figures below).
- *  A dimension that doesn't apply to a president has no components and a
- *  null score. */
+/** President: the three parts of the record, each with `facts` (the figures
+ *  below). */
 export interface PresidentScoreBreakdown {
   publicMandate: ScoreBreakdownDimension;
   effectiveness: ScoreBreakdownDimension;
@@ -145,7 +109,7 @@ export interface PublicMandateFacts {
   comparedOverDays?: number | null;
   electionMargin: number | null;
   marginMean: number | null;
-  /** Average approval over the last 90 days (not scored). */
+  /** Average approval over the last 90 days. */
   recentApproval: number | null;
   /** Approval in the president's own party, the other party and among
    *  independents, and what presidents typically got from each under the
@@ -153,8 +117,7 @@ export interface PublicMandateFacts {
   approvalGroups?: { own: number; opp: number; ind: number } | null;
   approvalExpected?: { own: number; opp: number; ind: number } | null;
   /** Points above (+) or below (-) the era's expectation, averaged over the
-   *  three groups: what average approval is scored on; and the typical
-   *  president's figure. */
+   *  three groups; and the typical president's figure. */
   approvalVsEra?: number | null;
   approvalVsEraMean?: number | null;
 }
@@ -162,7 +125,7 @@ export interface PublicMandateFacts {
 /** President: effectiveness.facts. Jobs per attributed year (the first year
  *  set aside) against presidencies since 1939. GDP: since 1947, growth per
  *  person against the peer economies' median over the same years, catch-up
- *  set aside (gdpRelative, scored against gdpRelativeMean); before, total growth
+ *  set aside (gdpRelative, beside gdpRelativeMean); before, total growth
  *  against other prewar presidencies (gdpGrowth vs gdpMean). gdpSince:
  *  since 1947, else before. */
 export interface PresidentEffectivenessFacts {

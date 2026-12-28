@@ -91,7 +91,7 @@ all. See [08 — Deployment](08-deployment.md).
 
 **If llama.cpp is unavailable**, LLM calls fail with a timeout and each
 caller degrades on its own: the Action Center publishes nothing from a cluster
-it can't read. Scores are
+it can't read. Members' figures are
 unaffected — they are deterministic and take no LLM input.
 
 ## Source map

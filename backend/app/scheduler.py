@@ -86,7 +86,7 @@ def _start_job(target, *, name: str, alert: bool = False) -> None:
     tick that bails holds nothing another entry point would skip over."""
     # start_writer runs the job inside app.config.scoring_congress: one
     # Congress for the whole job — the nightly chain's Senate, Supplementary
-    # and House runs included — so its scored windows and House members'
+    # and House runs included — so its windows and House members'
     # district lines move together, at the first job to start after noon ET
     # on Jan 3.
     try:
@@ -136,11 +136,11 @@ def warm_bills() -> None:
 
 async def run_house_on_the_sitting_lines() -> dict:
     """The chain's House link: the House run settles the sitting Congress's
-    district lines first, under a lease it holds until its scoring is done
+    district lines first, under a lease it holds until its figures are done
     (fetch/district_pvi.run_house_on_sitting_lines), waiting out a District
-    PVI refresh or the startup rescore holding them. The sitting Congress is
+    PVI refresh holding them. The sitting Congress is
     the one this whole job holds (app.config.scoring_congress, via
-    start_writer) — the same value every scored window reads — so the first
+    start_writer) — the same value every window reads — so the first
     job to start after noon ET on Jan 3 of an odd year (with the default
     03:00 UTC schedule, the chain that starts that evening) switches windows
     and lines together, to the new Congress's pinned table from disk — no
@@ -215,7 +215,7 @@ def reporter(run_name: str):
             if reason == SUPERSEDED:
                 # A House step whose job started before noon ET on Jan 3,
                 # after a newer job had moved to the new Congress: nothing is
-                # wrong, the next job scores the House on it
+                # wrong, the next job reads the House on it
                 # (district_pvi._superseded). Not a skip to alert on — and it
                 # clears one left from before.
                 logger.info("%s step left to the next job: %s", link.label, skip_reason_text(SUPERSEDED))
@@ -370,7 +370,7 @@ def _nightly_pipeline() -> None:
     from app.pipeline_chain import run_chain
 
     def _run():
-        # Loud, deduped alerts before another night's scoring. Each is a
+        # Loud, deduped alerts before another night's run. Each is a
         # warning about the chain, never a reason to skip it: one that
         # raises is logged and the pipelines still run.
         pre_checks = (
@@ -1025,7 +1025,7 @@ def _agency_sync() -> None:
     """The agency list and budgets (fetch/agencies.py): tried hourly, each
     source read only once a week has passed since it last stored, so a
     source that failed is retried within the hour. Outside the nightly
-    chain: nothing the chain scores reads it."""
+    chain: nothing the chain computes reads it."""
     _start_job(run_agency_sync, name="agency-sync")
 
 

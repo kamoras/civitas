@@ -123,7 +123,7 @@ export interface RaceSummary {
   isSpecial: boolean;
   /** Cook-PVI-equivalent, positive = R lean, negative = D lean. Null only
    * if the underlying PVI data file is unavailable (see backend's
-   * score_calculator.get_state_pvi_map / fetch/district_pvi.district_pvi_for_congress,
+   * member_figures.get_state_pvi_map / fetch/district_pvi.district_pvi_for_congress,
    * the lines this race is fought on) — never a
    * fabricated 0 standing in for "no lean". */
   pvi: number | null;
@@ -159,10 +159,6 @@ export interface RaceCoverageItem {
  * elections.py _incumbent_link); never a guess. */
 export interface IncumbentRecord {
   id: string;
-  /** Weighted overall Representation Score, 0-100 (score_calculator.
-   * compute_overall_score — the same formula the leaderboard and
-   * profile page use, not a separately-derived number). */
-  score: number;
   /** House: the district the member held going into this election, and
    * it as the page names it ("TX-35") — on a redrawn map, not this race's
    * number. Absent once the Congress this election seated sits (from noon
@@ -191,8 +187,6 @@ export interface BallotCandidate extends CandidateSummary {
 
 export interface MemberRecord {
   id: string;
-  /** Weighted overall Representation Score, 0-100 (as IncumbentRecord). */
-  score: number;
   chamber: "house" | "senate";
   /** House: the district held, as the page names it ("TX-35"). */
   seat: string | null;
@@ -353,7 +347,7 @@ export interface MeasureCoverage {
  *
  * Deliberately much thinner than a federal RaceWithCandidates: these
  * offices have no FEC filing behind them, so there is no finance data,
- * no Representation Score and no candidate detail page to link — the
+ * no figures and no candidate detail page to link — the
  * state's own printed name and party is the whole of what exists. */
 export interface StatewideRace {
   /** Stable key ("governor", "lt_governor", ...). */

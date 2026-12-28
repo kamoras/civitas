@@ -1,9 +1,9 @@
-"""Fit the state-population baseline for Funding Independence's small-donor
-component (see score_calculator.py's _state_small_donor_baseline).
+"""Fit the small-donor share a state of each size is expected to raise
+(see member_figures.py's _state_small_donor_baseline).
 
 One-off calibration tool, not part of the live pipeline — mirrors
 fetch_district_pvi.py in spirit: writes its fitted output to a checked-in
-JSON file (app/data/small_donor_baseline.json) that score_calculator.py's
+JSON file (app/data/small_donor_baseline.json) that member_figures.py's
 _small_donor_baseline_fit() reads, rather than printing values for a
 human to hand-type into source as Python literals (AGENTS.md
 "Calibrated constants are generated data"). Rerun this whenever the
@@ -15,14 +15,12 @@ Pulls live (state, smallDonorPercentage) pairs from the public API rather
 than the DB directly, so this can run from any machine with network
 access — same reasoning fetch_district_pvi.py gives for scraping over a
 local data source. State population comes from app/data/state_population.json
-(scripts/fetch_state_population.py) — the same file score_calculator.py's
+(scripts/fetch_state_population.py) — the same file member_figures.py's
 _state_population() reads, so this script's inputs can't silently drift
 from what the live formula actually uses.
 
 Fits smallDonorPercentage = A + B * ln(population_millions) by ordinary
-least squares (closed-form, stdlib only — matches score_calibration.py's
-"no numpy" convention), then derives residual-based saturation constants
-for the surplus/deficit scoring curve.
+least squares (closed-form, stdlib only).
 
 Run from the repo (network required):
     python3 backend/scripts/fetch_state_small_donor_baseline.py
@@ -54,7 +52,7 @@ def _fetch_json(url: str):
 
 
 def _load_state_population() -> dict[str, float]:
-    """Same file (and same convention) score_calculator.py's
+    """Same file (and same convention) member_figures.py's
     _state_population() reads — see fetch_state_population.py."""
     return {k: float(v) for k, v in json.loads(STATE_POPULATION_PATH.read_text())["states"].items()}
 
@@ -96,19 +94,8 @@ def main() -> None:
     a, b = fit_ols(xs, ys)
     print(f"Fit: expected_pct = {a:.2f} + {b:.2f} * ln(population_millions)")
 
-    residuals = [y - (a + b * x) for x, y in zip(xs, ys)]
-    resid_stdev = statistics.pstdev(residuals)
-    print(f"Residual stdev: {resid_stdev:.2f}")
     national_mean = statistics.mean(ys)
     print(f"National mean small-donor %: {national_mean:.2f}")
-
-    # Saturation constant: full credit/deficit at ~1.5 residual-stdevs
-    # past the baseline, the same "roughly one meaningful standard
-    # deviation of real spread" reasoning used elsewhere in this file's
-    # calibration constants (the retired MIN_STDEV table in
-    # ground_truth.py's git history used the same style of justification).
-    saturation = round(1.5 * resid_stdev, 1)
-    print(f"Saturation (full credit/deficit at this many points past baseline): {saturation}")
 
     # Bounds: the observed range of *fitted* baselines across all 50
     # states, padded 2 points each direction so a state right at the
@@ -135,7 +122,6 @@ def main() -> None:
             "national_mean_pct": round(national_mean, 2),
             "min_expected_pct": bound_lo,
             "max_expected_pct": bound_hi,
-            "saturation_pt": saturation,
         },
         open(OUTPUT_PATH, "w"),
         indent=1, sort_keys=True,

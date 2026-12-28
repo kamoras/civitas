@@ -32,7 +32,7 @@ from app import broadcast, district_lean
 from app.election_phase import active_election
 from app.live_results.specials import COUNTED_TYPES
 from app.models import BroadcastPost, FecReportingDeadline, FederalElectionDate, SeatVacancy
-from app.pipeline.analyze.score_calculator import get_state_pvi_map
+from app.pipeline.analyze.member_figures import get_state_pvi_map
 from app.pipeline.fetch.election_results import live_results_states
 from app.pipeline.fetch.poll_close import last_poll_close, state_zone
 from app.state_names import STATE_NAMES, by_state_name

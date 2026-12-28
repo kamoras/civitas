@@ -22,7 +22,7 @@ from app.live_results.sync import elected_congress_sits
 from app.config_definitions import BILL_STAGES
 from app.models import PresidentialSupport
 from app.peer_comparison import SUPPORT_RULE
-from app.pipeline.analyze.score_calculator import SUBSTANTIVE_BILL_TYPES
+from app.pipeline.analyze.member_figures import SUBSTANTIVE_BILL_TYPES
 from app.readout import compact_money, seat_name
 from app.score_display import shown_share
 from app.services.congress_service import bill_label

@@ -5,7 +5,7 @@ clerk.house.gov/xml/lists/MemberData.xml lists every sitting member with a
 it is that January 3; for one who won a special election it is the day they
 took the seat. Legislative Effectiveness uses it to compare a mid-Congress
 arrival with the share of the Congress they have served (v6.23,
-score_calculator.congress_exposure). A vacant seat's entry has no bioguide ID
+member_figures.congress_exposure). A vacant seat's entry has no bioguide ID
 and an empty date, and is skipped.
 """
 

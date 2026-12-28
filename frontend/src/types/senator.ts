@@ -16,18 +16,18 @@ export interface SponsoredBill {
   billType: string;
   isLaw: boolean;
   stage: string;
-  /** Content read as commemorative: Legislative Effectiveness weights it 1x, not 5x. */
+  /** Content read as commemorative. */
   commemorative?: boolean;
 }
 
-/** An earlier run's score the member keeps because the latest run
- *  couldn't score them. */
-export interface HeldScore {
-  /** The run (YYYY-MM-DD) that couldn't score the member. */
+/** An earlier run's figures the member keeps because the latest run
+ *  couldn't read their record. */
+export interface HeldFigures {
+  /** The run (YYYY-MM-DD) that couldn't read the member's record. */
   failedOn: string;
   /** What that run couldn't read ("FEC filings"), or null. */
   source: string | null;
-  /** The run whose scores the member keeps, and its scoring version. */
+  /** The run whose figures the member keeps, and its method version. */
   scoredOn: string | null;
   algorithmVersion: string | null;
 }
@@ -35,9 +35,9 @@ export interface HeldScore {
 export interface Senator {
   id: string;
   name: string;
-  /** The scoring version that stored the scores, and when (the newest
+  /** The method version that stored the figures, and when (the newest
    *  history snapshot's); null when none is recorded, absent from an
-   *  older API. What a citation of the score names. */
+   *  older API. What a citation names. */
   algorithmVersion?: string | null;
   scoredOn?: string | null;
   /** Biographical Directory id, which Congress.gov's member pages are keyed by. */
@@ -46,37 +46,24 @@ export interface Senator {
   party: "D" | "R" | "I";
   yearsInOffice: number;
   initials: string;
+  /** How much record is behind the figures. No scores: the field kept the
+   *  name it had when it carried them. */
   representationScore: {
-    fundingIndependence: number;
-    /** Always null: campaign-promise tracking was removed (2026-07). */
-    promisePersistence: number | null;
-    constituentAlignment: number;
-    fundingDiversity: number;
-    legislativeEffectiveness: number;
-    /** Backend-computed weighted overall — never recompute this client-side. */
-    overall: number;
-    /** Per-dimension data-sufficiency, keyed by the score fields above, plus
-     * how Constituent Alignment's vote part was scored
-     * (score_calculator.calculate_confidence). */
+    /** Per part of the record, how much is behind it
+     *  (member_figures.calculate_confidence). */
     confidence?: Partial<
       Record<
         | "fundingIndependence"
-        | "promisePersistence"
         | "constituentAlignment"
         | "fundingDiversity"
         | "legislativeEffectiveness",
         "high" | "medium" | "low"
       >
-    > & {
-      /** "neutral:few-votes" | "neutral:no-party" | "neutral:no-expectation" | "shrunk:<share kept>" | "full" */
-      constituentAlignmentVotePart?: string;
-    };
-    /** Set when the latest run couldn't score the member, so these are an
-     *  earlier run's scores (score_keeping.held). Absent from responses
-     *  served before it existed. */
-    held?: HeldScore | null;
-    /** Weighted dimensions with "low" data behind them
-     *  (score_display.thin_dimensions). */
+    > | null;
+    /** Set when the latest run couldn't read the member's record, so these
+     *  are an earlier run's figures (score_keeping.held). */
+    held?: HeldFigures | null;
+    /** The parts with "low" data behind them (score_display.thin_dimensions). */
     thinData?: string[];
   };
   funding: {
@@ -349,45 +336,6 @@ export interface CampaignPromise {
   relatedVotes: string[];
   analysis: string;
   partyAlignment: "R" | "D" | "bipartisan" | null;
-}
-
-export interface ScoreTrend {
-  /** "reset": the member has history, but none on the current scoring
-   *  method and Congress — so there is no like-for-like change to show. */
-  direction: "up" | "down" | "stable" | "new" | "reset";
-  change: number;
-  previousScore: number | null;
-}
-
-export interface LeaderboardEntry {
-  id: string;
-  /** House only: competition rank over the whole chamber in the requested
-   * sort (the list is paginated, so the page can't compute it). */
-  rank?: number;
-  name: string;
-  state: string;
-  district?: number;
-  party: "D" | "R" | "I";
-  yearsInOffice: number;
-  initials: string;
-  representationScore: Senator["representationScore"];
-  totalRaised: number;
-  totalContributions?: number | null;
-  totalFromPacs: number;
-  /** Backend-computed PAC share of contributions, 0-100 unrounded — never re-derive. */
-  pacSharePct: number;
-  smallDonorPercentage: number | null;
-  topIndustry: string | null;
-  trend?: ScoreTrend;
-  /** 0 = most-left, 1 = most-right; null if too little cosponsorship data. */
-  ideologyScore: number | null;
-  /** Backend-computed (party-relative bucketing) — never re-derive from ideologyScore. */
-  ideologyLabel: string | null;
-  /** PageRank cosponsorship centrality, log-rescaled to [0, 1]; null if too little data. */
-  leadershipScore: number | null;
-  /** Weighted dimensions whose data-sufficiency grade is "low" (backend
-   *  score_display.thin_dimensions): the score there is mostly a pull to 50. */
-  thinData?: string[];
 }
 
 /** One asset from a member's latest annual financial disclosure. Values are

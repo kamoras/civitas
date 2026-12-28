@@ -7,7 +7,6 @@ import {
   fetchActionIssues,
   fetchBillsInFlight,
   fetchJusticeLeaderboard,
-  fetchLeaderboard,
   fetchLiveResults,
   fetchMonitors,
   fetchOpenComments,
@@ -184,7 +183,6 @@ describe("API shape guarantees", () => {
   });
 
   const listFetchers: [string, () => Promise<unknown[]>][] = [
-    ["fetchLeaderboard", () => fetchLeaderboard()],
     ["fetchStates", () => fetchStates()],
     ["fetchRepStates", () => fetchRepStates()],
     ["fetchJusticeLeaderboard", () => fetchJusticeLeaderboard()],
@@ -284,9 +282,9 @@ describe("API shape guarantees", () => {
   });
 
   it("keeps real data intact — normalizing is not filtering", async () => {
-    const entry = { id: "S001", name: "Example", overallScore: 71 };
+    const entry = { code: "GA", name: "Georgia", senatorCount: 2 };
     vi.stubGlobal("fetch", mockJson([entry]));
-    expect(await fetchLeaderboard()).toEqual([entry]);
+    expect(await fetchStates()).toEqual([entry]);
   });
 });
 
@@ -311,10 +309,10 @@ describe("shape corrections are reported, not swallowed", () => {
 
   it("names the endpoint and what arrived instead", async () => {
     vi.stubGlobal("fetch", mockJson({ not: "a list" }));
-    await fetchLeaderboard();
+    await fetchStates();
     expect(warn).toHaveBeenCalledTimes(1);
     const message = String(warn.mock.calls[0][0]);
-    expect(message).toContain("/senators/leaderboard");
+    expect(message).toContain("/senators/states");
     expect(message).toContain("got object");
   });
 
@@ -331,20 +329,20 @@ describe("shape corrections are reported, not swallowed", () => {
     // per response would bury the console rather than inform it.
     for (let i = 0; i < 5; i++) {
       __resetApiCache();
-      await fetchLeaderboard();
+      await fetchStates();
     }
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it("says nothing when the payload is the right shape", async () => {
-    vi.stubGlobal("fetch", mockJson([{ id: "S001" }]));
-    await fetchLeaderboard();
+    vi.stubGlobal("fetch", mockJson([{ code: "GA" }]));
+    await fetchStates();
     expect(warn).not.toHaveBeenCalled();
   });
 
   it("says nothing for a legitimately empty list", async () => {
     vi.stubGlobal("fetch", mockJson([]));
-    await fetchLeaderboard();
+    await fetchStates();
     expect(warn).not.toHaveBeenCalled();
   });
 });

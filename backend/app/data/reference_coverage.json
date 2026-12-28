@@ -1,7 +1,6 @@
 {
  "_as_of": "2026-10-18",
  "_draws": 500,
- "_noise_draws": 200,
  "_seeds": [
   1,
   2,
@@ -9,7 +8,7 @@
   4,
   5
  ],
- "_source": "backend/scripts/calibrate_reference_coverage.py over the serving members' stored inputs, seeds 1, 2, 3, 4, 5, each with 500 random subsets per share and 200 resamples per member for the noise; each floor is the strictest the seeds gave (floors_by_seed), so rerunning with the same seeds and draws on the same data reproduces it. Per chamber and reference: the smallest share of the chamber whose reference, measured on a random subset (90th percentile of the draws) or the roster's first members in Congress.gov's order, moves neither the 95th-percentile member's overall score by more than that member's own noise (bills resampled, party-line breaks redrawn, display rounding) nor a party's mean score by more than its standard error. Each curve runs from 100% down to the first share past that bar, where the floor is decided. Below it a run carries the last reference measured on full coverage (live_references). Regenerate after a scoring change.",
+ "_source": "Measured 2026-10-18 by the version of backend/scripts/calibrate_reference_coverage.py then in use, over the serving members' stored inputs, seeds 1, 2, 3, 4, 5, each with 500 random subsets per share; each floor is the strictest the seeds gave (floors_by_seed). That version judged a reference by how far it moved the member scores the site then published; the script now judges it by how far it moves the expected value a member's figure is stated beside, and the monthly data refresh (app/data_refresh.py) replaces this copy with that measurement. Below a floor a run carries the last reference measured on full coverage (live_references).",
  "house": {
   "curves": {
    "constituent_reference": {
@@ -28,23 +27,11 @@
     "0.98": 0.487,
     "0.99": 0.259,
     "1.0": 0.0
-   },
-   "les_reference": {
-    "0.8": 1.095,
-    "0.85": 1.044,
-    "0.9": 0.824,
-    "0.95": 0.643,
-    "0.96": 0.592,
-    "0.97": 0.545,
-    "0.98": 0.47,
-    "0.99": 0.227,
-    "1.0": 0.0
    }
   },
   "floors": {
    "constituent_reference": 0.98,
-   "funding_reference": 0.9,
-   "les_reference": 0.9
+   "funding_reference": 0.9
   },
   "floors_by_seed": {
    "constituent_reference": {
@@ -60,16 +47,8 @@
     "3": 0.9,
     "4": 0.9,
     "5": 0.9
-   },
-   "les_reference": {
-    "1": 0.9,
-    "2": 0.9,
-    "3": 0.9,
-    "4": 0.85,
-    "5": 0.9
    }
   },
-  "median_member_noise": 3.445,
   "members": 433
  },
  "senate": {
@@ -92,21 +71,11 @@
     "0.98": 0.358,
     "0.99": 0.259,
     "1.0": 0.0
-   },
-   "les_reference": {
-    "0.9": 1.605,
-    "0.95": 1.066,
-    "0.96": 1.029,
-    "0.97": 0.965,
-    "0.98": 0.665,
-    "0.99": 0.522,
-    "1.0": 0.0
    }
   },
   "floors": {
    "constituent_reference": 0.97,
-   "funding_reference": 0.85,
-   "les_reference": 0.97
+   "funding_reference": 0.85
   },
   "floors_by_seed": {
    "constituent_reference": {
@@ -122,16 +91,8 @@
     "3": 0.85,
     "4": 0.85,
     "5": 0.85
-   },
-   "les_reference": {
-    "1": 0.96,
-    "2": 0.97,
-    "3": 0.96,
-    "4": 0.95,
-    "5": 0.96
    }
   },
-  "median_member_noise": 2.882,
   "members": 100
  }
 }

@@ -1,6 +1,6 @@
 """Calibrate how much a congress-specific roll-call position can be trusted.
 
-Regenerates app/data/position_confidence.json, read by score_calculator's
+Regenerates app/data/position_confidence.json, read by member_figures's
 _position_reliability(): the weight Constituent Alignment's
 position-congruence component gives a member whose Nokken-Poole position
 rests on n scaled roll calls (v6.27),
@@ -270,7 +270,7 @@ def is_placeholder(row: dict) -> bool:
 def _states() -> set[str]:
     """The 50 states: those of the pipeline's House district table (the
     state lean table also lists DC, whose delegate doesn't vote)."""
-    from app.pipeline.analyze.score_calculator import _district_pvi
+    from app.pipeline.analyze.member_figures import _district_pvi
 
     return {key.split("-")[0] for key in _district_pvi()}
 
@@ -415,7 +415,7 @@ def pairs(cache: pathlib.Path | None = None, span: range | None = None, weight=N
 
 def relative_weight(n, n0):
     """min(1, w(n) / w(RELIABLE_VOTES)), w(n) = n / (n + n0): the score's
-    weight (score_calculator.position_confidence)."""
+    weight (member_figures.position_confidence)."""
     ref = RELIABLE_VOTES / (RELIABLE_VOTES + n0)
     return np.minimum(np.asarray(n, float) / (np.asarray(n, float) + n0) / ref, 1.0)
 
@@ -1318,7 +1318,7 @@ def calibrate(cache: pathlib.Path | None = None, in_use: str | None = None) -> d
                 for m in sorted({r[1] for r in used if r[5] == "uncounted"})]
 
     def rule_weight(chamber_n0):
-        # The flank rule's weight (score_calculator.position_confidence).
+        # The flank rule's weight (member_figures.position_confidence).
         return lambda votes, career: (uncounted if career else 0.0) if votes <= 0 else float(
             relative_weight(votes, chamber_n0))
     rule_data, _ = pairs(cache, span, weight={letter: rule_weight(n0[name]) for name, letter in CHAMBERS},

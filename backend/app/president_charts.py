@@ -27,7 +27,7 @@ from datetime import date
 from sqlalchemy.orm import Session
 
 from app.models import President
-from app.pipeline.analyze.president_scorer import peer_comparable
+from app.pipeline.analyze.president_figures import peer_comparable
 from app.pipeline.fetch.electoral_college import stored_elections
 from app.pipeline.fetch.historical_gdp import stored_real_gdp
 from app.pipeline.fetch.macro_series import PAYROLLS, stored_annual_series

@@ -937,7 +937,7 @@ describe("the state page in results mode", () => {
       contributions: 1000,
       cashOnHand: null,
       lastFinancialsSync: "2026-10-01",
-      incumbentRecord: { id: "L000601", score: 61.5, district: 2, seat: "OH-2" },
+      incumbentRecord: { id: "L000601", district: 2, seat: "OH-2" },
     } as RaceWithCandidates["candidates"][number];
 
     it("is the member before this election, with the seat they held, in the district picker and research", async () => {

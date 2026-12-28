@@ -1,12 +1,8 @@
-"""Commemorative bill detection — Volden & Wiseman's lowest significance tier.
-
-V&W's Legislative Effectiveness Score weights a bill by what it does:
-commemorative 1x (naming a post office or federal building, awarding a
-Congressional Gold Medal, recognising a person or event), substantive 5x.
-Bill type cannot tell them apart — a post-office naming is an H.R. bill like
-any other — so Legislative Effectiveness used to weight it 5x. Against V&W's
-published scores, content-based commemorative weighting is worth House rank
-agreement 0.93 -> 0.98 (scripts/research_les_stage_weighting.py).
+"""Commemorative bill detection — Volden & Wiseman's lowest significance tier:
+naming a post office or federal building, awarding a Congressional Gold
+Medal, recognising a person or event. The profile's bill list marks them.
+Bill type cannot tell them apart: a post-office naming is an H.R. bill like
+any other.
 
 Zero-shot embedding classification (AGENTS.md principle 1): a title's best
 cosine similarity to the commemorative prototypes minus its similarity to
@@ -17,8 +13,7 @@ Congress and writes app/data/commemorative_calibration.json, which records
 a hash of the prototypes it was fitted to (a test fails if they drift).
 
 Runs on the similarity model (all-MiniLM-L6-v2), the one the calibration
-measured. Pipeline-only: the result is stored per bill, so scoring,
-breakdowns and the startup rescore never load a model.
+measured. Pipeline-only: the result is stored per bill.
 """
 
 import hashlib

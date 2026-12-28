@@ -1,6 +1,6 @@
 """The Supplementary run: Explore documents, the justices' records (not
 scored since justice v3), committee and leadership data, the district PVI
-tables, president scoring, and votes with the president's stated positions.
+tables, the presidents' figures, and votes with the president's stated positions.
 
 Extracted from senate_pipeline.py (2026-07): Explore, the justices and
 the presidents had no data dependency on Senate's own fetch/analyze
@@ -38,7 +38,7 @@ SUPPLEMENTARY_PIPELINE_STEPS = [
     ("justice_scorecards",  "justices",  "Refresh SCOTUS justices' records"),
     ("committee_leadership", "committee_leadership", "Refresh committee/leadership data"),
     ("district_pvi",        "district_pvi", "Refresh district PVI"),
-    ("president_scorecards", "presidents", "Score presidents"),
+    ("president_scorecards", "presidents", "Update presidents"),
     ("presidential_support", "presidential_support", "Measure votes with the president's stated positions"),
 ]
 
@@ -296,10 +296,10 @@ async def _district_pvi_step(db: Session, run: SupplementaryPipelineRun, progres
     # (district_pvi.adopt_new_pins: stood 14 days, every gate, the
     # redrawn states the maps list, the computed lean). The
     # sitting-Congress switch, and fetching a pin that changed,
-    # happen before each House run scores
+    # happen before each House run
     # (fetch/district_pvi.run_house_on_sitting_lines). Writes nothing
     # while a House run holds the lines (the DISTRICT_LINES lease).
-    from app.pipeline.analyze.score_calculator import _district_pvi
+    from app.pipeline.analyze.member_figures import _district_pvi
     district_pvi_missing = not _district_pvi()
     run_district_pvi = district_pvi_missing or utcnow().weekday() == 6
     if not run_district_pvi:
@@ -320,7 +320,7 @@ async def _district_pvi_step(db: Session, run: SupplementaryPipelineRun, progres
 
 
 async def _president_step(db: Session, run: SupplementaryPipelineRun, progress: ProgressTracker) -> None:
-    """Score the presidents (president_pipeline), under the PRESIDENT_PIPELINE
+    """Refresh the presidents (president_pipeline), under the PRESIDENT_PIPELINE
     lease."""
     run.current_phase = "presidents"
     db.commit()
@@ -344,7 +344,7 @@ async def _president_step(db: Session, run: SupplementaryPipelineRun, progress: 
 
 async def _presidential_support_step(db: Session, run: SupplementaryPipelineRun, progress: ProgressTracker) -> None:
     """Measure votes with the president's stated positions, time-boxed."""
-    # Informational (no score reads it): OMB's Statements of
+    # Informational (no other figure reads it): OMB's Statements of
     # Administration Policy matched to the chambers' final votes
     # (analyze/presidential_support.py). Nightly: the roll calls it
     # reads are synced half-hourly, and only new statements are fetched.

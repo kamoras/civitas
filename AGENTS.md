@@ -71,15 +71,13 @@ here, say so explicitly with the evidence, rather than filing it away.
 
 ## Project Overview
 
-Civitas is an AI/ML political transparency platform that scores U.S. senators,
-House representatives and presidents on how well they represent constituents,
-and records Supreme Court justices' votes (justices are not scored: since
-justice v3, 2026-10, no measure separates loyalty to the appointing president
-from career timing for an individual justice — `docs/research/justice-scores.md`). It aggregates voting records, campaign finance, floor
+Civitas is an AI/ML political transparency platform that sets U.S. senators,
+House representatives and presidents beside their peers, measure by measure,
+and records Supreme Court justices' votes. It scores and ranks no one (§3). It aggregates voting records, campaign finance, floor
 speeches, judicial opinions, and party platforms from official government
 sources, then analyzes them using embedding-based classification, roll-call
 party alignment (content-based where no roll call exists), and deterministic
-scoring. It also features an Action Center
+arithmetic. It also features an Action Center
 that surfaces trending civic issues from news feeds, auto-detects ongoing
 national concerns as trackable monitors, builds a year-in-review timeline, and
 shows each story in its sources' own words with recommended actions. Everything runs
@@ -126,7 +124,7 @@ civitas/
 │   │   │   ├── fetch/           # API clients (Congress.gov, FEC, GovInfo, Senate.gov, Oyez, BLS, Federal Register,
 │   │   │   │                    #   per-state ballot-measure readers)
 │   │   │   ├── transform/       # Data normalization, embedding-based industry classification
-│   │   │   ├── analyze/         # Bill analysis, scoring, cross-referencing, action center LLM synthesis, justice appointer estimates
+│   │   │   ├── analyze/         # Bill analysis, member figures, cross-referencing, action center LLM synthesis, justice appointer estimates
 │   │   │   ├── assemble/        # Scorecard builder + validator
 │   │   │   ├── senate_pipeline.py, house_pipeline.py  # FETCH→TRANSFORM→ANALYZE→ASSEMBLE+SAVE per chamber
 │   │   │   ├── member_lifecycle.py  # Roster reconciliation + removal of departed members (never presidents)
@@ -134,7 +132,7 @@ civitas/
 │   │   │   ├── vector_store.py  # sqlite-vec + sentence-transformer model management
 │   │   │   └── lexical_index.py # SQLite FTS5 keyword index (BM25F) over explore docs
 │   │   ├── forecast/            # The pre-election map's poll ranges — outside pipeline/ and
-│   │   │                        #   apart from scoring (see "The Senate and House map")
+│   │   │                        #   apart from members' figures (see "The Senate and House map")
 │   │   ├── live_results/        # Election-night count sync, seat-flip issues, results posts — outside
 │   │   │                        #   pipeline/ so it never moves the analysis-code fingerprint
 │   │   ├── models.py            # SQLAlchemy ORM (Senator, Representative, KeyVote, Justice, NationalMonitor, TimelineEntry, etc.)
@@ -200,7 +198,7 @@ of these approaches:
   semantically and the runner-up classification preferred
 - **Self-training** via the learning store (Yarowsky 1995): high-confidence
   classifications become labeled examples for future runs
-- **Statistical formulas** with shrinkage toward neutral for scoring metrics
+- **Statistical formulas** for the figures and what they are compared with
 - **LLM inference** for tasks that require natural language synthesis from
   unstructured input: Action Center claim location (verbatim-checked),
   national-monitor titles and descriptions (checked against the issues that
@@ -249,7 +247,7 @@ The correct way to handle a new classification need:
 2. Add it to the relevant prototype dict (e.g., `_SEMANTIC_PROTOTYPES`,
    `INDUSTRY_DESCRIPTIONS`, `DONOR_TYPE_PROTOTYPES`, `_STANCE_PROTOTYPES`)
 3. Let the embedding model do the classification via cosine similarity
-4. Calibrate thresholds empirically by checking scores against known examples
+4. Calibrate thresholds empirically by checking results against known examples
 5. The learning store will accumulate results over time, improving accuracy
 
 Prototype descriptions are the **input** to the mathematical classification
@@ -267,7 +265,7 @@ the residual.
 |------|-----------|----------|
 | 1 | FEC structured metadata / SEC SIC / learning store | Unambiguous entity types, a PAC's industry where its registration or its sponsor's SEC record states it (`fec.structured_industry`), previously classified entities |
 | 2 | Sentence-transformer cosine similarity | Whether a claim's actor span the capitalised-actor rule refuses is a party that can act (`post_composer.ACTOR_PROTOTYPES`, threshold refit daily on data-supplied non-actors), industry, donor type, bill policy, party alignment, stance direction, procedural detection, commemorative detection, skip entity detection, employer filtering, memo transfer detection, category normalization, whether two Action Center claims restate one fact (cosine, with a cut of its own for two claims about one actor once the data labels enough; refit daily from the issues, feed articles and recorded claim calls, `claim_restatement_*.json`, `action_center.fit_restatement_cut`) |
-| 2b | SVD / PageRank on cosponsorship matrix | Ideology scoring (Tauberer 2012), legislative leadership (Brin & Page 1998) |
+| 2b | SVD / PageRank on cosponsorship matrix | Ideology position (Tauberer 2012), legislative leadership (Brin & Page 1998) |
 | 3 | k-Nearest Neighbor in embedding space | Remaining unclassified donors and bills; Action Center relevance (against stored feed articles labelled by their publishers' own filing and by the officials and agencies they name, refit daily: `app/policy_relevance.py`); committee routing (against bills labelled by their Congress.gov committee referrals and texts no committee handles, refit daily, blended with tier-2 jurisdiction prototypes: `app/committee_routing.py`) |
 | 4 | LLM (LFM2.5-1.2B-Instruct) | Natural-language text only — Action Center claims, monitor titles and period summaries, race-post spans, Explore document summaries (full list in the bullet above) |
 
@@ -291,7 +289,7 @@ computes a SHA-256 fingerprint of all analysis-relevant source files
 Each file is hashed as its docstring-stripped AST (`_normalized_source`), so
 editing a comment or docstring does not count as a code change — only code,
 string constants (prototypes, prompts) and thresholds do. A short, tested
-exemption list covers what cannot affect classification or scoring:
+exemption list covers what cannot affect classification or a figure:
 `_NOT_ANALYSIS_PATHS` (the holdings and trade ingests, filer matching, the run-coordination
 modules, the election run's orchestration, the LDA bill-name matcher
 `analyze/lobbying_records.py`, the Explore summary prompt `analyze/prompts.py`,
@@ -333,45 +331,48 @@ to fix case inconsistencies. Stale or hallucinated category labels (e.g.,
 similarity against the industry description prototypes — there is no hardcoded
 alias table. This prevents label fragmentation from diluting kNN vote weights.
 
-### 3. Deterministic, auditable scoring
+### 3. Deterministic, auditable figures, and no scores
 
-**No composite is displayed** (2026-10). The weighted Representation Score
-and its rank are not shown on any page; each is still computed for public
-API v1's deprecated `overall` and `rank` (served through `schemas.API_V1_SUNSET`, then left out of
-responses by themselves, `public.strip_deprecated`). What the site
-shows is each measure against peers (`app/peer_comparison.py`): the member's
-figure, the seat-adjusted expected figure, the peers' distribution, and an
-evaluative word per measure ("well above / above / near / below / well below
-peers") from a fixed percentile rule whose cut points are conventions, served
-with every comparison as `rule`. The words are neutral about direction (above
-and below, never better and worse). Never add a page that ranks members by a
-blend of unlike measures, or a word not from that rule. The one row with
+**Nobody is scored or ranked.** The 0 to 100 scores, their weights and the
+ranks were removed from the site in 2026-10 and from the code and public API
+v1 after its sunset (2027-01-04). Do not add one back: not for a page, a post,
+the API, a sort order or an internal check. A weighted average of unlike
+measures carries a judgment its weights decide. What the scores were is in
+`docs/methodology/member-score/` and `weights.md`, kept as the record.
+
+What the site shows is each measure against peers (`app/peer_comparison.py`):
+the member's figure, the seat-adjusted expected figure, the peers'
+distribution, and an evaluative word per measure ("well above / above / near /
+below / well below peers") from a fixed percentile rule whose cut points are
+conventions, served with every comparison as `rule`. The words are neutral
+about direction (above and below, never better and worse). Never add a page
+that ranks members by a blend of unlike measures, or a word not from that
+rule. The one row with
 words of its own is votes with the president on the measures page
 (`peer_comparison.president_row`, 2026-10): a senator has a few dozen such
 votes, too few for a percentile, so it says "more than / within / less than
 the seat's expected rate" from the member's 95% range, and every row there
 serves its rule (`rule`, `ruleText`) so the page states which one it follows.
 
-The representation sub-scores — Funding Independence, Constituent Alignment
-and Legislative Effectiveness (weighted, `SCORE_WEIGHTS`), plus the
-informational Funding Diversity (Promise Persistence, which has had no input
-since campaign-promise tracking was removed, is published as null) — use
-transparent statistical formulas with no LLM input. All formulas include
-inline academic citations.
+The figures themselves come from `pipeline/analyze/member_figures.py`
+(`member_figures`, under three dimensions: Funding Independence, Constituent
+Alignment, Legislative Effectiveness) and `president_figures.py`, with no LLM
+input and inline academic citations. Columns, keys and paths named `score_*`
+(`score_breakdown`, `score_confidence`, `score_held`, `score_snapshots`,
+`/score-breakdown`) keep their old names because a rename breaks the image a
+rollback runs; they hold figures.
 
-Key mathematical properties:
-- **Linear shrinkage**: Scores regress toward 50 when data is sparse (e.g.,
-  a senator with 1 campaign promise gets a score near 50, not 0 or 100). Two
-  exceptions: Constituent Alignment's vote part shrinks toward the party's
-  measured typical score (its scale tops out at the seat's norm, so 50 is
-  below average); Legislative Effectiveness's bill component doesn't shrink
-  by bill count (a member's bills are the whole record, not a sample) — its
-  leadership component is still pulled toward 50 for short tenure. The rate
-  is the count confidence below — fixed, not estimated from the population's
-  variance, so do not call it Bayesian or empirical Bayes — except in
-  Constituent Alignment's position part (v6.27), which shrinks toward 50 at
-  a measured rate: it scales a roll-call position's distance from the seat's
-  expected position, when the position rests on n votes, by min(1, w(n) /
+Key properties:
+- **Missing is missing**: a figure with no record behind it is null, never a
+  neutral stand-in, and never an expected value of 0 for "not measured".
+- **Seat-adjusted comparison**: a break rate is set beside what same-party
+  members of seats with the same Cook PVI do, so voting with the party in a
+  safe seat isn't read like the same record in a swing seat.
+- **Record behind the figure**: `calculate_confidence` grades each dimension
+  by how much record there is, and a thin one draws no word.
+- **A roll-call position counts at its measured reliability** (v6.27), where
+  `party_line_record` asks which side of their party a member sits on. The
+  weight of a position resting on n votes is min(1, w(n) /
   w(200)) (a full record at 200 votes, a convention), w(n) = n / (n + n0):
   the measured slope of a member's full-record position on their thin one, a
   full record counting 1. n0 is fitted on Voteview's own adjacent-Congress
@@ -395,17 +396,10 @@ Key mathematical properties:
   than one curve only within the noise. A rerun decides again. Nothing in it
   follows the sitting Congress. It is a reliability weight, not a count
   threshold.
-- **Count confidence**: `min(n / threshold, 1.0)` ensures minimum sample
-  sizes before trusting extreme scores
-- **State-adjusted baselines**: Constituent Alignment scores account for Cook
-  PVI (partisan lean of the state) so voting with party in a deep-red/blue
-  state is not penalized the same as in a swing state
-- **Shannon entropy**: Funding diversity uses information-theoretic entropy
-  to measure concentration across industry sources
 
 ### 3a. Calibrated constants are generated data, never hand-typed
 
-Any scoring constant derived from real data — a regression coefficient, a
+Any constant derived from real data — a regression coefficient, a
 population mean, a percentile-based ceiling, a saturation point, a raw
 population/count figure — must never be a Python literal a human
 copy-pasted from a script's printed output into source code. That exact
@@ -424,12 +418,12 @@ The correct pattern, established by `_district_pvi()` /
    source) and writes them to a checked-in JSON file under
    `backend/app/data/`, with a `_source` field documenting exactly where
    the data came from and when it was generated.
-2. The scoring module reads that JSON file through a small cached loader
+2. The module that uses it reads that JSON file through a small cached loader
    function (module-level `_foo_cache`, lazy-loaded on first call — see
    `_district_pvi()` for the exact shape), never as an inline dict/tuple
    literal typed directly into the `.py` file.
 3. Any other file that needs the same underlying data (an audit script,
-   a different scoring dimension) reads the same JSON file or calls the
+   a different figure) reads the same JSON file or calls the
    same loader — never a second hardcoded copy of the same numbers.
 4. The data refreshes itself. Register the file in `app/data_refresh.py`'s
    `DATA_FILES`: a job (`scheduler._data_refresh`, hourly from 15:40 to 01:40 UTC so a pass a deploy cut short is taken up the same day, each file tried at most once a day; lease
@@ -456,7 +450,7 @@ The correct pattern, established by `_district_pvi()` /
    backend files it names, the generator script included, and every `app`
    or `scripts` module those import, transitively), since that change is
    usually the fix. A script the job runs takes an output path and reads no `/data` copy of
-   its own output. A refresh that moves scores is a data refresh within
+   its own output. A refresh that moves figures is a data refresh within
    the same method (announced by an ops notice and recorded in
    `_refreshed`), not a new `ALGORITHM_VERSION`.
 
@@ -478,12 +472,12 @@ The correct pattern, established by `_district_pvi()` /
    The search calibrations (§3b), the election map's priors, the
    position-confidence structure, commemorative detection and Legislative
    Leadership's cosponsorship edge weights (per chamber,
-   `sponsorship_edge_weights.json`) refit this way. An installed refit that changes what member scoring reads
-   (`DataFile.scoring_inputs`) moves the scoring version by itself:
+   `sponsorship_edge_weights.json`) refit this way. An installed refit that changes what member figures read
+   (`DataFile.scoring_inputs`) moves the method version by itself:
    `app/scoring_revisions.py` records it, every snapshot after it carries
    `scoring_version()` ("v6.38.1": `ALGORITHM_VERSION`, now in
    `pipeline/analyze/score_version.py`, plus the refits installed under
-   it), the trend charts mark it from the snapshots, /changelog lists it
+   it), /changelog lists it
    (`GET /api/score-revisions`) and an ops notice says so. Bumping
    `ALGORITHM_VERSION` for a code change works as before and restarts the
    count. Every source is found by rule; the one file left on a `stale`
@@ -511,7 +505,7 @@ The correct pattern, established by `_district_pvi()` /
    somewhere while keeping the state's mean district lean (a redraw moves
    voters between a state's districts, not out of it) — and writes every
    Congress's table under `congresses`, with the sitting Congress's as
-   the top-level `districts` member scoring reads. Member scoring must use
+   the top-level `districts` member figures read. Member figures must use
    the lines the member was *elected on*; the elections pages use the
    lines of the Congress the election seats (`district_pvi_for_congress`),
    or — for a Congress nobody has pinned yet, which is every next cycle
@@ -519,7 +513,7 @@ The correct pattern, established by `_district_pvi()` /
    (`election_phase.active_election`) — the newest pinned lines before it.
    Do not go back to scraping each district's live infobox: it did that
    until 2026-09, and when nine states redrew for 2026 editors swapped in
-   new-map values district by district, leaving member scoring on a
+   new-map values district by district, leaving member figures on a
    silent mix of two maps (TN-9 read R+9 for a member elected in a D+23
    seat). New pins are adopted by rule, never typed
    (`district_pvi.adopt_new_pins`, in the weekly Supplementary refresh):
@@ -548,16 +542,16 @@ The correct pattern, established by `_district_pvi()` /
    was chosen), with the same redrawn states and the median tolerance
    derived.
 
-   "Sitting" is `settings.CURRENT_CONGRESS` — the same value the scored
-   windows read (roll-call sessions, bills, Voteview ideal points), so a
-   House run can never score one Congress's votes on another's lines. It
+   "Sitting" is `settings.CURRENT_CONGRESS` — the same value the vote and
+   bill windows read (roll-call sessions, bills, Voteview ideal points), so a
+   House run can never read one Congress's votes on another's lines. It
    starts as the Congress in office when the process starts (noon ET on
    Jan 3 of an odd year, the 20th Amendment's hand-over — not midnight,
    which gave a process started that morning the new windows on the old
    lines), and `app.config.scoring_congress` advances it to the Congress
    in office at the start of every background job and holds it for that
-   job — `app.background.start_writer` (every scheduled job, every trigger,
-   the startup rescore) and `writing()` take the hold themselves, so no
+   job — `app.background.start_writer` (every scheduled job, every trigger)
+   and `writing()` take the hold themselves, so no
    writer can start without one. The hold is a ContextVar that every read
    of the setting in the job's context answers (including asyncio tasks,
    work handed to `asyncio.to_thread` and `contextvars.copy_context().run`;
@@ -583,15 +577,12 @@ The correct pattern, established by `_district_pvi()` /
    skipping — and past that, the House link is reported skipped naming the
    refresh (`run_tracker.LINES_HELD_TOO_LONG`), which the chain does not
    wait out and retry as it does another run's hold, so the skip alert
-   comes after one `REFRESH_WAIT_S`, not two (`app/pipeline_chain.py`); main's startup Constituent Alignment rescore takes
-   the same lease for its House part and waits for a refresh the same
-   way, between passes that hold nothing — no lease, no writer — so an
-   admin data reset is never refused for the wait). The pipeline process
+   comes after one `REFRESH_WAIT_S`, not two (`app/pipeline_chain.py`)). The pipeline process
    releases a lease a killed holder left (`district_pvi.
    release_orphaned_holds`, beside the startup run-row sweep) once it has
    gone `ORPHAN_RECHECK_S` (ten minutes, `lease.STALE_S`) without a beat, so
-   a deploy mid-run doesn't block House runs for the lease's hour (a House run, trigger or
-   the startup rescore refused by a lease still being checked waits for
+   a deploy mid-run doesn't block House runs for the lease's hour (a House run or trigger
+   refused by a lease still being checked waits for
    the check, `district_pvi.waits_for`, through its retries while the
    database is locked, `ORPHAN_RETRY_S` × `ORPHAN_ATTEMPTS`, then an ops
    alert — from the startup pass's first failed delete, and only for the
@@ -606,27 +597,18 @@ The correct pattern, established by `_district_pvi()` /
    the clock is a removed pin's, and is settled over) neither
    refreshes nor settles the lines, and its House step is skipped
    (`district_pvi._superseded`, `run_tracker.SUPERSEDED`) — otherwise it
-   would switch the site back to the old map until the next job. Each stored House score records the Congress
-   whose lines it used (`Representative.district_lines_congress`), and the
-   score breakdown is recomputed on the same district lines
-   (`district_pvi.lines_of`) — while a run is part-way through a switch,
-   after one that failed, and for members who left when the lines changed.
-   That settles the district table and nothing else: the breakdown still
-   reads the Constituent Alignment reference
-   (`/data/constituent_reference.json`) and
-   `/data/member_ideal_points.json` as they are now, and a House run
-   rewrites both before its scoring loop, so for a member it hasn't
-   rescored yet (mid-run, after a failed run, or departed) the breakdown
-   can still differ from the stored score. That drift predates the
-   per-Congress lines and is not fixed by them. So the first House run in a
+   would switch the site back to the old map until the next job. Each stored House
+   record names the Congress whose lines it used
+   (`Representative.district_lines_congress`), and a breakdown worked out
+   from the stored rows reads the same lines (`district_pvi.lines_of`). So the first House run in a
    job that starts after that noon (with the default 03:00 UTC schedule,
    the nightly chain that starts that evening; a trigger before it would
-   be first) switches member scoring to the new Congress's table from what is
+   be first) switches member figures to the new Congress's table from what is
    already on disk — no fetch, no restart — *if* the sources file has an
    entry for it, and a pin advanced or a Congress added in the sources
    file (a correction, a court ruling) is fetched by the next House run,
    since the check compares each table's pinned `revid` with the file.
-   Without a pin for the sitting Congress, scoring stays on the newest
+   Without a pin for the sitting Congress, figures stay on the newest
    pinned lines until one is adopted; those are its lines when
    `redrawn_congressional_maps.json` confirms no state redrew (no alert),
    and a factual ops alert says which seats are read on earlier districts
@@ -643,7 +625,7 @@ The correct pattern, established by `_district_pvi()` /
    from certified canvasses listed in
    `app/data/district_lean_corrections.json` (a correction that can only
    come from behind a wall marks the district unavailable). It is display
-   only (`app/district_lean.py`): nothing in scoring reads it. Its build
+   only (`app/district_lean.py`): no member figure reads it. Its build
    gates are its contract; when a new error turns up, add a correction
    entry with its official source, not a code path.
 
@@ -710,48 +692,42 @@ The correct pattern, established by `_district_pvi()` /
    conic, transverse Mercator and Web Mercator among them).
 
    Better still, when the population a value describes is the one the
-   pipeline is scoring, measure it in the run itself. Legislative
-   Effectiveness's reference (per-stage bill totals, chamber median credit,
-   average baseline, spread, current majority party) is computed from the members each run
-   is about to score (`compute_les_reference`), persisted to
-   `/data/les_reference.json` for the API's breakdowns, with
-   `app/data/les_reference.json` (`scripts/calibrate_les_credit_scale.py`)
-   as the pre-first-run fallback. Funding Independence's references
-   (the Senate's PAC share by state population and the chamber spreads,
-   v6.26, the top-donor and industry-concentration deciles, and the Senate's small-donor
-   baseline by state population, v6.24) work the same way (`compute_funding_reference`,
-   `funding_reference.json`, `scripts/audit_pac_ratio.py`), and so does
-   Constituent Alignment's per-party expected break rate by seat lean
+   pipeline is processing, measure it in the run itself. The small-donor share
+   expected of a senator's state (`compute_funding_reference`,
+   `funding_reference.json`, `scripts/calibrate_funding_reference.py`) and the
+   per-party expected break rate by seat lean
    (`compute_constituent_reference`, `constituent_reference.json`,
    `scripts/calibrate_constituent_reference.py`; its swing-seat bend is
    kept only when it predicts the party's members better out of sample,
-   `select_opposed_kink`, not by a count of opposed seats); all go through
+   `select_opposed_kink`, not by a count of opposed seats) are fitted from the
+   members each run is about to process, persisted to `/data` for readers
+   outside the run, with the bundled `app/data` copy as the pre-first-run
+   fallback; both go through
    `pipeline/analyze/population_reference.py`. A value frozen on one date
    can't track a quantity that accumulates over a congress.
 
    Measured in the run, but only on enough of the chamber. A step that fails
    part-way leaves the run's inputs for a subset, and a subset a failure
    leaves is not random — a read stops at a point in the roster (2026-10-15:
-   the House sponsorship read covered the first 105 of 433 members; the LES
-   reference measured on them alone raised 61 members 5–11 points, 133 of
-   the 149 who rose Republicans). Each reference records the share of the
+   the House sponsorship read covered the first 105 of 433 members, and a
+   reference measured on them alone moved 61 members' results, 133 of the
+   149 that rose Republicans'). Each reference records the share of the
    chamber it was measured on (`coverage`, `roster`), and below the floor in
    `app/data/reference_coverage.json` (per chamber and reference, from
    `scripts/calibrate_reference_coverage.py`: the smallest share at which a
    reference measured on a random subset or the roster's first members moves
-   neither the 95th-percentile member by more than their own noise nor a
+   neither the 95th-percentile member's expected value by more than its
+   tolerance nor a
    party's average by more than its standard error) a run carries the last
    reference measured on full coverage instead of measuring, without
    rewriting it, and raises an ops alert naming it and its date
-   (`live_references`, `ChamberReference.last_good`). With no full-coverage
-   reference on file, LES is measured on every member as scored (the bills
-   read plus the stored bills carried for the rest). Regenerate the floors
-   after a scoring change.
+   (`live_references`, `ChamberReference.last_good`). Regenerate the floors
+   after a method change.
 
 This also applies to constants that are themselves the *output* of a
 fitting script (regression coefficients, saturation points derived from
 a residual stdev, min/max clamp ranges) — if a script prints "paste this
-value into score_calculator.py," that script should instead write the
+value into member_figures.py," that script should instead write the
 value into a JSON file the code reads, exactly like population/PVI data.
 
 A plain hardcoded constant is still fine for a genuine, non-calculated
@@ -812,7 +788,7 @@ rewrites).
 Explore search combines four rankers — semantic kNN, BM25F keyword, recency,
 and citation-graph PageRank — with weights in `config_definitions.py` under
 "Explore search ranking". Those weights are the tuning surface for search
-quality, and the same discipline that applies to scoring constants applies
+quality, and the same discipline that applies to measured constants applies
 here: **do not change a ranking weight because a result set looks better.**
 
 `backend/scripts/evaluate_explore_search.py` is the instrument. It reports
@@ -886,7 +862,7 @@ consumer is the voted-with-party computation, and "did this member break with
 their party" is defined by the parties' real split: a bill whose content
 reads partisan but passed with both party majorities must not count as a
 party-line vote. (Content used to win over a bipartisan split; a 2026-06
-audit found that pinned every House member's score near 87–89.) Content
+audit found that made nearly every House member look alike.) Content
 alignment still drives bills with no roll call. Partisan depth (the lean and
 its per-area breakdown) credits each policy area a bill touches with the bill's
 own lean, from the roll call where there is one, housekeeping motions aside:
@@ -898,7 +874,7 @@ never from vote counts: a **majority leader's** Nay on a motion the chamber
 recorded as rejected, which their own party supported, is not a break, nor
 is their Yea on a motion recorded as carried over their party's opposition. The
 leader switches to the prevailing side so that they can move to reconsider (Senate
-Rule XIII; House Rule XIX cl. 2). It is scored as no party signal
+Rule XIII; House Rule XIX cl. 2). It counts as no party signal
 (`MAJORITY_LEADER_TITLES` in `normalize_votes.py`), and only for votes cast
 during the member's tenure in that office (`leadership_tenures.json`). The
 Speaker and the minority leader are never exempted.
@@ -910,7 +886,7 @@ Campaign promise text analysis is a secondary enrichment signal.  This follows
 Poole & Rosenthal (1985) in using roll-call data as the primary indicator of
 ideological position.
 
-When available, the SVD-derived ideology score (from tier 2b sponsorship
+When available, the SVD-derived ideology position (from tier 2b sponsorship
 analysis) serves as a prior for the partisan depth calculation, in a
 linear blend whose weight decreases as the senator accumulates vote data:
 `data_confidence = min(partisan_vote_count / 15, 1.0)`. With 15+ votes,
@@ -962,13 +938,13 @@ profile page answers it with a permanent redirect (308).
 
 ### 5. Config as single source of truth
 
-All dynamic enums, category codes, industry definitions, score weights, and
+All dynamic enums, category codes, industry definitions, and
 policy areas are defined in `config_definitions.py`. The frontend fetches
 these from `GET /api/config`. Never duplicate these definitions.
 
 ### 6. Current term, not career
 
-Scores are windowed to a member's current term, not their whole career — a
+Figures are windowed to a member's current term, not their whole career — a
 member who did great work a decade ago and has coasted since shouldn't get
 credit for it on every run.
 
@@ -989,7 +965,7 @@ congress" sidesteps that fragility entirely and is *stricter* than a literal
 resting on laurels" goal, not softer.
 
 Besides funding (below), the flank-break rule (`party_line_record`, v6.27)
-is a narrower exception that never scores a past position. It reads the last
+is a narrower exception that never counts a past position. It reads the last
 Congress's positions only to tell which side of their party a defector sits
 on: for everyone until the new Congress's Voteview section passes its gates;
 after that, for a member whose new record has no count or fewer than
@@ -1010,8 +986,8 @@ Only the Congress just before is kept, and only by a section written since
 v6.27, so the prior is first read in the Congress after the one v6.27
 shipped in.
 
-**Funding is the main exception**: Funding Independence and Funding Diversity
-window to the member's **most recent completed election only**
+**Funding is the main exception**: Funding Independence
+windows to the member's **most recent completed election only**
 (`select_recent_elections` in `fetch/fec.py`, `n=1`: general election day
 has passed — a re-election campaign still in progress is the *next*
 mandate's, not the current one), not the current congress. Itemized donor
@@ -1031,29 +1007,17 @@ without that sparsity trap.
 This needed no new schema: since `ScoreSnapshot.date` already exists, the
 congress a snapshot falls in is a pure function of its date
 (`congress_first_year(n) = 1789 + (n-1)*2`, the 1st Congress convened in
-1789 — a fixed historical fact, not a lookup table). The score trend chart
-(`ScoreTrend.tsx`) marks congress-boundary crossings the same way it already
-marks `ALGORITHM_VERSION` changes, so a score reset at the start of a new
-congress reads as intentional, not a bug.
-
-A member who joined mid-congress (a special election) has had less of that
-window, so Legislative Effectiveness prorates its bar by the share of the
-congress they have served (`congress_exposure`, v6.23), using the sworn-in
-date from the House Clerk's member list (`fetch/house_clerk.py`). No source
-gives a senator's date, so the Senate is not prorated.
+1789 — a fixed historical fact, not a lookup table).
 
 Narrower windows mean less data backs each dimension by design, not because
 coverage got worse — `calculate_confidence`'s vote grade is measured per
 chamber (split-half reliability of break rates reaching 0.70 and 0.80,
 `scripts/calibrate_confidence_grades.py` → `confidence_grades.json`, refreshed
 monthly), its other counts are stated conventions with their reasons
-(`docs/methodology/confidence-grades.md`), and `ground_truth.py`'s
-population-distribution checks are the backstop that would catch a real
-collapse. The gate derives every expectation from the current population's
-own raw data (rank consistency against FEC/roll-call metrics, point-mass and
-snapshot-history distribution checks — no named reference members, no
-hand-typed score ranges, per principle 1/3a), so the identical checks run
-for both chambers in `senate_pipeline.py` and `house_pipeline.py`.
+(`docs/methodology/confidence-grades.md`), and `input_integrity.py` alerts at
+the end of each run when a feed came back empty for the whole chamber (no PAC
+money anywhere, no party-line vote anywhere): existence checks, with no
+threshold and no reference member.
 
 ### 6a. Evergreen: no code is about this cycle, this Congress, this president or this Court
 
@@ -1775,11 +1739,11 @@ Each member pipeline executes in 4 phases per chamber, defined in
    alignment via embeddings; detect procedural bills via embedding similarity;
    compute legislative leadership (PageRank) and ideology (SVD) from
    cosponsorship networks; classify remaining donors via kNN; cross-reference
-   donors with votes; compute representation sub-scores. Fully deterministic
+   donors with votes; work out each member's figures. Fully deterministic
    — no LLM call (campaign-promise analysis and per-senator narrative
    generation were both LLM-based here until removed in 2026-07 for
    unreliable output; see `cross_reference.py` and `policy_alignment.py`).
-   The justice phase (separate) makes no LLM call either, and scores no one:
+   The justice phase (separate) makes no LLM call either:
    it stores each justice's raw appointer estimate and its standard error
    (justice v3).
 4. **ASSEMBLE + SAVE** — Build scorecards for senators and presidents, and
@@ -1808,16 +1772,11 @@ longer on Oyez's sitting list inactive (`retire_departed_justices`, never a
 delete, refused below the Court's quorum of six) and the Supplementary run
 checks that list nightly so a confirmation or departure doesn't wait for the
 weekly refresh (`court_roster_changed`). Relatedly,
-the leaderboard API (no longer a page since 2026-10, §3; kept for public API
-v1's deprecated rank) ranks only currently-serving members, and for
-presidents the *historical* field without the sitting president
-(`president_service.get_president_leaderboard`). No page shows a
-president's 0-100 score or part scores (2026-10): a president's page shows
+a president's page shows
 the historians' own rank, attributed and dated, then each figure as a strip
 among the other presidencies with it, with n and the members' word rule
 (`app/president_peers.py`, `GET /api/presidents/{id}/peers`, outside
-`pipeline/`). Public API v1 serves the score
-deprecated, as it does the members' composite.
+`pipeline/`).
 
 **Trend posts ("On the record", `analyze/trend_poster.py`)** run after each
 hourly Action Center refresh (`scheduler._post_trends`, under the same lease).
@@ -2515,10 +2474,9 @@ with the race's own poll average, one calibration scale on the spread. Rules
 it keeps, each enforced by a test (`tests/test_forecast_model.py`,
 `ElectionMap.test.tsx`):
 
-- **Separate from scoring.** Nothing in `app/forecast/` imports scoring code
-  or references (`app/pipeline/analyze`, `config_definitions`), it is not in
-  `SCORE_WEIGHTS`, and no range is shown beside a Representation Score
-  (`RaceContext` links to the map; it does not show the range). It lives
+- **Separate from members' figures.** Nothing in `app/forecast/` imports them
+  or their references (`app/pipeline/analyze`, `config_definitions`), and no
+  range is shown beside a member's figure (`RaceContext` links to the map; it does not show the range). It lives
   outside `app/pipeline/`, so editing it never moves the analysis-code
   fingerprint.
 - **Fitted, not typed (§3a), and refitted on its own.** `scripts/fit_forecast_model.py` builds
@@ -2737,22 +2695,13 @@ A bill whose actions Congress.gov can't give the run (`CongressUnavailable`)
 degrades only itself: no roll call is discovered from it, or it is staged from
 its latest action (`_les_bill_stage`). One such request used to stop the House
 sponsorship step for every member after it (296 of 433 on 2026-10-14). A member
-whose sponsored legislation wasn't read is scored on the bills an earlier run
+whose sponsored legislation wasn't read is stated on the bills an earlier run
 stored (`sponsorship_backfill.carry_forward_sponsored_bills`), and one with none
-stored has Legislative Effectiveness's bill part unmeasured, its weight carried
-by the other parts. Only members whose bills the run read are measured into the
-LES reference (`live_les_reference`): counting the others as members with no
-bills put that night's mean credit at 3.16 on a scale defined as 1.0 — and
-only when enough of the chamber was read (§3a's coverage floor). How a
-stored score treated its bills is kept in its confidence
+stored has no bill counts at all, rather than zeros. Where a stored record's
+bills came from is kept in its confidence
 (`legislativeEffectivenessBills`: `fetched:<date>`, `carried:<date>`,
-`unavailable`), so the breakdown and the startup rescore score the stored bills
-the same way. The run raises one ops alert naming what went unread
-(`run_checks.alert_unread_sponsorship`), and a score-distribution shift on an
-unchanged `ALGORITHM_VERSION` and Congress past what such nights have produced
-raises another (`score_calibration.SAME_METHOD_*`). That one alerts rather than
-holding the previous scores: it is measured on the scores just saved, and a held
-score beside the run's stored inputs would disagree with its own breakdown.
+`unavailable`), so the breakdown says so. The run raises one ops alert naming what went unread
+(`run_checks.alert_unread_sponsorship`).
 
 The same rule holds for every fetcher the member pipelines read: a failed
 request returns the last cached read, or says it failed (`None`, or raises
@@ -2777,7 +2726,7 @@ traceback and no raising frame (`exception_summary`, `exception_detail`),
 and `record_exception` counts it in `SourceFailureCount`: one counter per
 (UTC day, run kind, step, host, kind), never per request, charted by host on
 the admin Pipelines tab ("Expected source failures", `GET
-/api/admin/source-failures`). A member whose prepare or score step failed
+/api/admin/source-failures`). A member whose processing failed
 that way is counted too, as step "member" of its chamber's run
 (`run_checks.record_member_holds`). Anything else keeps its full traceback. A step
 that wraps several failures (the scanned pages) fails as the source only
@@ -2830,7 +2779,7 @@ asked is never shown as a failure.
 
 Each senator is processed independently. The pipeline uses `PipelineRun`
 records to track progress and supports resumption. A member (either
-chamber) whose prepare or score step raises keeps the scorecard of the
+chamber) whose processing raises keeps the scorecard of the
 last run it passed, so `run_checks.alert_member_failures` sends one ops
 alert per chamber per run (condition `member-failed-<chamber>`) naming
 every failed member id with the exception, identical exceptions grouped
@@ -2843,30 +2792,19 @@ run's failure count to show for it).
 The page says so too. `run_checks.record_member_holds` marks each failed
 member's row (`score_held`: the run that failed, the source it couldn't
 read when the exception names one, and the run and method version of the
-score kept, from the member's latest snapshot), and the profile, the
-leaderboard and compare show it beside the score ("Score from the
+figures kept, from the member's latest snapshot), and the profile
+and compare show it beside them ("Figures from the
 2026-10-14 run (method v6.34): the 2026-10-16 run couldn't read FEC
-filings"); the next run that scores the member clears it. A held member
-keeps the *whole* scorecard of that run: the startup rescores
-(`constituent_rescore`, `les_rescore`) skip them, and give every member they
-do rescore a snapshot of the score it now shows, so every stored score can
-be cited to a run (2026-10-16: a rescore had moved a held senator's score
-to one no snapshot recorded).
+filings"); the next run that processes the member clears it.
 
-Each stored score keeps the arithmetic that produced it: both chamber runs
-store `explain_scores` over the same input as `calculate_scores` in
-`score_breakdown`, and the rescores replace the part they rewrite. The
-breakdown endpoints serve that (`basis: "scored"`), recompute on today's
-records beside it, and report a dimension that would now come out
-differently (`sinceScored`, with how many bills moved for Legislative
-Effectiveness) instead of showing components for a number that isn't on the
-page (2026-10-16: two senators' bills became law after the night's run, and
-the recomputed components gave 86 and 68 beside scores of 75 and 57).
-`app/score_keeping.py` holds both, outside `pipeline/`.
+Both chamber runs store `member_figures` with the member in
+`score_breakdown`, and every surface reads it from there (the breakdown
+endpoints as `basis: "scored"`; `"recomputed"` for a member stored before it
+was kept). `app/score_keeping.py` reads it, outside `pipeline/`.
 
 The ANALYZE phase runs members one at a time: `precompute_senator_analysis()`
 (`cross_reference.py`) does the member's embedding work, then
-`analyze_senator_batch()` consumes it and scoring follows. There is no
+`analyze_senator_batch()` consumes it and the figures follow. There is no
 background thread. The old "Librarian" producer thread existed to overlap
 embedding work with per-senator LLM calls; ANALYZE makes no LLM call now, and
 the thread is gone.
@@ -2947,7 +2885,7 @@ See `.env.example` for all options. Key variables:
 | `LLAMA_SERVER_URL` | No | llama.cpp server URL |
 | `DATABASE_URL` | No | SQLite path (`docker-compose.yml` sets `sqlite:////data/civitas.db`, the volume; the code default is the relative `sqlite:///data/civitas.db`) |
 | `BLS_API_KEY` | No | Bureau of Labor Statistics v2 registration key: lifts the jobs API from 25 to 500 requests a day; works without it |
-| `CURRENT_CONGRESS` | No | Computed from the clock. Ignored unless `ARCHIVE_MODE=true`, which pins the scored windows *and* House members' district lines to it: only for re-running an archived database |
+| `CURRENT_CONGRESS` | No | Computed from the clock. Ignored unless `ARCHIVE_MODE=true`, which pins the vote and bill windows *and* House members' district lines to it: only for re-running an archived database |
 | `ARCHIVE_MODE` | No | `true` only to re-run an archived database: makes `CURRENT_CONGRESS` a pin |
 
 **On the production Pi, `.env` is a hand-edited, Pi-local file** (see
@@ -2995,7 +2933,7 @@ the pending list).
 | Member ids (slug, cross-chamber uniqueness, rename in place, old-id aliases) | `backend/app/member_ids.py` |
 | Stock trade disclosures | `backend/app/pipeline/stock_pipeline.py` |
 | Annual-report holdings (scorecard pie) | `backend/app/pipeline/holdings_pipeline.py`, `fetch/house_fd.py`, `fetch/senate_fd.py`, `fetch/fd_common.py`, `services/holdings_service.py`, `frontend/src/components/checker/Holdings.tsx` |
-| Scoring formulas | `backend/app/pipeline/analyze/score_calculator.py` |
+| A member's figures; a president's | `backend/app/pipeline/analyze/member_figures.py`, `president_figures.py` |
 | Industry classification (embeddings + PAC decontextualization) | `backend/app/pipeline/transform/industry_classifier.py` |
 | Donor type classification (tiered + batch skip detection) | `backend/app/pipeline/analyze/donor_classifier_ai.py` |
 | Bill policy area + stance derivation (embedding-based) | `backend/app/pipeline/analyze/bill_analyzer.py` |
@@ -3012,15 +2950,15 @@ the pending list).
 | Claim composer (verbatim spans, actor check: capitalised rule + prototype margin, threshold refit daily) | `backend/app/pipeline/analyze/post_composer.py`, `backend/app/data/claim_actor_threshold.json`, `backend/scripts/calibrate_claim_actor.py` |
 | Committee routing for issues (rules' jurisdictions + bills labelled by their committee referrals, refit daily) | `backend/app/committee_routing.py`, `backend/app/data/committee_*.json`, `backend/scripts/fetch_committee_jurisdictions.py`, `backend/scripts/calibrate_committee_routing.py` |
 | Issue principal actor + weekly actor concentration (admin) | `backend/app/pipeline/analyze/story_actor.py`, `GET /api/admin/actor-concentration`, `frontend/src/components/admin/ActionCenterDashboard.tsx` |
-| A president among the other presidencies (strips, words; no score) | `backend/app/president_peers.py`, `frontend/src/components/scorecard/PresidentStanding.tsx` |
+| A president among the other presidencies (strips, words) | `backend/app/president_peers.py`, `frontend/src/components/scorecard/PresidentStanding.tsx` |
 | A president's term charted against the others (approval, jobs, growth) | `backend/app/president_charts.py`, `frontend/src/components/scorecard/PresidentCharts.tsx` |
-| Justice record and appointer estimate (not scored, justice v3) | `backend/app/pipeline/justice_pipeline.py`, `backend/app/pipeline/analyze/justice_loyalty.py` |
+| Justice record and appointer estimate | `backend/app/pipeline/justice_pipeline.py`, `backend/app/pipeline/analyze/justice_loyalty.py` |
 | The Court page (`/court`: Martin-Quinn line, agreement grid, splits by term, decision lineups) and each justice's case list | `backend/app/services/court_service.py`, `backend/app/api/court.py`, `frontend/src/app/court/page.tsx`, `frontend/src/components/court/`, `frontend/src/components/scorecard/JusticeCases.tsx`; the Court-level appointer finding is generated, `app/data/court_finding.json` from `scripts/research_justice_loyalty.py --write-finding`, recomputed monthly on the Database's newest release by its numpy port `scripts/fetch_court_finding.py` (`GET /api/court/finding`) |
-| A justice's page (no score: each figure beside every sitting justice's, the appointing president linked, the appointer estimate as every justice's interval) and a president's "Justices appointed" | `backend/app/services/justice_figures.py`, `frontend/src/components/justice/`, `GET /api/justices/appointed-by/{president_id}` (every appointment since 1789: `JusticeAppointment`, stored from the FJC directory by `justice_pipeline.store_court_seats`) |
+| A justice's page (each figure beside every sitting justice's, the appointing president linked, the appointer estimate as every justice's interval) and a president's "Justices appointed" | `backend/app/services/justice_figures.py`, `frontend/src/components/justice/`, `GET /api/justices/appointed-by/{president_id}` (every appointment since 1789: `JusticeAppointment`, stored from the FJC directory by `justice_pipeline.store_court_seats`) |
 | Election cycle pipeline (candidates, financials, ballot measures, coverage) | `backend/app/pipeline/election_pipeline.py` |
 | What shapes a race (seat lean among all seats, FEC contribution categories, state CSV; descriptive, no forecast) | `backend/app/race_context.py`, `frontend/src/components/elections/ballot/RaceContext.tsx`, `RaceMoneyBars.tsx` |
 | Election phase (campaign / election day / results) + results grace period | `backend/app/election_phase.py` |
-| Senate and House map: usual vote and poll ranges (pre-election; separate from scoring) | `backend/app/forecast/` (`model.py`, `polls.py`, `training_polls.py`, `build.py`), `backend/scripts/fit_forecast_model.py`, `backend/scripts/fetch_silver_bulletin_polls.py`, `backend/scripts/build_house_lean_history.py`, `app/data/forecast_model.json`, `forecast_house_model.json`, `forecast_house_lean.json`, `backend/app/api/election_map.py`, `frontend/src/components/elections/map/`, `frontend/src/lib/electionMap.ts` |
+| Senate and House map: usual vote and poll ranges (pre-election; separate from members' figures) | `backend/app/forecast/` (`model.py`, `polls.py`, `training_polls.py`, `build.py`), `backend/scripts/fit_forecast_model.py`, `backend/scripts/fetch_silver_bulletin_polls.py`, `backend/scripts/build_house_lean_history.py`, `app/data/forecast_model.json`, `forecast_house_model.json`, `forecast_house_lean.json`, `backend/app/api/election_map.py`, `frontend/src/components/elections/map/`, `frontend/src/lib/electionMap.ts` |
 | Live election-night results (vendor readers, sync, trust gates, events) | `backend/app/pipeline/fetch/election_results.py`, `backend/app/live_results/sync.py`, `fetch/poll_close.py`, each vendor's `fetch_general_results` |
 | The map's ranges against the official count, and the swing map (archive page, the hub's Archive card) | `backend/app/forecast/accountability.py`, `backend/app/api/election_archive.py` (`/{cycle}/accountability`, `/{cycle}/swing.csv`, `latest_check` for `api/sections.py`), `frontend/src/components/elections/archive/MapAccountability.tsx`, `frontend/src/lib/sectionPreviews.ts` (`elections.archive`) |
 | Archive of each held election (frozen pre-election map, ballot, counts, measures) | `backend/app/election_archive.py`, `backend/app/api/election_archive.py`, `frontend/src/app/elections/[raceId]/page.tsx` (a year is an archive, anything else an old race link), `frontend/src/app/elections/archive/page.tsx`, `frontend/src/components/elections/archive/CycleArchive.tsx` |
@@ -3038,7 +2976,7 @@ the pending list).
 | Which lines and files every district table is built from (Congresses by the clock, maps by `redrawn_congressional_maps.json`, Census files by their listings) | `backend/app/census_lines.py`, `backend/app/data_refresh.py` (the district tables' refreshes) |
 | Official-ballot link table + liveness gating (verified / blocked-unconfirmed / dead) | `backend/app/pipeline/fetch/ballot_lookup.py` |
 | Public API v1 + its MCP server (spec generated from the routes, rendered at `/developers`) | `backend/app/api/public.py`, `backend/app/api/public_mcp.py`, `app/schemas.py` ("Public API v1"), `tests/test_public_api_contract.py`, `frontend/src/app/developers/page.tsx`, `frontend/src/lib/openapi.ts` |
-| Votes with the president's stated positions (OMB SAPs, matching, per-member rate, expected rate by seat; informational, not scored) | `backend/app/pipeline/fetch/omb_statements.py`, `analyze/sap_position.py`, `analyze/presidential_support.py`, `services/presidential_support_service.py`, `frontend/src/components/presidentialSupport/`, `frontend/src/app/congress/president/` |
+| Votes with the president's stated positions (OMB SAPs, matching, per-member rate, expected rate by seat; informational) | `backend/app/pipeline/fetch/omb_statements.py`, `analyze/sap_position.py`, `analyze/presidential_support.py`, `services/presidential_support_service.py`, `frontend/src/components/presidentialSupport/`, `frontend/src/app/congress/president/` |
 | Federal agencies: weekly Register list + USAspending budgets, name crosswalk, agency pages | `backend/app/pipeline/fetch/agencies.py`, `backend/app/api/agencies.py`, `backend/scripts/calibrate_agency_crosswalk.py` (`app/data/agency_crosswalk.json`), `frontend/src/app/agencies/` |
 | Presidential nominations (daily Congress.gov sync, FJC join, list/stats/detail, roll-call links) | `backend/app/pipeline/fetch/nominations.py`, `backend/app/services/nomination_service.py`, `services/nomination_links.py`, `backend/app/api/nominations.py`, `frontend/src/app/congress/nominations/` |
 | Site search: entity index (write time), identifier parser, ranking, direct navigation, section anchors | `backend/app/site_search_index.py`, `backend/app/site_search.py`, `backend/app/api/search.py`, `backend/app/data/site_pages.json`, `backend/app/data/site_search_sections.json`, `backend/scripts/calibrate_site_search.py`, `frontend/src/components/search/`, `frontend/src/app/search/page.tsx` |
@@ -3057,10 +2995,9 @@ the pending list).
 | Finance normalization (embedding-based skip detection) | `backend/app/pipeline/transform/normalize_finance.py` |
 | Data validation | `backend/app/pipeline/assemble/validator.py` |
 | Civitas-computed district lean (display only, beside Cook) | `backend/scripts/build_district_lean.py`, `backend/app/data/district_lean.json`, `backend/app/data/district_lean_corrections.json`, `backend/app/district_lean.py` |
-| Ground-truth regression gate | `backend/app/pipeline/analyze/ground_truth.py` |
+| Whether a chamber's inputs arrived at all | `backend/app/pipeline/analyze/input_integrity.py` |
 | Generated data files' automatic refresh (cadence, gates, provenance, staleness alerts) | `backend/app/data_refresh.py` (`DATA_FILES`), `scheduler._data_refresh` |
 | Expected source failures (marker, one-line run rows, daily counter) and the source map (every host's state, last good read, reason) | `backend/app/error_utils.py` (`ExpectedSourceFailure`), `backend/app/source_failures.py`, `backend/app/source_reads.py`, `backend/app/source_health.py`, `backend/app/source_names.py`, `backend/app/data/source_ledger.json`, `frontend/src/components/admin/SourceFailures.tsx`, `SourcesDashboard.tsx`, `frontend/src/components/about/SourceHealth.tsx` |
-| Score/data-quality diagnostic playbook | `SCORE_AUDIT.md` |
 | Enums, weights, industry codes | `backend/app/config_definitions.py` |
 | Senator service + paginated votes | `backend/app/services/senator_service.py` |
 | Action Center API | `backend/app/api/action.py` |
@@ -3170,10 +3107,10 @@ the pending list).
   `response_class=CsvResponse` and `_CSV_RESPONSES`, and is written and
   documented from one column list (`_csv`, `_csv_doc`): the contract test
   checks its header against that list, and it is not an MCP tool. A field or column
-  being retired is marked deprecated (`json_schema_extra={"deprecated": True}`
-  with `default=None`; a column's description starting with
-  `_DEPRECATED_COLUMN`) and stops being served the day after
-  `schemas.API_V1_SUNSET` by itself, never by a person removing it on the day.
+  being retired is announced as deprecated with a date (the schema's
+  `deprecated` flag, `/developers#deprecations`) and served until then; it is
+  never dropped from v1 without that notice. A field that only lost its meaning
+  stays, always null.
 - **A bill's id has one spelling in every response** (`HR.997`, `SJRES.138`;
   `app/bill_ids.py`). Stored records keep their source's spelling (a Senate
   roll call names "H.R. 997"), so the API's `JSONResponse`
@@ -3223,7 +3160,7 @@ the pending list).
     except the two it names with why (`/api/live` itself, and
     `track_timing`, which puts onto the loop's `asyncio.Queue`)
   - Set `Cache-Control` headers on relatively static endpoints (config,
-    leaderboards, action issues) to enable browser and nginx proxy caching
+    member lists, action issues) to enable browser and nginx proxy caching
   - **Two backend services in production, one image** (`settings.PROCESS_ROLE`,
     2026-09). `backend` is the read-only API (`PROCESS_ROLE=api`, two uvicorn
     workers via `WEB_CONCURRENCY`); `pipeline` runs the scheduler, the startup
@@ -3290,7 +3227,7 @@ the pending list).
 - TypeScript strict mode, types in `src/types/`
 - Tailwind CSS for styling
 - API calls go through `src/lib/api.ts`
-- Dynamic configuration fetched from `GET /api/config` — never hardcode industry codes, score weights, or category labels
+- Dynamic configuration fetched from `GET /api/config` — never hardcode industry codes or category labels
 - **Two themes, one set of classes** (2026-10). The palette is CSS custom
   properties in `src/app/globals.css`, one `THEME` block per theme: "register
   paper" (light, the default) and "night register" (warm dark, by
@@ -3369,8 +3306,8 @@ the pending list).
   only "—" is the table placeholder for no data and stays.
   `src/lib/noEmDash.test.ts` fails on any other em dash in a user-visible string.
   The rule covers backend text the site shows too: the scorecard's "show the
-  math" details and notes come from `score_calculator.py` and
-  `president_scorer.py`, and `backend/tests/test_shown_text_style.py` fails on
+  math" details and notes come from `member_figures.py` and
+  `president_figures.py`, and `backend/tests/test_shown_text_style.py` fails on
   an em dash in any string there that isn't a docstring or a log message.
 - **On a phone nothing a reader must read is under 13px** (`globals.css`, "A
   phone's type scale", 2026-10): the scale's smallest step is 15px, and the
@@ -3407,7 +3344,7 @@ the pending list).
 - An About chapter's top-level parts are `Section`s, direct children of
   `AboutPage`: that is how its "On this page" list finds them (four or
   more), so a part wrapped in a fragment or another component drops out of
-  it. A new score gets a plain line in `/about/scores`' short version,
+  it. A new measure gets a plain line in `/about/scores`' short version,
   held to a Flesch-Kincaid grade of 8 or below. Its `lede` is one line
   (about 40 characters, one line on a phone); the full introduction goes
   in `intro`, which `AboutPage` puts behind a "More" at the foot of "The
@@ -3415,8 +3352,7 @@ the pending list).
 - A member page's money, votes and bills columns each lead with its `finding`
   (one template sentence from the breakdown API, `services/score_findings.py`,
   outside `pipeline/` so its wording never moves the analysis-code
-  fingerprint). No 0-100 score, component or weight reaches a member page,
-  post or feed (2026-10): the scores stay in the public API, deprecated. Keep
+  fingerprint). Keep
   a finding subjectless and at about a Flesch-Kincaid grade 8 or lower.
 - The "this week" strip (`components/shared/ThisWeekStrip.tsx`) is an async
   server component; a client page gets it as a `strip` prop from its server
@@ -3471,7 +3407,7 @@ the pending list).
   Every share point must supply `source` and `asOf` (required by the
   `ShareSubject` type; a section whose figures come from elsewhere sets its
   own with `shareMetaAttrs`), and the captured image carries the source
-  line, the as-of date and the score scale under the picture, since a
+  line, and the as-of date under the picture, since a
   picture travels without its page.
 - **A new page goes in `SECTIONS`** (`src/lib/routes.ts`): that one table is
   the main navigation (a disclosure button per section on desktop, two
@@ -3796,8 +3732,8 @@ Patterns that exist because they failed once:
 - pytest with `asyncio_mode = auto`
 - Tests live in `backend/tests/test_*.py`
 - Use `SimpleNamespace` or dicts for mock data in unit tests
-- Test scoring, classification, and validation logic — not LLM output
-- When changing scoring logic or classification, update corresponding tests to reflect the new expected behavior
+- Test figures, classification, and validation logic — not LLM output
+- When changing how a figure is measured or classification, update corresponding tests to reflect the new expected behavior
 - Tests never read or write the data volume (`/data`): `conftest.py` points
   the runtime paths into each test's `tmp_path` and refuses (and fails the
   test on) any read or write that still reaches `/data` — a read would make

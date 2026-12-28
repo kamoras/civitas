@@ -156,7 +156,7 @@ describe("RaceMoneyBars", () => {
     render(
       <RaceMoneyBars
         cycleYear={2026}
-        candidates={[cand({ incumbentRecord: { id: "member-a", score: 42.5 } })]}
+        candidates={[cand({ incumbentRecord: { id: "member-a" } })]}
       />
     );
     const link = screen.getByRole("link", { name: /where this member stands among peers/ });

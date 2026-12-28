@@ -54,7 +54,7 @@ class PromiseAlignment(StrEnum):
     """Campaign-promise-vs-record verdict, shared by CampaignPromise/
     RepCampaignPromise — was independently redefined as bare string
     literals across promise_quality.py, policy_alignment.py,
-    cross_reference.py, senate_pipeline.py, score_calculator.py,
+    cross_reference.py, senate_pipeline.py, member_figures.py,
     and senator_service.py / representative_service.py.
 
     A StrEnum: members compare and serialize identically to plain
@@ -123,7 +123,7 @@ class Senator(Base):
     initials: Mapped[str] = mapped_column(String(4), default="")
     # Seat vacancy — mirrors President.is_current / Justice.is_active.
     # Set by member_lifecycle when the member leaves the roster (or by the
-    # admin panel's vacancy action). Historical scores/data are left untouched when a seat
+    # admin panel's vacancy action). Historical data is left untouched when a seat
     # goes vacant; the directory and profile page show a banner instead
     # of hiding or silently continuing to display the departed member
     # as if still serving.
@@ -142,51 +142,39 @@ class Senator(Base):
     leadership_title: Mapped[str | None] = mapped_column(String, nullable=True)
     committees: Mapped[str] = mapped_column(Text, default="[]")
 
-    # New-insert default is the neutral prior (50), not 0: a row created
-    # before its first scoring pass is "unknown", and per the scoring
-    # standard (score_calculator: "Missing data yields a neutral 50, never a
-    # perfect 100 or 0") unknown must not read as a fully-captured 0.
-    score_funding_independence: Mapped[float] = mapped_column(Float, default=50.0)
-    score_promise_persistence: Mapped[float] = mapped_column(Float, default=50.0)
-    # Still stored in the score_independent_voting column. Renaming the column
-    # is the contract step of a two-release migration (migrations/README.md):
-    # the previous image reads the old name, and Swarm's start-first update
-    # plus automatic rollback can run it against this schema.
-    score_constituent_alignment: Mapped[float] = mapped_column("score_independent_voting", Float, default=50.0)
-    score_funding_diversity: Mapped[float] = mapped_column(Float, default=50.0)
-    score_legislative_effectiveness: Mapped[float] = mapped_column(Float, default=50.0)
+    # The columns are named for the scores they once sat beside; a rename
+    # breaks the image a rollback runs (migrations/README.md).
     # Per-dimension data-sufficiency ("high"/"medium"/"low") as JSON —
-    # see score_calculator.calculate_confidence.
+    # see member_figures.calculate_confidence.
     score_confidence: Mapped[str] = mapped_column(Text, default="{}")
-    # The breakdown (score_calculator.explain_scores) of the scores above,
-    # as the run that stored them computed it: what "show the math" serves,
-    # so its arithmetic is the stored score's even after the hourly bill
-    # refresh or a later reference moves the inputs. Null for a score stored
-    # before it was kept (the breakdown is then recomputed).
+    # The figures behind the page (member_figures.member_figures), as the
+    # run that stored them worked them out, so the page agrees with that
+    # day's snapshot even after the hourly bill refresh. Null for a row
+    # stored before they were kept (they are then worked out on request).
     score_breakdown: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # Set when the latest run could not score the member, so the scores
+    # Set when the latest run could not process the member, so the figures
     # above are an earlier run's (run_checks.record_member_holds): JSON
     # {failedOn, source, scoredOn, algorithmVersion}. Cleared when a run
-    # scores the member again.
+    # processes the member again.
     score_held: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     total_raised: Mapped[float] = mapped_column(Float, default=0.0)
     # Contributions + candidate self-loans: the denominator funding shares
     # are taken over (normalize_finance.summarize_election_totals). NULL on
-    # rows scored before it existed — readers fall back to total_raised.
+    # rows stored before it existed — readers fall back to total_raised.
     total_contributions: Mapped[float | None] = mapped_column(Float, nullable=True)
     # The election the funding figures are from (fetch/fec.
     # select_recent_elections: the most recent completed one), so a page can
-    # name it ("Money · 2024 election"). NULL on rows scored before it was
+    # name it ("Money · 2024 election"). NULL on rows stored before it was
     # kept: the page then says "most recent completed election".
     funding_election_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    # Party the member's votes are scored against: their own, or for an
+    # Party the member's votes are read against: their own, or for an
     # Independent the party they caucus with (normalize_votes). Read back by
-    # the score-breakdown API so it scores Independents as the pipeline did.
+    # the API so it reads Independents as the pipeline did.
     caucus_party: Mapped[str | None] = mapped_column(String(1), nullable=True)
     # The member's party-line record over the whole current Congress, as
-    # JSON (party_line_record.party_line_records): what Constituent
-    # Alignment's break rate is measured on and the breaks the scorecard
+    # JSON (party_line_record.party_line_records): what the break
+    # rate is measured on and the breaks the scorecard
     # lists. NULL until a pipeline run measures it; readers then fall back
     # to the stored votes.
     party_line_record: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -200,13 +188,6 @@ class Senator(Base):
     leadership_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     ideology_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     bipartisanship_score: Mapped[float | None] = mapped_column(Float, nullable=True)
-    # Receive-only cross-party cosponsorship rate (share of cosponsors
-    # attracted to own bills from the other party, cohort-median-normalized)
-    # — feeds Legislative Effectiveness's bipartisan-coalition-attraction
-    # component (score_calculator v6.11; Harbridge-Yong/Volden/Wiseman 2023).
-    # bipartisanship_score above stays the Lugar-style give+receive blend
-    # used for profile display.
-    attracted_bipartisanship_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     sponsorship_description: Mapped[str] = mapped_column(String, default="")
 
     website_url: Mapped[str] = mapped_column(String, default="")
@@ -242,7 +223,7 @@ class Donor(Base):
     pac_analysis: Mapped[str | None] = mapped_column(Text, nullable=True)
     # FEC committee_type code ("Q"=Qualified/multicandidate, "N"=Nonqualified,
     # etc.) for the donor's own committee, when this donor is one (FEC
-    # committee master). Reported, not scored since v6.22. None for
+    # committee master). None for
     # non-committee donors or when no registration resolved.
     committee_type: Mapped[str | None] = mapped_column(String, nullable=True)
 
@@ -354,15 +335,15 @@ class SponsoredBill(Base):
     stage: Mapped[str] = mapped_column(String, default="", index=True)  # see config_definitions.BILL_STAGES
     # Volden & Wiseman's commemorative tier (a post-office naming, a Gold
     # Medal): weighted 1x in Legislative Effectiveness, not 5x. Set by the
-    # pipeline (analyze/commemorative.py); stored so scoring never loads a model.
+    # pipeline (analyze/commemorative.py); stored so no reader loads a model.
     commemorative: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
 
     senator: Mapped["Senator"] = relationship(back_populates="sponsored_bills")
 
 
 class StockTrade(Base):
-    """STOCK Act periodic transaction report (PTR) entry — informational only,
-    not part of the weighted score (see senator_service.get_senator_stock_trades
+    """STOCK Act periodic transaction report (PTR) entry — informational only
+    (see senator_service.get_senator_stock_trades
     for the rationale)."""
     __tablename__ = "stock_trades"
 
@@ -401,7 +382,7 @@ class StockTrade(Base):
 
 
 class Representative(Base):
-    """U.S. House of Representatives member with representation scores."""
+    """U.S. House of Representatives member."""
     __tablename__ = "representatives"
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
@@ -412,22 +393,16 @@ class Representative(Base):
     party: Mapped[str] = mapped_column(String(1), nullable=False)
     years_in_office: Mapped[int] = mapped_column(Integer, default=0)
     # ISO date the member was sworn in to the current Congress, from the
-    # House Clerk's member list (fetch/house_clerk.py). Legislative
-    # Effectiveness prorates its bar for a member seated mid-Congress (a
-    # special election) by the share of the Congress served (v6.23). Null
-    # when the Clerk lists no date.
+    # House Clerk's member list (fetch/house_clerk.py). Null when the Clerk
+    # lists no date.
     sworn_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
-    # The Congress whose district lines the stored scores were computed on
-    # (fetch/district_pvi.lines_congress, recorded by upsert_representative,
-    # or by the startup Constituent Alignment rescore from current_lines()).
-    # The API's breakdown recomputes Constituent Alignment on these same
-    # district lines (district_pvi.lines_of) — while a House run is part-way
-    # through switching Congresses, after one that failed, and for a member
-    # who left when the lines changed. Only the district table: the
-    # Constituent Alignment reference and member ideal points it also reads
-    # are the current files, which a House run rewrites before scoring, so
-    # a member not yet rescored can still differ. Null: scored before this
-    # was recorded, or on a pre-pinning table.
+    # The Congress whose district lines the stored figures were worked out on
+    # (fetch/district_pvi.lines_congress, recorded by upsert_representative).
+    # The API reads the seat's lean on these same lines
+    # (district_pvi.lines_of) — while a House run is part-way through
+    # switching Congresses, after one that failed, and for a member who left
+    # when the lines changed. Null: stored before this was recorded, or on a
+    # pre-pinning table.
     district_lines_congress: Mapped[int | None] = mapped_column(Integer, nullable=True)
     initials: Mapped[str] = mapped_column(String(4), default="")
 
@@ -435,51 +410,39 @@ class Representative(Base):
     leadership_title: Mapped[str | None] = mapped_column(String, nullable=True)
     committees: Mapped[str] = mapped_column(Text, default="[]")
 
-    # New-insert default is the neutral prior (50), not 0: a row created
-    # before its first scoring pass is "unknown", and per the scoring
-    # standard (score_calculator: "Missing data yields a neutral 50, never a
-    # perfect 100 or 0") unknown must not read as a fully-captured 0.
-    score_funding_independence: Mapped[float] = mapped_column(Float, default=50.0)
-    score_promise_persistence: Mapped[float] = mapped_column(Float, default=50.0)
-    # Still stored in the score_independent_voting column. Renaming the column
-    # is the contract step of a two-release migration (migrations/README.md):
-    # the previous image reads the old name, and Swarm's start-first update
-    # plus automatic rollback can run it against this schema.
-    score_constituent_alignment: Mapped[float] = mapped_column("score_independent_voting", Float, default=50.0)
-    score_funding_diversity: Mapped[float] = mapped_column(Float, default=50.0)
-    score_legislative_effectiveness: Mapped[float] = mapped_column(Float, default=50.0)
+    # The columns are named for the scores they once sat beside; a rename
+    # breaks the image a rollback runs (migrations/README.md).
     # Per-dimension data-sufficiency ("high"/"medium"/"low") as JSON —
-    # see score_calculator.calculate_confidence.
+    # see member_figures.calculate_confidence.
     score_confidence: Mapped[str] = mapped_column(Text, default="{}")
-    # The breakdown (score_calculator.explain_scores) of the scores above,
-    # as the run that stored them computed it: what "show the math" serves,
-    # so its arithmetic is the stored score's even after the hourly bill
-    # refresh or a later reference moves the inputs. Null for a score stored
-    # before it was kept (the breakdown is then recomputed).
+    # The figures behind the page (member_figures.member_figures), as the
+    # run that stored them worked them out, so the page agrees with that
+    # day's snapshot even after the hourly bill refresh. Null for a row
+    # stored before they were kept (they are then worked out on request).
     score_breakdown: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # Set when the latest run could not score the member, so the scores
+    # Set when the latest run could not process the member, so the figures
     # above are an earlier run's (run_checks.record_member_holds): JSON
     # {failedOn, source, scoredOn, algorithmVersion}. Cleared when a run
-    # scores the member again.
+    # processes the member again.
     score_held: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     total_raised: Mapped[float] = mapped_column(Float, default=0.0)
     # Contributions + candidate self-loans: the denominator funding shares
     # are taken over (normalize_finance.summarize_election_totals). NULL on
-    # rows scored before it existed — readers fall back to total_raised.
+    # rows stored before it existed — readers fall back to total_raised.
     total_contributions: Mapped[float | None] = mapped_column(Float, nullable=True)
     # The election the funding figures are from (fetch/fec.
     # select_recent_elections: the most recent completed one), so a page can
-    # name it ("Money · 2024 election"). NULL on rows scored before it was
+    # name it ("Money · 2024 election"). NULL on rows stored before it was
     # kept: the page then says "most recent completed election".
     funding_election_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    # Party the member's votes are scored against: their own, or for an
+    # Party the member's votes are read against: their own, or for an
     # Independent the party they caucus with (normalize_votes). Read back by
-    # the score-breakdown API so it scores Independents as the pipeline did.
+    # the API so it reads Independents as the pipeline did.
     caucus_party: Mapped[str | None] = mapped_column(String(1), nullable=True)
     # The member's party-line record over the whole current Congress, as
-    # JSON (party_line_record.party_line_records): what Constituent
-    # Alignment's break rate is measured on and the breaks the scorecard
+    # JSON (party_line_record.party_line_records): what the break
+    # rate is measured on and the breaks the scorecard
     # lists. NULL until a pipeline run measures it; readers then fall back
     # to the stored votes.
     party_line_record: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -493,13 +456,6 @@ class Representative(Base):
     leadership_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     ideology_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     bipartisanship_score: Mapped[float | None] = mapped_column(Float, nullable=True)
-    # Receive-only cross-party cosponsorship rate (share of cosponsors
-    # attracted to own bills from the other party, cohort-median-normalized)
-    # — feeds Legislative Effectiveness's bipartisan-coalition-attraction
-    # component (score_calculator v6.11; Harbridge-Yong/Volden/Wiseman 2023).
-    # bipartisanship_score above stays the Lugar-style give+receive blend
-    # used for profile display.
-    attracted_bipartisanship_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     sponsorship_description: Mapped[str] = mapped_column(String, default="")
 
     website_url: Mapped[str] = mapped_column(String, default="")
@@ -539,7 +495,7 @@ class RepDonor(Base):
     pac_analysis: Mapped[str | None] = mapped_column(Text, nullable=True)
     # FEC committee_type code ("Q"=Qualified/multicandidate, "N"=Nonqualified,
     # etc.) for the donor's own committee, when this donor is one (FEC
-    # committee master). Reported, not scored since v6.22. None for
+    # committee master). None for
     # non-committee donors or when no registration resolved.
     committee_type: Mapped[str | None] = mapped_column(String, nullable=True)
 
@@ -637,15 +593,15 @@ class RepSponsoredBill(Base):
     stage: Mapped[str] = mapped_column(String, default="", index=True)  # see config_definitions.BILL_STAGES
     # Volden & Wiseman's commemorative tier (a post-office naming, a Gold
     # Medal): weighted 1x in Legislative Effectiveness, not 5x. Set by the
-    # pipeline (analyze/commemorative.py); stored so scoring never loads a model.
+    # pipeline (analyze/commemorative.py); stored so no reader loads a model.
     commemorative: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
 
     representative: Mapped["Representative"] = relationship(back_populates="sponsored_bills")
 
 
 class RepStockTrade(Base):
-    """STOCK Act periodic transaction report (PTR) entry — informational only,
-    not part of the weighted score (see representative_service.get_rep_stock_trades
+    """STOCK Act periodic transaction report (PTR) entry — informational only
+    (see representative_service.get_rep_stock_trades
     for the rationale)."""
     __tablename__ = "rep_stock_trades"
 
@@ -677,7 +633,7 @@ class FinancialDisclosure(Base):
     """A member's or the sitting president's most recent annual financial
     disclosure report — the one whose asset list (House Schedule A / Senate
     Part 3 / the 278e's Parts 2, 5 and 6) backs the holdings breakdown on
-    their scorecard. Informational only, not scored.
+    their scorecard. Informational only.
 
     Exactly one of senator_id / representative_id / president_id is set. Only the latest
     report per member is kept: a report describes holdings at one year end,
@@ -772,53 +728,28 @@ class President(Base):
     term_end: Mapped[str | None] = mapped_column(String, nullable=True)
     is_current: Mapped[bool] = mapped_column(Boolean, default=False)
 
-    # Nullable, no default (2026-07): these used to default to 0.0 and get
-    # filled from a hand-set seed value for any president without live
-    # data. Both are gone — a hand-set number presented as a computed
-    # score undermined this platform's core promise (see president_
-    # service.py's module docstring for the full account), and 0.0 was
-    # actively misleading as a "no data yet" placeholder (it reads as the
-    # worst possible score, not "unknown"). NULL means "not computed for
-    # this president" — compute_president_overall_score renormalizes the
-    # weighted sum over whichever dimensions are actually present per
-    # president, the same pattern score_calculator.py already uses when a
-    # senator/rep is missing a signal (e.g. Coalition Breadth's
-    # breadth_weight=0). A dimension is only ever NULL when it is
-    # genuinely inapplicable for that president (e.g. Public Mandate for
-    # the five who never won a presidential election) or a fetch hasn't
-    # completed yet — never as a stand-in for a real number.
-    score_public_mandate: Mapped[float | None] = mapped_column(Float, nullable=True)
-    score_effectiveness: Mapped[float | None] = mapped_column(Float, nullable=True)
-    # Agency Alignment, removed in president v7: no longer scored and
-    # cleared each run; dropped in a later release (migrations/README.md).
-    score_agency_alignment: Mapped[float | None] = mapped_column(Float, nullable=True)
-    # NULL for any currently-serving or just-departed president — C-SPAN's
-    # Presidential Historians Survey only rates a completed term, and its
-    # 2025 cycle was postponed entirely (see app.pipeline.fetch.
-    # cspan_historians_survey). Genuinely unrated, not unmeasured.
-    score_historical_legacy: Mapped[float | None] = mapped_column(Float, nullable=True)
-
+    # Every figure below is NULL when the president has no source for it,
+    # never a stand-in number.
     avg_approval: Mapped[float | None] = mapped_column(Float, nullable=True)
     # Average approval among the president's own party, the other party and
     # independents (Gallup, via the American Presidency Project), and the
-    # House party distance averaged over the term (Voteview): what Public
-    # Mandate compares within an era since president v9
-    # (president_scorer.approval_vs_era). NULL without the breakdown.
+    # House party distance averaged over the term (Voteview): what approval
+    # is compared with within an era (president_figures.approval_vs_era). NULL without the breakdown.
     approval_own_party: Mapped[float | None] = mapped_column(Float, nullable=True)
     approval_other_party: Mapped[float | None] = mapped_column(Float, nullable=True)
     approval_independents: Mapped[float | None] = mapped_column(Float, nullable=True)
     term_polarization: Mapped[float | None] = mapped_column(Float, nullable=True)
     # Average election-margin percentage across a president's own election
-    # win(s) — the pre-polling-era (pre-Truman) Public Mandate proxy, see
+    # win(s) — what stands in for approval before polling (pre-Truman), see
     # app.pipeline.fetch.presidential_elections. NULL for the five
     # presidents who never won a presidential election in their own right.
     election_margin: Mapped[float | None] = mapped_column(Float, nullable=True)
     gdp_growth_avg: Mapped[float | None] = mapped_column(Float, nullable=True)
-    # Average annual real GDP growth per person over the years Effectiveness
-    # credits, the peer economies' median over the same years, and US
+    # Average annual real GDP growth per person over the term's
+    # credited years, the peer economies' median over the same years, and US
     # minus peers with the peers' catch-up growth set aside
     # (app.pipeline.fetch.peer_gdp.peer_relative_growth) — what a postwar
-    # term's GDP component scores since president v8. NULL before 1947 (no
+    # term's page compares. NULL before 1947 (no
     # peer series covers those terms) and until the first run that fetches
     # them.
     gdp_growth_per_person: Mapped[float | None] = mapped_column(Float, nullable=True)
@@ -827,38 +758,25 @@ class President(Base):
     # The unemployment rate the year the term began and its change to the
     # last credited year, consumer-price inflation that year and its average
     # over the credited years, and how many credited years they cover
-    # (president_scorer.macro_window; FRED/BLS). Since president v10 a term
-    # from 1947 on is judged on each against what its starting rate
-    # predicts. NULL before 1947 and until measured.
+    # (president_figures.macro_window; FRED/BLS). Each is shown beside what
+    # presidents who started at the same rate went on to see. NULL before 1947 and until measured.
     unemployment_start: Mapped[float | None] = mapped_column(Float, nullable=True)
     unemployment_change: Mapped[float | None] = mapped_column(Float, nullable=True)
     inflation_start: Mapped[float | None] = mapped_column(Float, nullable=True)
     inflation_average: Mapped[float | None] = mapped_column(Float, nullable=True)
     economy_years: Mapped[int | None] = mapped_column(Integer, nullable=True)
     jobs_created_millions: Mapped[float | None] = mapped_column(Float, nullable=True)
-    # Informational only (2026-07): no longer a scoring input — Competence
-    # (the dimension EO count used to feed) was removed entirely, see
-    # PRESIDENT_SCORE_WEIGHTS's comment in config_definitions.py. Still
-    # shown on a president's profile as a raw stat.
     eo_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    # Agency Alignment's inputs (Federal Register rulemaking counts), no
-    # longer fetched or read since president v7; dropped in a later release
-    # (migrations/README.md).
-    rulemaking_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    rulemaking_finalized_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
     # Last-quartile-minus-first-quartile average approval across the term
-    # (see calc_public_mandate) — persisted for the same on-demand
-    # score-breakdown-recompute reason as rulemaking_finalized_pct above.
+    # (president_figures.approval_window).
     approval_trend: Mapped[float | None] = mapped_column(Float, nullable=True)
     # First-quartile average approval: where the term started. The trend
-    # is judged against what presidents starting at that level went on to
-    # do (president_scorer.fit_trend_on_start), since a president who
+    # is compared with what presidents starting at that level went on to
+    # do (president_figures.fit_trend_on_start), since a president who
     # starts high has far further to fall.
     approval_start: Mapped[float | None] = mapped_column(Float, nullable=True)
-    # Raw C-SPAN 2021 Presidential Historians Survey point total (e.g.
-    # Lincoln=897) — persisted alongside the normalized score_
-    # historical_legacy for the same on-demand-recompute reason as
-    # rulemaking_finalized_pct above.
+    # C-SPAN Presidential Historians Survey points (e.g. Lincoln, 897 in
+    # 2021). NULL until a completed term has been surveyed.
     historical_legacy_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     # Same figure as avg_approval, but averaged only over the last 90 days
@@ -951,9 +869,9 @@ class Race(Base):
 
     PVI (competitiveness) is deliberately NOT a column here — it's read
     live from app/data/state_pvi.json / district_pvi.json via the same
-    accessors score_calculator.py already uses (_state_pvi/_district_pvi),
+    accessors member_figures.py already uses (_state_pvi/_district_pvi),
     so there is exactly one source for that number, not a second copy that
-    can drift out of sync with the scoring system's own view of it.
+    can drift out of sync with the members' figures' view of it.
     """
     __tablename__ = "races"
 
@@ -1061,7 +979,7 @@ class Candidate(Base):
     # until this candidate's financial-refresh turn comes up (see
     # election_pipeline.py's prioritized/watermarked refresh), never a
     # fabricated 0.0 standing in for "not fetched yet" (same "NULL means
-    # not computed, not zero" rule President's score columns follow).
+    # not computed, not zero" rule President's own columns follow).
     contributions: Mapped[float | None] = mapped_column(Float, nullable=True)
     disbursements: Mapped[float | None] = mapped_column(Float, nullable=True)
     cash_on_hand: Mapped[float | None] = mapped_column(Float, nullable=True)
@@ -1449,7 +1367,7 @@ class FecReportingDeadline(Base):
 
 class Justice(Base):
     """Supreme Court justice: the voting record, and the appointing
-    president's effect on their votes, shown and not scored
+    president's effect on their votes, shown
     (pipeline/analyze/justice_loyalty)."""
     __tablename__ = "justices"
 
@@ -1466,16 +1384,9 @@ class Justice(Base):
 
     # score_consistency, score_independence, score_bipartisan_agreement and
     # score_judicial_restraint (unscored since justice v2 and v6.13) are no
-    # longer mapped; 0020 made them nullable and the next release drops them
-    # (migrations/README.md).
+    # longer mapped, nor are score_loyalty, loyalty and loyalty_se (justice v2);
+    # a later release drops them (migrations/README.md).
 
-    # Justice v2's loyalty score and shrunk effect. Justice v3 scores no
-    # justice: the pipeline writes NULL here and nothing reads them; they
-    # stay mapped this release so the image before can still read them, then
-    # are unmapped and dropped (migrations/README.md, pending contract).
-    score_loyalty: Mapped[float | None] = mapped_column(Float, nullable=True)
-    loyalty: Mapped[float | None] = mapped_column(Float, nullable=True)
-    loyalty_se: Mapped[float | None] = mapped_column(Float, nullable=True)
     # The appointing president's effect on the justice's votes (justice
     # v3, justice_loyalty.fit), shown with its confidence interval and not
     # scored: the justice's own estimate (a share: 0.145 is 14.5 points) and
@@ -1862,28 +1773,28 @@ def _snapshot_facts(ctx) -> str | None:
 
 
 class ScoreSnapshot(Base):
-    """Daily score snapshot for tracking leaderboard trends over time."""
+    """One day's stored figures for a member, so a page can show one over
+    time, and a candidate's campaign cash per filing (entity_type
+    "candidate", election_pipeline)."""
     __tablename__ = "score_snapshots"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    entity_type: Mapped[str] = mapped_column(String(20), nullable=False, index=True)  # "senator", "president", "justice"
+    entity_type: Mapped[str] = mapped_column(String(20), nullable=False, index=True)  # "senator", "representative", "candidate"; older "president" rows
     entity_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
     date: Mapped[str] = mapped_column(String(10), nullable=False, index=True)  # YYYY-MM-DD
-    overall_score: Mapped[float] = mapped_column(Float, nullable=False)
+    # A candidate's cash on hand, contributions and disbursements. 0 and
+    # unread on a member's row: they once held the member's scores.
+    overall_score: Mapped[float] = mapped_column(Float, default=0.0)
     score_1: Mapped[float] = mapped_column(Float, default=0.0)
     score_2: Mapped[float] = mapped_column(Float, default=0.0)
-    score_3: Mapped[float] = mapped_column(Float, default=0.0)
-    score_4: Mapped[float] = mapped_column(Float, default=0.0)
-    score_5: Mapped[float] = mapped_column(Float, default=0.0)
-    # Scoring algorithm version that produced this snapshot (e.g. "v4.1").
-    # Lets trend charts annotate methodology changes so a score shift from
-    # an algorithm update isn't read as a behavior change.
+    # The method version (score_version.scoring_version) behind the figures,
+    # so a chart can say where a method changed.
     algorithm_version: Mapped[str | None] = mapped_column(String(16), nullable=True, default=None)
     # The four measures' figures on the day (app/measures.snapshot_facts),
     # as JSON: what "this measure over time" draws. Filled from the member's
     # stored breakdown when the snapshot is inserted (_snapshot_facts), so
     # the recorders in app/pipeline/ need no change and the analysis-code
-    # fingerprint doesn't move. NULL for presidents, for a member whose run
+    # fingerprint doesn't move. NULL for a candidate, for a member whose run
     # kept no breakdown, and for snapshots from before the column.
     facts: Mapped[str | None] = mapped_column(Text, nullable=True, default=_snapshot_facts)
     created_at: Mapped[datetime] = mapped_column(default=_now)
@@ -2162,8 +2073,8 @@ class PipelineRun(Base):
     # the public, static summary.
     error_detail: Mapped[str | None] = mapped_column(Text, nullable=True)
     progress_detail: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # JSON list of ground-truth reference-check failures from this run
-    # (see analyze/ground_truth.py). Empty/"[]" = all checks passed.
+    # JSON list of the input checks this run failed
+    # (see analyze/input_integrity.py). Empty/"[]" = all checks passed.
     ground_truth_failures: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
@@ -2189,8 +2100,8 @@ class HousePipelineRun(Base):
 
 
 class SupplementaryPipelineRun(Base):
-    """Tracks explore-document ingestion + SCOTUS justice scoring +
-    president scoring as one combined run.
+    """Tracks explore-document ingestion + the SCOTUS justices +
+    the presidents as one combined run.
 
     Extracted from PipelineRun (2026-07): these three had no data
     dependency on Senate's own fetch/analyze work — they were only
@@ -2914,7 +2825,7 @@ class StatewideNominee(Base):
     Lieutenant Governor, Attorney General, Secretary of State, Treasurer).
 
     Deliberately NOT a Candidate row. Candidate is FEC-derived — it carries
-    a filing id, campaign-finance totals and a Representation Score, none
+    a filing id, campaign-finance totals, none
     of which exist for a state office, and forcing one in would mean a row
     whose every financial field is permanently null while sitting in the
     same table the federal scorecard reads from.
@@ -3344,7 +3255,7 @@ class PresidentialSupport(Base):
     # expectation is fitted for a third party).
     party: Mapped[str] = mapped_column(String(1), nullable=False)
     seat_alignment: Mapped[float | None] = mapped_column(Float, nullable=True)
-    # The seat's Cook PVI, positive leaning Republican (score_calculator._seat_pvi).
+    # The seat's Cook PVI, positive leaning Republican (member_figures._seat_pvi).
     seat_lean: Mapped[int | None] = mapped_column(Integer, nullable=True)
     with_president: Mapped[int] = mapped_column(Integer, nullable=False)
     votes: Mapped[int] = mapped_column(Integer, nullable=False)

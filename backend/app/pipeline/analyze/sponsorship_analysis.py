@@ -40,7 +40,7 @@ import statistics
 
 import numpy as np
 
-from app.pipeline.analyze.score_calculator import _ADVANCEMENT_ACTION_KEYWORDS
+from app.pipeline.analyze.member_figures import _ADVANCEMENT_ACTION_KEYWORDS
 
 logger = logging.getLogger(__name__)
 
@@ -378,7 +378,7 @@ def party_ideology_bounds(
     spread is real and large (DW-NOMINATE). Scoring each member against their own party's terciles
     makes "moderate Democrat" mean moderate AMONG Democrats — the same
     cohort-relative, recomputed-every-run pattern this module already uses
-    for bipartisanship and score_calculator uses for seat-relative alignment.
+    for bipartisanship and member_figures uses for seat-relative alignment.
 
     ``members``: (ideology_score, party) for every scored member of the
     cohort. Parties with fewer than ``min_party_size`` scored members are
@@ -432,14 +432,14 @@ def describe_senator_position(
     make a legislator any better or worse." Rather than brand juniors
     "follower", the score is shrunk toward neutral by the same tenure
     confidence Legislative Effectiveness's leadership component already uses
-    (score_calculator.LEADERSHIP_TENURE_FULL_CREDIT_YEARS), so a low-tenure
+    (member_figures.LEADERSHIP_TENURE_FULL_CREDIT_YEARS), so a low-tenure
     member lands in the unlabeled middle instead of at "follower". When
     ``years_in_office`` is None (unknown) the score is used as-is, preserving
     the prior behavior. This honors the platform's "seniority alone is never
     penalized" design principle (AGENTS.md) for the displayed label, not just
     the effectiveness score.
     """
-    from app.pipeline.analyze.score_calculator import (
+    from app.pipeline.analyze.member_figures import (
         LEADERSHIP_TENURE_FULL_CREDIT_YEARS,
     )
     # ideology is already rescaled to [0, 1] with 0 = most-left, 1 = most-
@@ -502,19 +502,11 @@ def describe_senator_position(
     return " ".join(parts)
 
 
-# The fewest measured members a party needs for its own median to anchor
-# the receive rate: the same floor the whole cohort needs (len(raw_rates)
-# < 10 returns nothing), so a party is never held to a noisier anchor than
-# the chamber would be.
-_MIN_PARTY_COHORT = 10
-
-
 def compute_bipartisanship_scores(
     bills_data: list[dict],
     cosponsors_map: dict[str, list[dict]],
     member_parties: dict[str, str],
     min_interactions: int = 5,
-    direction: str = "both",
 ) -> dict[str, float]:
     """Cross-party coalition breadth from cosponsorship behavior.
 
@@ -532,46 +524,16 @@ def compute_bipartisanship_scores(
     aisle shows engagement beyond the member's base (Harbridge 2015,
     "Is Bipartisanship Dead?", Cambridge UP).
 
-    ``direction`` selects which side(s) feed the rate:
-      * "both" (default): the Lugar-style blend above — the display/
-        profile measure this function has always computed.
-      * "receive": only the receiving side — of the cosponsors a member
-        attracts to their OWN bills, what share come from the other
-        party. This is the specific construct Harbridge-Yong, Volden &
-        Wiseman (2023, "The Bipartisan Path to Effective Lawmaking,"
-        J. Politics 85:3) show predicts legislative effectiveness: "it
-        is the attraction of bipartisan cosponsors, rather than the
-        offer of bipartisan cosponsorships, that matters." Used by
-        Legislative Effectiveness's coalition-attraction component
-        (score_calculator), which must not cite HVW's finding while
-        quietly measuring a blend they explicitly distinguish it from.
-
-    Scores are normalized to a cohort median (median -> 0.5, 2x the median
-    or better -> 1.0), recomputed from the observed cohort every run. For
-    "both" that is the pooled chamber median, the Lugar Index's own
-    convention, and half the blend (giving) is the member's own choice.
-    For "receive" it is the median of the member's own party (v6.25):
-    a sponsor can only attract cosponsors the other party is willing to
-    give, and the two parties are not equally willing. Measured on
-    Congress.gov cosponsor lists (random samples of bills with at least
-    one cosponsor, 2026-10-01), Republican-sponsored bills drew the larger
-    cross-party share in both a Democratic and a Republican majority:
-    117th House 19.0% vs 15.8% (n=152 R / 256 D bills), Senate 35.3% vs
-    29.4%; 119th House 26.7% vs 25.6%, Senate 38.7% vs 33.4%. So it is
-    party, not majority status. Pooled, it put the Democratic median
-    member at 29-33 on the 0-100 component and the Republican at 62-67,
-    a gap set by the other party's cosponsoring rather than by the member.
-    Compared within the party, every sponsor faces the same pool.
+    Values are normalized to the pooled chamber median (median -> 0.5, 2x
+    the median or better -> 1.0), recomputed from the observed cohort every
+    run: the Lugar Index's own convention.
     Members of neither major party are assigned the side they cosponsor
     with most (caucus inference, consistent with normalize_votes);
     members with fewer than ``min_interactions`` observed interactions
-    in the selected direction are omitted (callers treat missing as
-    neutral, and the confidence grade reflects the thin data).
+    are omitted.
 
     Returns bioguideId -> [0, 1].
     """
-    if direction not in ("both", "receive"):
-        raise ValueError(f"direction must be 'both' or 'receive', got {direction!r}")
     def _norm_party(p: str | None) -> str | None:
         if not p:
             return None
@@ -633,11 +595,10 @@ def compute_bipartisanship_scores(
             continue
         cross = 0
         total = 0
-        if direction == "both":
-            gt = give_total.get(bio, 0)
-            if gt:
-                cross += give_cross_r.get(bio, 0) if side == "D" else give_cross_d.get(bio, 0)
-                total += gt
+        gt = give_total.get(bio, 0)
+        if gt:
+            cross += give_cross_r.get(bio, 0) if side == "D" else give_cross_d.get(bio, 0)
+            total += gt
         rt = recv_total.get(bio, 0)
         if rt:
             cross += recv_from_r.get(bio, 0) if side == "D" else recv_from_d.get(bio, 0)
@@ -650,35 +611,19 @@ def compute_bipartisanship_scores(
 
     # True median (averages the two central values for even-sized cohorts).
     # `sorted(...)[len//2]` returned the upper-middle element, biasing the
-    # normalizer's anchor high — which pushed members whose crossing rate sits
-    # just above the real midpoint below the 0.5 Coalition-Breadth threshold
-    # and handed them the below-median seat-safety discount they shouldn't get.
+    # normalizer's anchor high.
     median = statistics.median(raw_rates.values())
     by_side: dict[str, list[float]] = {}
     for bio, rate in raw_rates.items():
         by_side.setdefault(_side(bio) or "?", []).append(rate)
     logger.info(
-        "Cross-party cosponsorship (%s): pooled median %.3f; per party %s",
-        direction, median,
+        "Cross-party cosponsorship: pooled median %.3f; per party %s",
+        median,
         {s: round(statistics.median(v), 3) for s, v in sorted(by_side.items())},
     )
     if median <= 0:
         # Degenerate cohort (no observed crossing anywhere): fall back to
         # an absolute scale where 30% cross-party interactions = 1.0.
         return {bio: min(r / 0.30, 1.0) for bio, r in raw_rates.items()}
-
-    if direction == "receive":
-        # Each party against its own median (docstring). A party with too
-        # few measured members to have a stable median, or none crossing
-        # at all, falls back to the pooled one.
-        anchors = {
-            side: statistics.median(v)
-            for side, v in by_side.items()
-            if len(v) >= _MIN_PARTY_COHORT and statistics.median(v) > 0
-        }
-        return {
-            bio: min(r / (2.0 * anchors.get(_side(bio) or "?", median)), 1.0)
-            for bio, r in raw_rates.items()
-        }
 
     return {bio: min(r / (2.0 * median), 1.0) for bio, r in raw_rates.items()}

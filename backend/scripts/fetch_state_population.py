@@ -2,7 +2,7 @@
 
 Regenerates app/data/state_population.json, the single source of truth
 for state population used by:
-  - score_calculator.py's _state_population() (Funding Independence's
+  - member_figures.py's _state_population() (Funding Independence's
     small-donor component, via _state_small_donor_baseline)
   - fetch_state_small_donor_baseline.py's regression-fitting audit
 

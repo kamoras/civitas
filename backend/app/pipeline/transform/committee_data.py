@@ -13,7 +13,7 @@ The bundled app/data/*.json files (git-tracked, updated only by manually
 running scripts/fetch_committee_data.py) are checked only as a fallback,
 for the narrow window before the first successful automated ingest on a
 fresh volume. Same lazy-load-once-and-cache pattern as
-score_calculator.py's _district_pvi().
+member_figures.py's _district_pvi().
 """
 
 import logging

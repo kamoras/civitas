@@ -33,8 +33,7 @@ function hostOf(url: string): string {
   }
 }
 
-/** Who the member is and how to reach them. No verdict: the composite
- *  score and its rank are no longer shown (redesign 2026-10); where the
+/** Who the member is and how to reach them. No verdict: where the
  *  member stands is WhereTheyStand, measure by measure, against peers. */
 export default function ScorecardHeader({
   member,
@@ -104,9 +103,9 @@ export default function ScorecardHeader({
       {...onThisPage("Overview")}
       className={`grid grid-cols-[minmax(0,1fr)] gap-2.5 sm:gap-3 border border-white/25 border-t-[3px] bg-surface px-3 py-3 font-sans sm:px-8 sm:py-6 ${PARTY_BORDER[member.party]}`}
     >
-      {/* Three blocks in reading order for a phone — who, the score, then
-          how to reach them; on a desktop the score takes the right column
-          beside both. Below sm the photo is small, so the score, the
+      {/* Three blocks in reading order for a phone — who, the facts, then
+          how to reach them; on a desktop the facts take the right column
+          beside both. Below sm the photo is small, so the facts, the
           scorecard in short and the strip make a phone's first screen; a long
           surname that still doesn't fit hyphenates at a syllable rather than
           splitting anywhere (it once had 146px at 320px beside a full-size

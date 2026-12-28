@@ -1,6 +1,6 @@
 """Regenerate app/data/confidence_grades.json: how many party-line votes a
 member's Constituent Alignment rests on before its data grade is Partial or
-Full (score_calculator.calculate_confidence).
+Full (member_figures.calculate_confidence).
 
 The grade says how far a member's break rate can be trusted as a measure of
 the member rather than of which votes happened to be cast. That is split-half

@@ -17,17 +17,17 @@ from app.models import HousePipelineRun, PipelineRun, StockTradesPipelineRun, Su
 from app.time_utils import utcnow
 
 
-def test_status_endpoint_does_not_crash_with_house_ground_truth_failures(db_session):
+def test_status_endpoint_does_not_crash_with_house_input_failures(db_session):
     from app.api.admin import admin_pipeline_status
 
     db_session.add(HousePipelineRun(
         status="completed",
-        ground_truth_failures=json.dumps([{"dimension": "PP", "score": 1.0}]),
+        ground_truth_failures=json.dumps([{"input": "funding", "reason": "x"}]),
     ))
     db_session.commit()
 
     result = admin_pipeline_status(db=db_session)
-    assert result["houseLastRun"]["groundTruthFailures"] == [{"dimension": "PP", "score": 1.0}]
+    assert result["houseLastRun"]["inputFailures"] == [{"input": "funding", "reason": "x"}]
 
 
 def test_status_endpoint_parses_senate_progress_detail(db_session):
@@ -122,8 +122,6 @@ def test_status_reports_a_data_reset_so_deploys_wait_it_out(db_session):
     assert (admin_pipeline_status(db=db_session))["dataResetIsRunning"] is False
     lease.acquire(db_session, lease.DATA_RESET)
     assert (admin_pipeline_status(db=db_session))["dataResetIsRunning"] is True
-
-
 
 
 def test_status_reports_an_explore_index_rebuild_so_deploys_wait_it_out(db_session):

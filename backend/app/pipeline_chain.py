@@ -32,7 +32,7 @@ the chain ends; one still there when the pipeline process starts was cut
 short, and is resumed from that link once (scheduler.
 resume_interrupted_chain). On 2026-10-17 a host `apt upgrade` restarted
 the Docker daemon mid-House-run, killing every container: the House run
-was left with 175 of 433 members rescored on the new method and Stock
+was left with 175 of 433 members processed on the new method and Stock
 trades and Election didn't run that day. Once, because a link that itself
 kills the process (memory, a health-check kill) would kill it again;
 ops_alerts.check_pipeline_staleness stays the backstop past that.

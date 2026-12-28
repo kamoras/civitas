@@ -1,13 +1,13 @@
 """Where a member stands among peers, measure by measure.
 
-The member page's "Where they stand" stack and the measures page read this
-instead of the composite Representation Score: for each measure (breaks
+The member page's "Where they stand" stack and the measures page read this:
+for each measure (breaks
 with party, PAC money, small donors, bills past committee), the member's plain
-figure, the figure expected for the seat (the scorer's own seat-adjusted
+figure, the figure expected for the seat (the pipeline's own seat-adjusted
 reference where it has one, else the peer median, and the row says which),
 every peer's figure, the member's percentile among them, and a word from a
 fixed rule. Nothing here is fitted or learned: the figures are the facts
-the scorer already stored beside each member's scores (score_breakdown), and
+the pipeline already stored for each member (score_breakdown), and
 the word is a percentile rule whose cut points are conventions, stated in
 `RULE` and served with every comparison so the methods text can quote them.
 
@@ -33,7 +33,7 @@ from sqlalchemy.orm import Session
 from app.measures import BY_KEY, MEASURES, Measure, alignment_facts, bill_facts, past_committee
 from app.models import Representative, ScoreSnapshot, Senator
 from app.ordinals import rank_shown
-from app.pipeline.analyze.score_calculator import _seat_pvi, scoring_version
+from app.pipeline.analyze.member_figures import _seat_pvi, scoring_version
 from app.readout import mark
 from app.score_keeping import load_breakdown
 from app.score_display import shown_share, thin_dimensions
@@ -50,12 +50,12 @@ logger = logging.getLogger(__name__)
 # needs. Conventions, not fitted values: CEL's "exceeds / meets / below
 # expectations" shape with the quartiles and deciles a reader already knows.
 # A row whose own record is shorter than `minRecord` (party-line votes, for
-# breaks) draws no word, as does one whose dimension the scorer graded "low".
+# breaks) draws no word, as does one whose dimension the pipeline graded "low".
 RULE = {"wellOutside": [10, 90], "outside": [25, 75], "wellGapSd": 1.0, "minRecord": 20}
 
 _PARTY_PLURAL = {"D": "Democrats", "R": "Republicans"}
 
-# A comparison stays valid while its chamber's rows and the scoring version
+# A comparison stays valid while its chamber's rows and the method version
 # are unchanged; the hour is a backstop for inputs a row's timestamp
 # doesn't see (a reference file the API recomputes against).
 _CACHE_TTL_S = 3600
@@ -71,7 +71,7 @@ def _model(chamber: str):
 
 
 def _live_breakdown(db: Session, chamber: str, member_id: str) -> dict | None:
-    # A member whose run stored no breakdown (scored before breakdowns were
+    # A member whose run stored no breakdown (stored before breakdowns were
     # kept) is recomputed once per cache key, as the breakdown page does.
     # ponytail: recompute per missing member; drop once every row is kept.
     breakdown_of = get_senator_score_breakdown if chamber == "senate" else get_representative_score_breakdown
@@ -84,8 +84,8 @@ def _live_breakdown(db: Session, chamber: str, member_id: str) -> dict | None:
 
 def chamber_rows(db: Session, chamber: str) -> list[dict]:
     """Every serving member of `chamber`: {id, name, party, caucus, state,
-    district, thin, facts}, from the facts the scorer stored beside their
-    scores. Cached per process while the chamber's rows are unchanged."""
+    district, thin, facts}, from the facts the pipeline stored for
+    them. Cached per process while the chamber's rows are unchanged."""
     model = _model(chamber)
     count, newest = db.query(func.count(model.id), func.max(model.updated_at)).filter(
         model.is_current.is_(True)).one()
@@ -385,7 +385,7 @@ def chamber_measures(db: Session, chamber: str) -> dict:
     """The whole chamber, measure by measure, for the measures page (no
     rank: a sort is a fact, a rank a verdict). Per measure: every member's
     figure, the median, and the three members furthest above and below the
-    figure expected for them (their seat's where the scorer has one, else
+    figure expected for them (their seat's where the pipeline has one, else
     the chamber median), as names with figures. Each point carries its place
     on that one measure's strip ("3rd highest of 100") for the hover label:
     a position on one figure, never an order of members by a judgment, and

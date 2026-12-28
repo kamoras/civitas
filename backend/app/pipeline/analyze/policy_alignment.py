@@ -22,8 +22,7 @@ deterministic sponsored-bill derivation — routinely produced wrong or
 nonsensical verdicts (e.g. a senator's signature policy position marked
 "broken" against an unrelated procedural vote; scraped website navigation
 text mistaken for a stated promise). This was the fourth and final attempt
-after v5, v5.1/v5.3, v5.4, and v5.10 — see config_definitions.SCORE_WEIGHTS'
-docstring for the scoring-side history of the same conclusion.
+after v5, v5.1/v5.3, v5.4, and v5.10 — see docs/methodology/weights.md for the history of the same conclusion.
 """
 
 import logging
@@ -39,7 +38,7 @@ def _embed_batch(texts: list[str]) -> np.ndarray:
     """Embed multiple texts efficiently, reusing cached embeddings.
 
     The same texts recur heavily within a pipeline run — every promise
-    of every member is scored against the same floor votes — so only
+    of every member is compared on the same floor votes — so only
     cache misses are encoded (in one batch), then stored in the shared
     cache. On the Pi this collapses hundreds of thousands of encode
     calls per House run into one pass over the unique texts.
@@ -266,7 +265,7 @@ def detect_donor_vote_connections(
     if not industry_breakdown:
         return []
 
-    from app.pipeline.analyze.score_calculator import NON_INDUSTRY_CODES
+    from app.pipeline.analyze.member_figures import NON_INDUSTRY_CODES
 
     # LOBBYISTS is a service profession, not a policy domain — a lobbying
     # firm's PAC represents whichever clients pay it, across every policy
@@ -394,7 +393,7 @@ def detect_donor_vote_connections(
             # authored industry->stance mapping would be exactly the
             # kind of authored political conclusion this platform's
             # scores are designed never to contain (2026-07 audit;
-            # see score_calculator.py's Constituent Alignment note).
+            # see member_figures.py's Constituent Alignment note).
             "senatorVoteAligned": None,
             "isConsensusVote": all_consensus,
             "similarity": round(best_sim, 3),

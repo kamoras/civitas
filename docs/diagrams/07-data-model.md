@@ -15,8 +15,8 @@ column is one these diagrams don't need, not one that doesn't exist.
 
 Senators and representatives have **parallel, mirrored table sets**. The
 `Representative` side duplicates the `Senator` side rather than sharing a
-polymorphic parent — separate tables, identical `score_*` column names, so one
-weight map covers both entity types.
+polymorphic parent — separate tables, identical column names, so one
+set of functions reads both.
 
 ```mermaid
 erDiagram
@@ -44,12 +44,9 @@ erDiagram
         string party
         int years_in_office
         bool is_current "false = left office; row deleted 180 days later"
-        float score_funding_independence
-        float score_constituent_alignment "Constituent Alignment"
-        float score_legislative_effectiveness
-        float score_promise_persistence "unweighted since v6.0"
-        float score_funding_diversity "unweighted since v6.5"
-        float score_confidence
+        json score_breakdown "the last run's figures, per dimension"
+        json score_confidence "how much record is behind each"
+        json score_held "set when the latest run could not process the member"
         float total_raised
         float total_from_pacs
         float small_donor_percentage
@@ -66,16 +63,13 @@ erDiagram
         string district
         string party
         bool is_current "false = left office; row deleted 180 days later"
-        float score_funding_independence
-        float score_constituent_alignment "Constituent Alignment"
-        float score_legislative_effectiveness
-        float score_promise_persistence "unweighted since v6.0"
-        float score_funding_diversity "unweighted since v6.5"
-        float score_confidence
+        json score_breakdown "the last run's figures, per dimension"
+        json score_confidence "how much record is behind each"
+        json score_held "set when the latest run could not process the member"
     }
 ```
 
-## Other scored entities
+## Presidents and justices
 
 ```mermaid
 erDiagram
@@ -89,10 +83,6 @@ erDiagram
         int number
         date term_start
         date term_end
-        float score_public_mandate "25%"
-        float score_effectiveness "25%"
-        float score_agency_alignment "unscored since president v7, dropped later"
-        float score_historical_legacy "50%, C-SPAN 2021"
         float avg_approval
         float gdp_growth_avg
         int rulemaking_count "unused since president v7"
@@ -117,7 +107,7 @@ erDiagram
         int id PK
         string name
         string appointing_president
-        float appointer_effect "shown, not scored (justice v3)"
+        float appointer_effect "shown with its interval"
         float appointer_effect_se "95% interval = effect ± 1.96 SE"
         int cases_decided
         json agreement_matrix
@@ -310,51 +300,37 @@ API resolves to `roll_calls` for the question, date and per-party tally
 not: a bill a former member sponsored, or one no tracked member sponsored, is
 still a bill the chambers act on. See [11 — Congress record](11-congress.md).
 
-## Score history
+## Figure history
 
 ```mermaid
 erDiagram
     SCORE_SNAPSHOTS {
         int id PK
-        string entity_type "senator | representative | president | candidate"
+        string entity_type "senator | representative | candidate"
         int entity_id "no FK - polymorphic"
         date date
-        float overall_score
-        float score_1 "meaning depends on entity_type"
-        float score_2 "meaning depends on entity_type"
-        float score_3 "meaning depends on entity_type"
-        float score_4 "meaning depends on entity_type"
-        float score_5 "meaning depends on entity_type"
-        string algorithm_version "e.g. v6.12"
+        json facts "a member's four measures that day"
+        string algorithm_version "the method version behind them"
+        float overall_score "candidates only: cash on hand"
+        float score_1 "candidates only: contributions"
+        float score_2 "candidates only: disbursements"
     }
 ```
 
-One row per entity per run, carrying the algorithm version that produced it —
-that last column is what stops the trend charts from comparing scores across
-formula changes as though they were the same measurement.
+One row per member per run. The method version is what stops a line from
+comparing figures across a method change as though they were the same
+measurement.
 
-**The numbered columns are a shared slot layout, not fixed dimensions.** Four
-different writers use this table and each maps the slots differently, so reading
-`score_3` without first checking `entity_type` will give you the wrong number:
+- **`candidate` rows are a financial series.** The election pipeline writes one
+  only when a value changed; the three numbered columns hold dollars. For a
+  member they are 0.0 and mean nothing (`NOT NULL`).
+- **Older member and president rows still hold 0 to 100 scores** in the
+  numbered columns. No code reads them.
 
-| `entity_type` | `overall_score` | `score_1` | `score_2` | `score_3` | `score_4` | `score_5` |
-|---|---|---|---|---|---|---|
-| `senator`, `representative` | weighted overall | funding independence | promise persistence | constituent alignment | funding diversity | legislative effectiveness |
-| `president` | weighted overall | public mandate | effectiveness | *retired* — always 0.0 | agency alignment (*retired in president v7* — always 0.0) | historical legacy |
-| `candidate` | cash on hand | contributions | disbursements | — | — | — |
-
-Three things worth knowing about that table:
-
-- **`score_3` is a retired slot for presidents.** It held Competence until that
-  dimension was removed in 2026-07, and has been 0.0 since. The slot was retired
-  in place rather than reindexing every other dimension's historical rows.
-- **The columns are `NOT NULL`,** so a president dimension that is genuinely
-  inapplicable is stored as `0.0` here. That is not a score of zero — the
-  authoritative "does this apply" answer always lives on the `presidents` row's
-  own nullable column, never on the snapshot.
-- **`candidate` rows aren't scores at all.** The election pipeline reuses the
-  table as a financial time series, so `overall_score` is dollars of cash on
-  hand. Rows are only written when a value actually changed.
+**Unmapped columns.** Migration 0078 released the members' five `score_*`
+columns and `score_snapshots.score_3` to `score_5`; the presidents' and
+justices' score columns are unmapped too. All stay in the database, nullable,
+until a later release drops them (expand, then contract, below).
 
 ## Not drawn
 

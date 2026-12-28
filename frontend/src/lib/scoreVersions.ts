@@ -1,19 +1,18 @@
 /**
- * Scoring algorithm version history — the public methodology changelog.
+ * Method version history — the public methodology changelog.
  *
  * Keep in sync with ALGORITHM_VERSION in
- * backend/app/pipeline/analyze/score_version.py (and the president and
- * justice scorers' own versions). Refits installed between versions by the
+ * backend/app/pipeline/analyze/score_version.py (the president and
+ * justice entries record their scores' own versions, now retired). Refits installed between versions by the
  * data refresh's acceptance rule ("v6.38.1") are not typed here: the
  * changelog page reads them from GET /api/score-revisions.
  *
  * `date` is the RELEASE date: the UTC day the change reached main, read from
- * git (`git log -S'ALGORITHM_VERSION = "v6.23"'`). Scores move on the first
+ * git (`git log -S'ALGORITHM_VERSION = "v6.23"'`). Figures move on the first
  * nightly run after it. It used to be described as that first run's date, but
  * entries were written before the run happened, and several ended up dated
  * before the code existed or in the future; the release date is the one
- * that can be checked. The trend charts don't read these dates: they mark
- * version changes from each snapshot's own `algorithm_version`. Versions up
+ * that can be checked. Versions up
  * to v5.8 predate the public repository (its first commit, 2026-07-12), so
  * their dates can't be checked this way.
  */

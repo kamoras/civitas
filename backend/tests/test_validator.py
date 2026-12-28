@@ -18,13 +18,6 @@ def _make_senator(**overrides):
         "party": "D",
         "yearsInOffice": 6,
         "initials": "JD",
-        "representationScore": {
-            "fundingIndependence": 60,
-            "promisePersistence": 55,
-            "constituentAlignment": 70,
-            "fundingDiversity": 65,
-            "legislativeEffectiveness": 50,
-        },
         "funding": {
             "totalRaised": 1_000_000,
             "totalFromPACs": 200_000,
@@ -53,7 +46,6 @@ class TestValidateSenator:
         senator = _make_senator()
         result = validate_senator(senator)
         assert result["id"] == "S001"
-        assert result["representationScore"]["fundingIndependence"] == 60
 
     def test_invalid_party_defaults_to_independent(self):
         senator = _make_senator(party="X")
@@ -71,79 +63,6 @@ class TestValidateSenator:
         result = validate_senator(senator)
         assert result["yearsInOffice"] == 0
 
-    def test_scores_clamped(self):
-        senator = _make_senator(representationScore={
-            "fundingIndependence": 150,
-            "promisePersistence": -20,
-            "constituentAlignment": 50,
-            "fundingDiversity": 200,
-            "legislativeEffectiveness": 110,
-        })
-        result = validate_senator(senator)
-        scores = result["representationScore"]
-        assert scores["fundingIndependence"] == 100
-        assert scores["promisePersistence"] == 0
-        assert scores["constituentAlignment"] == 50
-        assert scores["fundingDiversity"] == 100
-        assert scores["legislativeEffectiveness"] == 100
-
-    @pytest.mark.parametrize("scores", [pytest.param({}, id="missing"), pytest.param(None, id="none")])
-    def test_missing_scores_default_to_neutral(self, scores):
-        # An un-scored member is "unknown", not "fully captured": absent
-        # score dimensions default to the neutral 50, never 0. Matches the
-        # scoring standard (score_calculator: "Missing data yields a neutral
-        # 50, never a perfect 100 or 0").
-        senator = _make_senator(representationScore=scores)
-        result = validate_senator(senator)
-        assert result["representationScore"]
-        for v in result["representationScore"].values():
-            assert v == 50
-
-    def test_no_funding_member_is_neutral_not_zero(self):
-        # Regression: a member with no computed funding data (e.g. no FEC
-        # candidate match) must surface Funding Independence as the neutral
-        # 50 ("unknown"), never a 0 that reads as "fully captured". Mirrors
-        # the base stub normalize_members seeds for an un-scored member.
-        from app.pipeline.transform.normalize_members import (
-            _NEUTRAL_REPRESENTATION_SCORE,
-        )
-
-        senator = _make_senator(
-            representationScore=dict(_NEUTRAL_REPRESENTATION_SCORE)
-        )
-        result = validate_senator(senator)
-        assert result["representationScore"]["fundingIndependence"] == 50
-
-    def test_computed_zero_is_preserved(self):
-        # The neutral default only fills ABSENT dimensions — a dimension that
-        # was genuinely computed as 0 (a fully-captured profile) is kept.
-        senator = _make_senator(representationScore={"fundingIndependence": 0})
-        result = validate_senator(senator)
-        assert result["representationScore"]["fundingIndependence"] == 0
-
-    def test_confidence_survives_validation(self):
-        confidence = {
-            "fundingIndependence": "high",
-            "promisePersistence": "low",
-            "constituentAlignment": "medium",
-            "fundingDiversity": "high",
-            "legislativeEffectiveness": "low",
-        }
-        senator = _make_senator(representationScore={
-            "fundingIndependence": 60,
-            "promisePersistence": 55,
-            "constituentAlignment": 70,
-            "fundingDiversity": 65,
-            "legislativeEffectiveness": 50,
-            "confidence": confidence,
-        })
-        result = validate_senator(senator)
-        assert result["representationScore"]["confidence"] == confidence
-
-    def test_missing_confidence_omitted_not_defaulted(self):
-        senator = _make_senator()
-        result = validate_senator(senator)
-        assert "confidence" not in result["representationScore"]
 
     def test_negative_funding_zeroed(self):
         senator = _make_senator(funding={
@@ -304,7 +223,6 @@ class TestValidateSenator:
         senator = _make_senator(lastNameForVoteMatch="Doe")
         result = validate_senator(senator)
         assert "lastNameForVoteMatch" not in result
-
 
 
 class TestCommitteeTypePreserved:

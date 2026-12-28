@@ -1,10 +1,4 @@
-import {
-  Holdings,
-  LeaderboardEntry,
-  PaginatedStockTrades,
-  PaginatedVotes,
-  Senator,
-} from "@/types/senator";
+import { Holdings, PaginatedStockTrades, PaginatedVotes, Senator } from "@/types/senator";
 import type { CommentWindow } from "@/types/commentWindow";
 import type { ReadoutMark } from "@/types/readout";
 import type { AdminSourceHealth } from "@/types/sources";
@@ -47,13 +41,11 @@ const TTL = {
    * Action Center data long after the backend's own header had been
    * shortened to fix exactly that). */
   VOLATILE: 30_000, // 30 sec
-  /** Directory/leaderboard lists, and anything a rescore moves beside the
-   * scorecard (score history, signal overlap): the backend serves these
-   * for CACHE_TTL_DETAIL_S (2 min). Score history once sat in LONG, so a
-   * page's trend could show the night before's score for an hour after
-   * the scorecard beside it had moved. */
+  /** Directory lists and what sits beside a member's figures: the backend
+   * serves these for CACHE_TTL_DETAIL_S (2 min), and a longer client cache
+   * would show the night before's beside figures that had moved. */
   SHORT: 120_000, // 2 min
-  /** Deterministic derived data (score breakdowns, monitors) — changes at most daily. */
+  /** Deterministic derived data (figure breakdowns, monitors) — changes at most daily. */
   MEDIUM: 300_000, // 5 min
   /** Rarely-changing reference data (elections, open comments). Never
    * longer than the endpoint's own Cache-Control max-age. */
@@ -248,11 +240,6 @@ export interface StateInfo {
 
 export async function fetchStates(): Promise<StateInfo[]> {
   const url = `${API_BASE}/senators/states`;
-  return asList(await cachedFetch(url, TTL.SHORT), url);
-}
-
-export async function fetchLeaderboard(): Promise<LeaderboardEntry[]> {
-  const url = `${API_BASE}/senators/leaderboard`;
   return asList(await cachedFetch(url, TTL.SHORT), url);
 }
 
@@ -526,13 +513,9 @@ export interface AppConfig {
   platformCategories: Record<string, string>;
   policyAreas: string[];
   billStages: Record<string, BillStageInfo>;
-  /** Bill types Legislative Effectiveness counts as bills ("S", "HR",
+  /** Bill types counted as bills ("S", "HR",
    *  "SJRES", "HJRES"); simple and concurrent resolutions are not. */
   substantiveBillTypes?: string[];
-  /** Each dimension's share of the Representation Score (config_definitions.SCORE_WEIGHTS). */
-  scoreWeights?: Record<string, number>;
-  /** Each dimension's share of the Presidential Score (PRESIDENT_SCORE_WEIGHTS). */
-  presidentScoreWeights?: Record<string, number>;
 }
 
 const DEFAULT_CONFIG: AppConfig = {

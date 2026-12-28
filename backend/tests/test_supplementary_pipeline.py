@@ -286,7 +286,7 @@ class TestSupplementaryPipelineRunTracking:
     def test_district_pvi_skipped_outside_weekly_cadence_when_not_missing(self, db_session):
         with patch("app.pipeline.supplementary_pipeline.utcnow",
                    return_value=datetime(2026, 7, 15)), \
-             patch("app.pipeline.analyze.score_calculator._district_pvi",
+             patch("app.pipeline.analyze.member_figures._district_pvi",
                    return_value={"CA-12": -20}):
             _run(db_session)
 
@@ -297,7 +297,7 @@ class TestSupplementaryPipelineRunTracking:
     def test_district_pvi_runs_when_missing_regardless_of_day(self, db_session):
         with patch("app.pipeline.supplementary_pipeline.utcnow",
                    return_value=datetime(2026, 7, 15)), \
-             patch("app.pipeline.analyze.score_calculator._district_pvi",
+             patch("app.pipeline.analyze.member_figures._district_pvi",
                    return_value={}):
             _run(db_session, district_pvi_result=True)
 
@@ -306,7 +306,7 @@ class TestSupplementaryPipelineRunTracking:
         assert run.district_pvi_refreshed is True
 
     def test_district_pvi_failure_does_not_block_other_phases(self, db_session):
-        with patch("app.pipeline.analyze.score_calculator._district_pvi",
+        with patch("app.pipeline.analyze.member_figures._district_pvi",
                    return_value={}):
             result = _run(
                 db_session,
@@ -502,7 +502,7 @@ class TestTheWholeNight:
         assert "failed" not in steps.values() and steps["presidential_support"] == "done"
 
     def test_a_failure_outside_every_step_fails_the_run_and_records_it(self, db_session):
-        with patch("app.pipeline.analyze.score_calculator._district_pvi", side_effect=RuntimeError("file unreadable")):
+        with patch("app.pipeline.analyze.member_figures._district_pvi", side_effect=RuntimeError("file unreadable")):
             result = _run(db_session)
         run = db_session.query(SupplementaryPipelineRun).one()
         assert result["status"] == run.status == "failed"

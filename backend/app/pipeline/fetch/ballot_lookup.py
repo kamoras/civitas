@@ -22,7 +22,7 @@ moment the page has just told them to go elsewhere. So:
     does, after the URL resolved or a bot wall refused the check. An
     unverified entry is invisible to users.
 
-Same read path as the PVI files (score_calculator._read_pvi_json): prefer
+Same read path as the PVI files (member_figures._read_pvi_json): prefer
 the writable volume's refreshed copy, fall back to the image-baked one.
 app/data/ is COPY'd into the Docker image and is NOT writable at runtime,
 so the verifier writes /data/ and this module reads both.

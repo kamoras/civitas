@@ -1166,25 +1166,21 @@ def test_every_kept_day_is_openable_whatever_day_is_shown(db_session):
         assert resp["availableDates"] == sorted(days, reverse=True), shown
 
 
-
 class TestRelatedMembersAreCurrent:
     """An issue's related_senators blob is written once, when the issue is
-    built; issues stay readable for good. Its stored score was served as
-    is, so an archived issue showed each member's score from that day,
-    beside a link to a scorecard showing another (195 of 203 entries
-    differed, 2026-10-09)."""
+    built; issues stay readable for good. A member's name, state, party and
+    phone are read as they are now, and a score an old blob carries is
+    never served."""
 
     def _issue(self, db_session, member_id="sen-a"):
         from app.models import Senator
         db_session.add(Senator(
             id="sen-a", name="Pat Doe", state="IA", party="R", is_current=True,
-            score_funding_independence=80.0, score_constituent_alignment=67.0,
-            score_legislative_effectiveness=41.0,
         ))
         issue = ActionIssue(
             date="2026-06-29", rank=1, title="Archived story", is_current=False,
             related_senators=json.dumps([{
-                "id": member_id, "name": "Pat Doe", "state": "IA", "party": "R",
+                "id": member_id, "name": "Pat Old-Name", "state": "IA", "party": "D",
                 "overall_score": 46.2, "chamber": "senate",
             }]),
         )
@@ -1192,10 +1188,12 @@ class TestRelatedMembersAreCurrent:
         db_session.commit()
         return issue
 
-    def test_single_issue_reads_the_members_score_now(self, db_session):
+    def test_single_issue_reads_the_member_as_they_are_now(self, db_session):
         from app.api.action import _build_issue_response
         data = _build_issue_response(self._issue(db_session), db_session)
-        assert data["relatedSenators"][0]["overallScore"] == 62.45
+        (member,) = data["relatedSenators"]
+        assert (member["name"], member["party"]) == ("Pat Doe", "R")
+        assert "overallScore" not in member
 
     def test_recent_list_reads_it_too(self, db_session):
         from fastapi import Response
@@ -1203,12 +1201,13 @@ class TestRelatedMembersAreCurrent:
         from app.api.action import get_recent_action_issues
         self._issue(db_session)
         result = get_recent_action_issues(Response(), limit=10, db=db_session)
-        assert result["issues"][0]["relatedSenators"][0]["overallScore"] == 62.45
+        assert result["issues"][0]["relatedSenators"][0]["name"] == "Pat Doe"
 
     def test_a_member_no_longer_held_keeps_the_stored_entry(self, db_session):
         from app.api.action import _build_issue_response
         data = _build_issue_response(self._issue(db_session, member_id="gone"), db_session)
-        assert data["relatedSenators"][0]["overallScore"] == 46.2
+        (member,) = data["relatedSenators"]
+        assert member["name"] == "Pat Old-Name" and "overallScore" not in member
 
 
 class TestTimelineRepeatLeads:

@@ -24,7 +24,7 @@ def _default_current_congress(now: datetime.datetime | None = None) -> int:
     Noon ET on Jan 3 of an odd year (the 20th Amendment's hand-over,
     app.time_utils.congress_in_session), the same rule the district lines
     follow: a process started between midnight and noon that day must not
-    score the new Congress's windows on the outgoing Congress's lines. It
+    read the new Congress's windows on the outgoing Congress's lines. It
     is only the starting value — the pipeline process moves it forward at
     the start of each run (scoring_congress), so a process that was already
     running when a new Congress convened is not stuck on the old one.
@@ -63,7 +63,7 @@ def advance_current_congress() -> int:
 @contextmanager
 def scoring_congress() -> Iterator[int]:
     """Hold ONE Congress for a background job (app.background.start_writer
-    and writing() take it for every job): the scored windows (roll-call
+    and writing() take it for every job): the windows it reads (roll-call
     sessions, bills, Voteview ideal points — every read of
     settings.CURRENT_CONGRESS) and House members' district lines
     (fetch/district_pvi reads the same value) come from it for the whole
@@ -175,7 +175,7 @@ class Settings(BaseSettings):
     CURRENT_CONGRESS: int = Field(default_factory=_default_current_congress)
     # Re-running the pipeline against an archived database from an earlier
     # Congress: with this set, a CURRENT_CONGRESS in the environment pins the
-    # scored windows and the district lines to it. Without it, a
+    # windows and the district lines to it. Without it, a
     # CURRENT_CONGRESS in the environment is ignored and the value follows
     # the clock, so a pin left in a production .env (one copied from an old
     # .env.example that set 119) can never freeze the site on a dead Congress.

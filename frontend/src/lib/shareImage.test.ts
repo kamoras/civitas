@@ -93,32 +93,30 @@ describe("captureImageData", () => {
 });
 
 // A picture travels without its page: every capture states where its
-// figures come from, when they are as of, and the scale a score is on.
+// figures come from and when they are as of.
 describe("footer facts", () => {
   const subject: ShareSubject = {
     title: "Jordan Hale",
     url: "https://civitas-research.org/politicians/jordan-hale",
     source: "FEC filings; House Clerk roll calls",
     asOf: "2026-10-14",
-    scaleMax: 100,
   };
   const today = new Date(2026, 9, 15);
 
-  it("states the source, the as-of date, the scale and the capture date", () => {
+  it("states the source, the as-of date and the capture date", () => {
     const section = document.createElement("section");
     expect(footerFacts(sectionMeta(section, subject), today)).toEqual({
       source: "Source: FEC filings; House Clerk roll calls",
-      dates: "Data as of Oct 14, 2026 · scores out of 100 · captured Oct 15, 2026",
+      dates: "Data as of Oct 14, 2026 · captured Oct 15, 2026",
     });
   });
 
-  it("lets a section name its own source and date, and drop the scale", () => {
+  it("lets a section name its own source and date", () => {
     const section = document.createElement("section");
     for (const [k, v] of Object.entries(
       shareMetaAttrs({
         source: "Annual financial disclosure",
         asOf: "2025-12-31T00:00:00",
-        scaleMax: null,
       })
     ))
       section.setAttribute(k, v);
@@ -130,9 +128,7 @@ describe("footer facts", () => {
 
   it("dates figures read live by the capture day", () => {
     const section = document.createElement("section");
-    expect(
-      footerFacts(sectionMeta(section, { ...subject, asOf: null, scaleMax: undefined }), today)
-    ).toEqual({
+    expect(footerFacts(sectionMeta(section, { ...subject, asOf: null }), today)).toEqual({
       source: "Source: FEC filings; House Clerk roll calls",
       dates: "Data as of Oct 15, 2026",
     });

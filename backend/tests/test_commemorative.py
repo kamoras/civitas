@@ -1,10 +1,9 @@
-"""Commemorative bill detection and its weight in Legislative Effectiveness."""
+"""Commemorative bill detection."""
 
 import numpy as np
 import pytest
 
 from app.pipeline.analyze import commemorative as cm
-from app.pipeline.analyze.score_calculator import _les_significance_weight, _les_stage_counts
 
 
 class _FakeModel:
@@ -44,14 +43,7 @@ def test_mark_commemorative_is_best_effort(monkeypatch):
 
     monkeypatch.setattr(cm, "classify_commemorative", boom)
     cm.mark_commemorative(bills)
-    assert "commemorative" not in bills[0]  # left unflagged: weighted as substantive
-
-
-def test_commemorative_bills_weigh_like_resolutions():
-    assert _les_significance_weight("hr") == 5.0
-    assert _les_significance_weight("hr", commemorative=True) == 1.0
-    law = {"billType": "hr", "isLaw": True, "commemorative": True}
-    assert _les_stage_counts([law]) == [1.0] * 5
+    assert "commemorative" not in bills[0]  # left unflagged
 
 
 def _rep(bills, **extra):

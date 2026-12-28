@@ -1,7 +1,6 @@
 """How often each member votes with the president's stated position.
 
-Informational, never part of a score (it is not in SCORE_WEIGHTS and no
-scoring module reads it).
+Informational: no other figure reads it.
 
 The president's position on a vote comes only from an official, citable
 statement tied to that measure: OMB's Statements of Administration Policy
@@ -27,11 +26,11 @@ and not voting are not votes either way.
 
 The expectation. Each run fits, per chamber and per party, the share of
 votes members cast with the president's position against their seat's
-party-signed lean (score_calculator._signed_state_alignment, the measure
-Constituent Alignment uses): a fractional-response logit (Papke &
+party-signed lean (member_figures._signed_state_alignment, the measure
+the expected break rate uses): a fractional-response logit (Papke &
 Wooldridge 1996), each member weighted by their number of counted votes,
 kinked at a swing seat only where the kink predicts the party's members
-better out of sample (score_calculator.select_opposed_kink). The members
+better out of sample (member_figures.select_opposed_kink). The members
 being described are the population (AGENTS.md §3a, "measure it in the
 run"). A member's expected rate is their party's fit
 at their seat's lean. No shrinkage is applied to either rate.
@@ -56,7 +55,7 @@ from app.models import (
 )
 from app.pipeline.analyze import sap_position
 from app.pipeline.analyze.population_reference import ChamberReference
-from app.pipeline.analyze.score_calculator import (
+from app.pipeline.analyze.member_figures import (
     _MIN_CONSTITUENT_REFERENCE_PARTY,
     _seat_pvi,
     _signed_state_alignment,

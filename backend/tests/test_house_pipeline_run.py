@@ -6,8 +6,8 @@ shape its reader documents, and the embedding model is the deterministic
 stand-in in pipeline_run_helpers, so every classifier runs its own code.
 
 The earlier House tests stop at the first fetch or run the run's start with
-empty bills; none reached the scoring pass. This one checks the run
-completes, every member is scored and stored, and the stored results stay
+empty bills; none reached the figures pass. This one checks the run
+completes, every member has their figures worked out and stored, and the stored results stay
 what they were (tests/fixtures/house_run_golden.json), so a change to how
 the run is organised can be shown to change nothing."""
 
@@ -206,7 +206,7 @@ def chamber(db_session, monkeypatch, freeze_utcnow):
     return db_session
 
 
-def test_the_whole_run_scores_and_stores_every_member(chamber):
+def test_the_whole_run_stores_every_members_figures(chamber):
     result = asyncio.run(hp.run_house_pipeline())
     run = chamber.query(HousePipelineRun).one()
     assert result["status"] == PipelineStatus.COMPLETED, run.error_detail or result
@@ -214,8 +214,9 @@ def test_the_whole_run_scores_and_stores_every_member(chamber):
     assert chamber.query(Representative).count() == 6
     assert chamber.query(ScoreSnapshot).count() == 6
     adler = chamber.query(Representative).filter_by(id="ann-adler").one()
-    assert adler.score_funding_independence != 50.0  # her FEC record was read and scored
-    assert json.loads(adler.score_confidence)  # scored, with its confidence
+    # Her FEC record was read, and her figures worked out from it.
+    assert json.loads(adler.score_breakdown)["dimensions"]["fundingIndependence"]["facts"]["contributions"] > 0
+    assert json.loads(adler.score_confidence)  # with how much record backs them
     # Everything the run stored is what it stored before
     # (PIPELINE_RUN_GOLDEN=write regenerates it, for a change meant to
     # move the results).
@@ -226,9 +227,9 @@ def test_unread_sources_degrade_only_what_they_feed(chamber, monkeypatch):
     """Each failed read named in its own way: a key bill's summary, titles
     and actions, a sponsored bill's actions, a bill's cosponsors, one
     member's sponsored bills, the Clerk's sworn dates and caucuses, and one
-    member's FEC record; and one member whose scoring raises. The run
-    finishes as partial; the members it couldn't prepare or score keep
-    their stored record (none here), the rest are scored."""
+    member's FEC record; and one member whose figures raise. The run
+    finishes as partial; the members it couldn't prepare or work out keep
+    their stored record (none here), the rest have theirs stored."""
     from app.pipeline.fetch.congress import CongressUnavailable
     from app.pipeline.fetch.fec import FecUnavailable
 
@@ -245,12 +246,12 @@ def test_unread_sources_degrade_only_what_they_feed(chamber, monkeypatch):
             raise FecUnavailable("FEC unreachable")
         return ADLER_FEC["candidate"] if bioguide_id == "A000101" else None
 
-    scores = hp.calculate_scores
+    figures = hp.member_figures
 
-    def scoring_failing_for_frye(rep):
+    def figures_failing_for_frye(rep):
         if rep.get("bioguideId") == "F000106":
-            raise RuntimeError("scoring failed")
-        return scores(rep)
+            raise RuntimeError("figures failed")
+        return figures(rep)
 
     for name, fn in (
         ("fetch_bill_summaries", lambda client, db, cg, t, n: ret(None if n == 1 else [{"text": BILLS[n][1]}])),
@@ -261,7 +262,7 @@ def test_unread_sources_degrade_only_what_they_feed(chamber, monkeypatch):
         ("fetch_house_sworn_dates", lambda client, db: ret({})),
         ("fetch_house_caucuses", lambda client, db: ret(None)),
         ("find_candidate", find_candidate),
-        ("calculate_scores", scoring_failing_for_frye),
+        ("member_figures", figures_failing_for_frye),
     ):
         monkeypatch.setattr(hp, name, fn)
     result = asyncio.run(hp.run_house_pipeline())
@@ -270,7 +271,7 @@ def test_unread_sources_degrade_only_what_they_feed(chamber, monkeypatch):
     assert sorted(r.id for r in chamber.query(Representative)) == ["ann-adler", "cara-cole", "dale-dunn", "eva-ellis"]
     run = chamber.query(HousePipelineRun).one()
     assert run.reps_failed == 2 and "2 of 6 reps failed" in run.error_message
-    # Ellis's sponsored bills weren't read: scored without them, not as none.
+    # Ellis's sponsored bills weren't read: no bill figures, not a count of none.
     ellis = chamber.query(Representative).filter_by(id="eva-ellis").one()
     assert json.loads(ellis.score_confidence)["legislativeEffectivenessBills"] == "unavailable"
 

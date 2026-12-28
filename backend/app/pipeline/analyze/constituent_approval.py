@@ -21,9 +21,9 @@ docs/methodology/member-score/v6.29.md):
     standard deviation (95% CI +0.22 to +1.52; 45 senators, each part
     measured over the Congress before the 2022 or 2024 election, approval
     from the wave fielded with it), against +1.27 for position congruence.
-  - It overlaps the existing score little (r = 0.12 with Constituent
+  - It overlaps the then-published score little (r = 0.12 with Constituent
     Alignment).
-The House is not scored on it: a House member's figure rests on a few
+The House is not compared on it: a House member's figure rests on a few
 dozen respondents, and the same member's 2022 and 2024 figures correlate
 0.09 to 0.24, so most of an individual reading is sampling noise.
 """

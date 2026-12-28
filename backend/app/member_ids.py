@@ -223,7 +223,7 @@ def _move(db: Session, chamber: str, old_id: str, new_id: str) -> None:
       covered: SQLite's foreign keys have no ON UPDATE CASCADE.
     - The references no foreign key covers (the four
       member_lifecycle._purge_member_traces clears, plus the broadcast
-      posts' subject): score snapshots, the Bluesky spotlight rotation,
+      posts' subject): snapshots, the Bluesky spotlight rotation,
       Explore documents' politician link, action issues' member entries.
       Each is scoped to this chamber, as the purge is.
     - Not rewritten: a published post's URL and text (the record of what

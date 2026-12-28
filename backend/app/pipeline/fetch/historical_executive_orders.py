@@ -3,7 +3,7 @@ from UCSB's American Presidency Project.
 
 eo_count is informational only (2026-07) — Competence, the dimension it
 used to feed via an EO-activity-rate component, was removed entirely (see
-PRESIDENT_SCORE_WEIGHTS's comment in config_definitions.py: the component
+docs/methodology/weights.md: the component
 measured Spearman 0.097 against C-SPAN's own Administrative Skill
 category, no better than noise). This fetch is still run for two other
 reasons: eo_count is still shown as a raw stat on a president's profile,

@@ -67,7 +67,7 @@ if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
 from app.config import settings  # noqa: E402
-from app.pipeline.analyze.score_calculator import _ADVANCEMENT_ACTION_KEYWORDS  # noqa: E402
+from app.pipeline.analyze.member_figures import _ADVANCEMENT_ACTION_KEYWORDS  # noqa: E402
 from app.pipeline.analyze.sponsorship_analysis import pagerank  # noqa: E402
 
 # The first Congress GovInfo's Bill Status files cover in full.

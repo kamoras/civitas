@@ -11,9 +11,7 @@ from app.database import SessionLocal, get_db
 from app.api.response_helpers import (
     CACHE_TTL_DETAIL_S,
     CACHE_TTL_LIST_S,
-    PRESIDENT_DIMENSION_LABELS,
     cached_json as _cached_json,
-    score_history_json,
 )
 from app.president_charts import president_charts
 from app.president_peers import president_peers
@@ -22,7 +20,6 @@ from app.services.president_service import (
     get_president_list,
     get_current_president,
     get_president,
-    get_president_leaderboard,
     get_president_score_breakdown,
     get_president_trades,
 )
@@ -30,13 +27,6 @@ from app.services.president_service import (
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/presidents")
-
-
-@router.get("/leaderboard")
-def leaderboard(db: Session = Depends(get_db)):
-    """All presidents ranked by weighted score."""
-    data = get_president_leaderboard(db)
-    return _cached_json([e.model_dump(by_alias=True) for e in data], max_age=CACHE_TTL_LIST_S)
 
 
 @router.post("/pipeline/trigger")
@@ -67,11 +57,8 @@ def _run_pipeline_background():
 
 @router.get("/current")
 def current(db: Session = Depends(get_db)):
-    """The currently-serving president, if any — excluded from /leaderboard
-    (see get_president_leaderboard's docstring: ranking someone with a
-    structurally incomplete record against completed terms isn't a fair
-    comparison). Registered before /{president_id} so the literal
-    "current" doesn't get captured as a president_id path param instead."""
+    """The currently-serving president, if any. Registered before
+    /{president_id} so the literal "current" isn't read as an id."""
     result = get_current_president(db)
     if not result:
         raise HTTPException(status_code=404, detail="No current president")
@@ -85,19 +72,6 @@ def detail(president_id: str, db: Session = Depends(get_db)):
     if not result:
         raise HTTPException(status_code=404, detail="President not found")
     return _cached_json(result.model_dump(by_alias=True), max_age=CACHE_TTL_DETAIL_S)
-
-
-@router.get("/{president_id}/history")
-def get_president_history(president_id: str, db: Session = Depends(get_db)):
-    """Historical score snapshots for a president (oldest -> newest).
-
-    Written daily by president_pipeline._record_president_snapshots for
-    every president — a historical president's unchanging score still
-    gets a continuous daily line, same as senators/reps."""
-    return score_history_json(
-        db, "president", president_id,
-        max_age=CACHE_TTL_DETAIL_S, dimension_labels=PRESIDENT_DIMENSION_LABELS,
-    )
 
 
 @router.get("/{president_id}/stock-trades")
@@ -140,7 +114,7 @@ def get_holdings(
 @router.get("/{president_id}/peers")
 def peers(president_id: str, db: Session = Depends(get_db)):
     """Where the president stands among the other presidencies, figure by
-    figure: what a president's page draws in place of a score (app/
+    figure: what a president's page draws (app/
     president_peers.py)."""
     result = president_peers(db, president_id)
     if result is None:
@@ -161,16 +135,8 @@ def charts(president_id: str, db: Session = Depends(get_db)):
 
 @router.get("/{president_id}/score-breakdown")
 def score_breakdown(president_id: str, db: Session = Depends(get_db)):
-    """Full component-level derivation behind each of a president's scored
-    dimensions — the "show the math" panel's data source. Public Mandate,
-    Effectiveness, Agency Alignment, and Historical Legacy are all live
-    formulas computed from real fetched/historical/survey data for every
-    president (see president_pipeline.py) — none is a hand-set editorial
-    estimate. A dimension returns score=None (not a placeholder) when it's
-    genuinely inapplicable for this specific president. Independence,
-    Follow-Through, and Competence were removed entirely — see
-    president_service.py's module docstring and PRESIDENT_SCORE_WEIGHTS's
-    comment in config_definitions.py."""
+    """The figures behind each part of a president's page, each beside what
+    it is compared with (president_service.get_president_score_breakdown)."""
     breakdown = get_president_score_breakdown(db, president_id)
     if breakdown is None:
         raise HTTPException(status_code=404, detail="President not found")

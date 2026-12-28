@@ -279,7 +279,7 @@ def test_api_answers_an_old_id_under_the_current_one(db_session, client):
     _senator(db_session, "jane-doe", "D000001")
     db_session.add(MemberIdAlias(old_id="q-doe", new_id="jane-doe", bioguide_id="D000001"))
     db_session.add(ScoreSnapshot(entity_type="senator", entity_id="jane-doe", date="2026-01-01",
-                                 overall_score=50.0, score_1=50, score_2=50, score_3=50, score_4=50, score_5=50))
+                                 algorithm_version="v6.39"))
     db_session.commit()
 
     profile = client.get("/api/politicians/q-doe")

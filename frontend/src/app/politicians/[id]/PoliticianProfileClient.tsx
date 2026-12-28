@@ -18,7 +18,7 @@ import { issueDateLabel, asLabel } from "@/lib/formatting";
 import { houseSeatLabel, stateBallotHref } from "@/lib/elections";
 import { STATE_NAMES } from "@/lib/stateCodes";
 import type { PoliticianProfile, GovernmentDoc, SeatRace } from "@/types/politicians";
-import type { RepresentationScoreBreakdown } from "@/types/scoreBreakdown";
+import type { MemberBreakdown } from "@/types/scoreBreakdown";
 import type { Senator } from "@/types/senator";
 import type { President } from "@/types/president";
 import type { Justice } from "@/types/justice";
@@ -96,10 +96,9 @@ export default function PoliticianProfileClient({
   profile: PoliticianProfile;
   /** The "this week" strip, rendered by the server page. */
   strip?: React.ReactNode;
-  /** The score breakdown, fetched with the profile (senators and
+  /** The figures behind the page, fetched with the profile (senators and
    *  representatives). */
-  breakdown?: RepresentationScoreBreakdown | null;
-  /** Where the member stands among the caucus (members only). */
+  breakdown?: MemberBreakdown | null;
   /** Where the member stands among the caucus, or a president among the
    *  other presidencies. */
   peers?: PeerComparison | PresidentPeers | null;
@@ -122,13 +121,13 @@ export default function PoliticianProfileClient({
     <div className="min-h-screen bg-surface-base text-ink-hi">
       <Navbar section={trail.section} />
       <main id="main-content" tabIndex={-1} className="pt-[var(--header-clearance)] pb-16 px-4">
-        {/* A phone's section bar: fixed under the header once the score
+        {/* A phone's section bar: fixed under the header once the header
             scrolls away (it lists the sections marked with onThisPage). */}
         <OnThisPage />
         <div className="max-w-7xl mx-auto">
           {/* Breadcrumb, and the member's own feed on the same row (the one
-              the <head> names first: votes, sponsored bills' actions, score
-              changes and disclosures). One row, not two lines before the
+              the <head> names first: votes, sponsored bills' actions
+              and disclosures). One row, not two lines before the
               member's name. */}
           <div className="mb-3 flex items-center justify-between gap-x-4 sm:flex-wrap">
             {/* The branch's own trail (lib/routes.ts recordTrail): the
@@ -179,19 +178,19 @@ export default function PoliticianProfileClient({
               This block used to sit third, below the Action Center issues and
               the government-record list, so a profile opened on a stack of
               news cards and the reader had to scroll past them to find out
-              whose page they were on. Who this is, and how they score, is the
+              whose page they were on. Who this is, and their record, is the
               page; what is trending that mentions them is context for it. */}
           {/* Scorecard */}
           {/* Gated on `scorecard`, not on `hasScorecard`.
 
               The two come from different places on the API side: hasScorecard
-              is `overall is not None` off the member row, while scorecard is
+              is whether figures are stored on the member row, while scorecard is
               built by a helper whose body is wrapped in a bare
               `except Exception: return None`. So any failure building the
               detail — a schema mismatch, a half-written pipeline row — yields
               hasScorecard:true with scorecard:null, and this page used to fall
               through BOTH branches and render a breadcrumb over an empty
-              screen: no name, no scores, no explanation. Reproduced on a
+              screen: no name, no figures, no explanation. Reproduced on a
               president. Rendering off the object that is actually needed means
               the fallback below always catches it. */}
           {scorecard && (
@@ -202,7 +201,7 @@ export default function PoliticianProfileClient({
               {isMember && (
                 // Keyed by member: moving between two profiles reuses this
                 // page, and every part of the scorecard that loads or keeps
-                // state (votes, disclosures, the drawer, score trend)
+                // state (votes, disclosures, the drawer)
                 // belongs to the member it was loaded for.
                 <MemberScorecard
                   key={`${branch}-${(scorecard as unknown as Senator).id}`}
@@ -278,7 +277,7 @@ export default function PoliticianProfileClient({
 
           {/* After the scorecard, by the reasoning above: who this is comes
               first. Above it, the strip took a quarter of a phone's first
-              screen and put the member's score below the fold for a reader
+              screen and put the member's figures below the fold for a reader
               arriving from a search result. */}
           {strip}
 
@@ -368,7 +367,7 @@ export default function PoliticianProfileClient({
           {!scorecard && (
             <SectionBlock title="Record">
               {/* No card header will render below to carry identity, so
-                  show a minimal one here — otherwise a not-yet-scored
+                  show a minimal one here — otherwise a not-yet-measured
                   official's page has no name/photo/party anywhere on it. */}
               <div className="flex items-center gap-3 mb-4">
                 {identity.thumbnailUrl ? (
@@ -380,9 +379,9 @@ export default function PoliticianProfileClient({
                   />
                 ) : null}
                 <div>
-                  {/* h1, not a <p>: on a not-yet-scored official this block is
+                  {/* h1, not a <p>: on a not-yet-measured official this block is
                       the only identity on the page, so it is the page title.
-                      The scored path gets its h1 from the card's `titleAs`. */}
+                      The measured path gets its h1 from the card's `titleAs`. */}
                   <h1 className={TYPE.title}>{identity.name}</h1>
                   <p className="font-mono text-small text-ink-min">
                     {identity.role}

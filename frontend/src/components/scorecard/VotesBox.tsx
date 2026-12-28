@@ -142,7 +142,7 @@ export default function VotesBox({
   onMore: () => void;
 }) {
   const facts = dimension?.facts as AlignmentFacts | undefined;
-  // The breaks the score counts, served with it. Until the member's
+  // The breaks counted, served with the figures. Until the member's
   // whole-Congress record is measured, the stored votes against the party.
   const counted = facts?.breakVotes;
   const [stored, setStored] = useState<ListedBreak[] | null>(null);

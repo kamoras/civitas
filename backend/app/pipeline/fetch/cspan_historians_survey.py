@@ -38,10 +38,10 @@ editions from this year back to 2021 (the one the parser was verified
 against) and keeps the newest that parses, so a new survey is picked up
 without a code change.
 
-Population score stats (mean/stdev, for the z-score+tanh mapping to 0-100
-— see president_scorer.calc_historical_legacy) are computed live from
-whatever this fetch actually returns, not hardcoded, so they stay correct
-if C-SPAN ever republishes an updated cycle.
+The average the page states a president's points beside
+(president_figures.historians_facts) is computed live from whatever this
+fetch returns, not hardcoded, so it stays correct if C-SPAN republishes an
+updated cycle.
 """
 
 import logging

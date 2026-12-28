@@ -1,6 +1,6 @@
 """Justice scorecard pipeline: the voting record, and the appointing
 president's effect on each justice's votes from the Supreme Court Database
-(shown, not scored: justice v3, justice_loyalty)."""
+(justice_loyalty)."""
 
 import csv
 import gzip
@@ -127,11 +127,9 @@ def _database_name(justice: dict, current: list[str]) -> str | None:
 
 
 def _loyalty_fields(e: Estimate | None, term: int, ideal: list | None, ideal_read: bool = True) -> dict:
-    """The stored fields for one justice. Never a score (justice v3): the
-    v2 score and its shrunk estimate are cleared so no stale number
-    outlives the change; the justice's own estimate and its standard error
-    are stored, NULL for a justice the Database doesn't cover yet."""
-    fields = {"loyalty_through_term": term, "score_loyalty": None, "loyalty": None, "loyalty_se": None}
+    """The stored fields for one justice: the justice's own estimate and its
+    standard error, NULL for a justice the Database doesn't cover yet."""
+    fields = {"loyalty_through_term": term}
     if ideal_read:
         fields["ideal_points"] = json.dumps(ideal) if ideal else None
     if e is None:

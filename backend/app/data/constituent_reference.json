@@ -4,7 +4,7 @@
   "house": "measured 2026-10-15",
   "senate": "measured 2026-10-15"
  },
- "_source": "Pre-first-run fallback only: the pipeline recomputes this per chamber every run (score_calculator.compute_constituent_reference) and writes /data/constituent_reference.json, which takes precedence. Each chamber's entry is either measured from the current members' stored votes by backend/scripts/calibrate_constituent_reference.py or kept from the previous file; _provenance says which. A kept hand-set prior carries the current statistic stamp on purpose (it is not a measurement of any statistic, so it stays usable).",
+ "_source": "Pre-first-run fallback only: the pipeline recomputes this per chamber every run (member_figures.compute_constituent_reference) and writes /data/constituent_reference.json, which takes precedence. Each chamber's entry is either measured from the current members' stored votes by backend/scripts/calibrate_constituent_reference.py or kept from the previous file; _provenance says which. A kept hand-set prior carries the current statistic stamp on purpose (it is not a measurement of any statistic, so it stays usable).",
  "house": {
   "expected": {
    "D": {

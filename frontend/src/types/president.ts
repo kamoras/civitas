@@ -10,15 +10,11 @@ export interface President {
   termStart: string;
   termEnd: string | null;
   isCurrent: boolean;
-  /** The API still sends `score` (0-100, deprecated); the site shows the
-   *  record it was computed from instead, so it is not typed here. */
   avgApproval: number | null;
   gdpGrowthAvg: number | null;
   jobsCreatedMillions: number | null;
-  /** Informational only, not a scoring input (2026-07) — Competence, the
-   * dimension this used to feed, was removed entirely. */
   eoCount: number | null;
-  /** Pre-polling-era (pre-Truman) Public Mandate proxy: average margin of
+  /** Before approval polling (pre-Truman): average margin of
    * victory across this president's own election win(s). Null for
    * presidents with live approval data, and for the five who never won a
    * presidential election in their own right. */
@@ -35,7 +31,7 @@ export interface President {
    *  survey has been read. */
   historiansEdition?: number | null;
   /** Average approval over a rolling last-90-days window rather than the
-   * full term — informational, not part of any scored dimension. Null
+   * full term — null
    * once a president leaves office and no new polls populate it. */
   recentAvgApproval: number | null;
 }

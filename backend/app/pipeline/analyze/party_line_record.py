@@ -18,7 +18,7 @@ election results (docs/research/constituent-alignment.md, sections 11-12):
   side) than their party as a whole. Hardliners voting down their own
   party's bill from the flank vote against it too, but that is not
   independence toward the seat, and the member's flank position is measured
-  by position congruence (scored once the Congress's section passes its
+  by position congruence (read once the Congress's section passes its
   gates). Such votes are kept as flankBreaks: shown, not counted.
 - Each measure counts once. A nominee's cloture and confirmation votes, or a
   bill's motion to proceed, cloture and passage, are one decision voted on
@@ -40,7 +40,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models import Representative, RollCall, RollCallPosition, Senator
-from app.pipeline.analyze.score_calculator import _member_ideal_points, position_confidence
+from app.pipeline.analyze.member_figures import _member_ideal_points, position_confidence
 from app.pipeline.transform.committee_data import load_leadership_tenures
 from app.pipeline.transform.normalize_votes import (
     _determine_party_alignment,
@@ -98,7 +98,7 @@ def _toward_other_party(party: str, cast: list[tuple]) -> bool:
     the other party than their party does (mean dim1: Democrats negative,
     Republicans positive). Each cast entry's position is (dim1, weight):
     means are weighted by the position's reliability (v6.27,
-    score_calculator.position_confidence), so among several defectors one
+    member_figures.position_confidence), so among several defectors one
     resting on a few roll calls barely moves their mean. A lone defector's
     side is its own position's sign against the party's, whatever its
     weight, which is why party_line_records reads a member's last-Congress
@@ -188,7 +188,7 @@ def party_line_records(db: Session, chamber: str, members: list[dict]) -> list[d
     None for a member none of whose positions the roll calls hold, and for
     everyone when the chamber has no stored roll calls: a name the roll calls
     spell differently must not read as a member who never voted, so the
-    score then reads the member's stored votes as it did before v6.20."""
+    figures then read the member's stored votes as it did before v6.20."""
     congress = db.query(func.max(RollCall.congress)).filter(RollCall.chamber == chamber).scalar()
     if congress is None:
         logger.warning("No %s roll calls stored: Constituent Alignment reads stored votes", chamber)
@@ -216,7 +216,7 @@ def party_line_records(db: Session, chamber: str, members: list[dict]) -> list[d
     # every member without a voting record (the rest of the chamber, and a
     # departed senator added above) reads its party from here, and each
     # section's party centers cover the whole chamber however few members
-    # this run scores.
+    # this run processes.
     model = Senator if chamber == "senate" else Representative
     stored: dict[str, str] = {
         b: caucus or p for b, p, caucus in db.query(model.bioguide_id, model.party, model.caucus_party) if b}
@@ -253,7 +253,7 @@ def party_line_records(db: Session, chamber: str, members: list[dict]) -> list[d
             vote = _VOTES.get((p.position or "").strip().lower())
             if label not in ("R", "D") or vote is None:
                 continue
-            # A member the run doesn't score: their stored caucus party where
+            # A member the run doesn't process: their stored caucus party where
             # the roll call names them by bioguide (the House), else its own.
             party = parties[i] if i is not None else (
                 party_of.get(p.member_id) if chamber == "house" and p.member_id else None) or p.party
@@ -417,21 +417,21 @@ def _positions_from_party_centers(chamber: str, congress: int, party_of: dict[st
 
 
 def _warn_unmatched(chamber: str, members: list[dict], scored: int, found: set[int]) -> None:
-    """Log the members this run scores that matched no stored roll-call
-    position (scored on their stored votes instead)."""
-    # Only the members this run scores (the rest of the chamber is passed
+    """Log the members this run processes that matched no stored roll-call
+    position (read from their stored votes instead)."""
+    # Only the members this run processes (the rest of the chamber is passed
     # without a voting record, for the means alone).
     missing = [members[i].get("name") or members[i].get("bioguideId") for i in range(scored)
                if i not in found and members[i].get("votingRecord") is not None]
     if missing:
         logger.warning(
-            "%d %s members matched no stored roll-call position (scored on stored votes): %s",
+            "%d %s members matched no stored roll-call position (read from stored votes): %s",
             len(missing), chamber, ", ".join(map(str, missing[:10])),
         )
 
 
 def _records(congress: int, stages: list[dict], found: set[int], scored: int) -> list[dict | None]:
-    """Each scored member's record from their classified votes: per measure,
+    """Each processed member's record from their classified votes: per measure,
     its latest counted break, else its latest flank break, newest first."""
     out: list[dict | None] = []
     for i in range(scored):

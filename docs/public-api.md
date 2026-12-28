@@ -8,7 +8,8 @@ The generated reference is at [/developers](https://civitas-research.org/develop
 An open, read-only API at `/api/public/v1` — no key, no account, CORS open to
 every origin — documented at [`/developers`](https://civitas-research.org/developers).
 
-**Deprecated in v1 (2026-10), served through 2027-01-04 and not after** (`schemas.API_V1_SUNSET`): the composite fields, a member's `representationScore.overall` and `rank`, `overall` on a breakdown and on each history snapshot, and a president's `score` (the Presidential Score and its parts) and `rank`, with the matching `presidents.csv` columns. The OpenAPI schema marks them `deprecated` and their descriptions say so; every response that carries them sends `Deprecation` (RFC 9745), `Sunset` (RFC 8594) and `Link: <…/developers#deprecations>; rel="deprecation"`, exposed to browsers by CORS. Their replacements are a breakdown's `peerComparison` and each snapshot's `facts`, and for a president the record fields (`avgApproval`, `electionMargin`, `jobsCreatedMillions`, `gdpGrowthAvg`, `eoCount`, `historicalLegacyScore`), also columns of `presidents.csv`. From the day after the sunset the API stops serving them by itself: every response is passed through `public.strip_deprecated` (by the route's own response model) and the CSVs drop their deprecated columns (`_served`); every deprecated field defaults to null in its schema, so a response without it still matches the documentation, and `test_public_api_contract.py` checks both sides of the date. Deleting the code behind them is ordinary cleanup, not something the site waits on.
+**Removed after 2027-01-04.** Scores and ranks were deprecated in 2026-10 and served through 2027-01-04: a member's `representationScore.overall`, its four part scores, `rank` and `trend`, `overall` and the part scores on a history snapshot, a breakdown's scores, weights, components and `sinceScored`, and a president's `score` and `rank`, with the matching CSV columns. What to read instead is a breakdown's `peerComparison` and each snapshot's `facts`, and for a president the record fields (`avgApproval`, `electionMargin`, `jobsCreatedMillions`, `gdpGrowthAvg`, `eoCount`, `historicalLegacyScore`), also columns of `presidents.csv`. Fields that were never marked deprecated but have nothing to say now (`promisePersistence`, a justice's `score`, a breakdown's `note`, `references.legislative` and the index's `scoreWeights`) are still served, always null or empty, so a v1 client still finds them.
+
 That page renders the OpenAPI spec at `/api/public/v1/openapi.json`, which
 FastAPI generates from the routes and their response schemas
 (`backend/app/api/public.py`, `app/schemas.py` "Public API v1"), so the
@@ -23,16 +24,16 @@ its longest block from 261 words to 77, and its reading grade from 11.2 to
 8.8; the last CSV endpoint moved up from 17.4 screens to 14.6.
 
 ```
-GET /api/public/v1/senators                      Serving senators, ranked by score
+GET /api/public/v1/senators                      Serving senators, by state
 GET /api/public/v1/senators/{id}                 One senator's full record
-GET /api/public/v1/senators/{id}/history         A senator's scores over time
-GET /api/public/v1/senators/{id}/breakdown       How a senator's score is computed
+GET /api/public/v1/senators/{id}/history         A senator's figures over time
+GET /api/public/v1/senators/{id}/breakdown       A senator's figures and peers
 GET /api/public/v1/senators/{id}/votes           Every position a senator recorded this Congress,
                                                  each with its roll call
-GET /api/public/v1/representatives               Serving representatives, ranked by score
+GET /api/public/v1/representatives               Serving representatives, by seat
 GET /api/public/v1/representatives/{id}          One representative's full record
-GET /api/public/v1/representatives/{id}/history  A representative's scores over time
-GET /api/public/v1/representatives/{id}/breakdown How a representative's score is computed
+GET /api/public/v1/representatives/{id}/history  A representative's figures over time
+GET /api/public/v1/representatives/{id}/breakdown A representative's figures and peers
 GET /api/public/v1/representatives/{id}/votes    Every position a representative recorded this
                                                  Congress, each with its roll call
 GET /api/public/v1/bills/{id}/votes              The roll calls on a bill, with each party's split
@@ -47,9 +48,9 @@ GET /api/public/v1/presidential-support/{chamber}  How often each member votes w
 GET /api/public/v1/roll-calls?chamber=           A chamber's roll calls in a Congress, newest first
 GET /api/public/v1/roll-calls/{chamber}/{congress}/{session}/{number}
                                                  One roll call, with every member's position
-GET /api/public/v1/presidents                    Every president's record (score and rank deprecated)
+GET /api/public/v1/presidents                    Every president's record, newest first
 GET /api/public/v1/presidents/{id}               One president's record
-GET /api/public/v1/justices                      The sitting justices (not scored)
+GET /api/public/v1/justices                      The sitting justices
 GET /api/public/v1/justices/{id}                 One justice's record
 GET /api/public/v1/justices/{id}/cases           A justice's vote in each case
 GET /api/public/v1/nominations                   Presidential nominations sent to the Senate
@@ -58,18 +59,18 @@ GET /api/public/v1/agencies                      Every federal agency, with its 
 GET /api/public/v1/agencies/{slug}               One agency
 GET /api/public/v1/comment-periods               Federal documents open for comment today,
                                                  soonest deadline first
-GET /api/public/v1/senators.csv                  The Senate leaderboard as CSV, with each
-                                                 member's scoring version and date
-GET /api/public/v1/representatives.csv           The House leaderboard as CSV, likewise
+GET /api/public/v1/senators.csv                  Every serving senator as CSV, with each
+                                                 member's method version and date
+GET /api/public/v1/representatives.csv           Every serving representative, likewise
 GET /api/public/v1/presidents.csv                Every president's record as CSV
 GET /api/public/v1/senators/{id}/votes.csv       Every position a member recorded, as CSV
 GET /api/public/v1/representatives/{id}/votes.csv  (the same for a representative)
 GET /api/public/v1/roll-calls/{chamber}/{congress}/{session}/{number}.csv
                                                  Every member's position on one roll call, as CSV
-GET /api/public/v1/                              Index: every endpoint, weights, links
+GET /api/public/v1/                              Index: every endpoint, links
 ```
 
-**License.** Civitas's own data (scores, breakdowns, classifications, the
+**License.** Civitas's own data (figures, breakdowns, classifications, the
 computed lean, the API's answers and the CSVs) is CC BY 4.0; the code is
 AGPL-3.0. Outputs built on a source with terms of its own carry them: the
 Supreme Court record (the Supreme Court Database, CC BY-NC 3.0 US, and Oyez,
@@ -85,10 +86,9 @@ that writes the file and documents it (`_csv_doc`), and a CSV is not an MCP
 tool (its JSON twin is).
 
 Conventions: lists are pages (`entries`, `total`, `page`, `perPage`,
-`totalPages`); a member's `rank` is their place in the whole chamber whatever
-the filters; an unknown id is a 404 (history included); every record has a
+`totalPages`); an unknown id is a 404 (history included); every record has a
 `siteUrl`; filter values (party, chamber, document type) are enumerated in
-the spec and a value outside them is a 422. A score can be cited to its method: a
+the spec and a value outside them is a 422. A figure can be cited to its method: a
 profile carries `algorithmVersion` and `scoredOn` (the newest history
 snapshot's, the same two fields as `/breakdown`), and each `/history`
 snapshot its own `algorithmVersion`, so a jump between two snapshots can be
@@ -97,7 +97,7 @@ read as a method change rather than a change in the record.
 A member's `/votes` is every position they recorded on the chamber's roll
 calls this Congress (`services/member_positions.py`, from `roll_call_positions`),
 not the profile's selection of votes (`key_votes`, about a fifth of the
-record). Each says whether it sided with the party, read as the scoring run
+record). Each says whether it sided with the party, read as the nightly run
 reads it, and `countedAsBreak` marks the breaks Constituent Alignment
 counted, so the party-line figure can be checked against the record;
 `chamberRollCalls` is how many roll calls the chamber held. Every roll call the API gives carries `siteUrl`, its page, and
@@ -110,31 +110,21 @@ while the daily read hasn't reached the whole Congress. The
 justices' case records carry the Supreme Court Database's and Oyez's
 non-commercial terms in their documentation (CC BY-NC).
 
-A score can be reproduced from the API alone. `/breakdown` serves, for each
-dimension, the stored score, the components the run that stored it worked
-out (`basis: "scored"`; a score stored before they were kept is recomputed,
-`basis: "recomputed"`), each with its weight, score, how it combines
-(`mean`: part of the weighted mean; `points`: adds weight × (score − 50),
-as Constituent approval does, with the `points` it adds) and the scorer's
-sentence on how it was measured, the components' `sum` before rounding and
-the 0-100 clamp and whether the clamp applied (`clamped`), and
-`sinceScored` when today's records would give a different score; beside them the three weights, the scoring version and date, and
-the reference values the last run measured and compared against: the
-chamber's funding, Constituent Alignment and Legislative Effectiveness
-references (`/data/*_reference.json`, `population_reference`), the
-ideal-point fit and this member's position, the seat's Cook PVI and
-district lines, and where the LES score's bills came from (`legislativeBills`:
-fetched, carried from an earlier read, or unavailable). `tests/test_public_score_breakdown.py` stores fixture
-members' scores with the pipeline's `calculate_scores` and recomputes every
-dimension and the overall from the response: the overall exactly, each
-dimension to within the one-decimal rounding of its components (on the
-2026-10-14 production copy, 533 of 533 overalls exactly). The same file stores each fixture's breakdown as a run does, then marks a
-bill law after the "run" and checks the served components still give the
-stored score while `sinceScored` reports the new one.
+A figure can be checked from the API alone. `/breakdown` serves, for each
+dimension, the `facts` the member's last run stored (`basis: "scored"`; worked
+out from the stored records for a member stored before they were kept,
+`basis: "recomputed"`) and its one-sentence `finding`; beside them the method
+version and date, and what the run measured and compared against: the
+chamber's funding and Constituent Alignment references
+(`/data/*_reference.json`, `population_reference`), the ideal-point fit and
+this member's position, the seat's Cook PVI and district lines, and where the
+bills came from (`legislativeBills`: fetched, carried from an earlier read, or
+unavailable). `tests/test_public_score_breakdown.py` checks the response
+against the stored records.
 
-A member the latest run couldn't score keeps an earlier run's score, and
-`representationScore.held` says which run and why (the profile, leaderboard,
-compare and the public API all carry it).
+A member the latest run couldn't process keeps an earlier run's figures, and
+`representationScore.held` says which run and why (the profile, compare and
+the public API all carry it).
 
 A member's id is their `first-last` name (see Phase 2 — TRANSFORM), and an id a member had
 before a rename still works: the record comes back under the current id
@@ -187,5 +177,5 @@ for its spaces (`Senate`, `senate-floor-speech`), a party may be named
 `politician_id` takes a Civitas id or a bioguide id, and one that is neither
 is a 404 rather than an empty result.
 
-Score weights, industry codes and policy areas are also at `GET /api/config`,
+Industry codes and policy areas are also at `GET /api/config`,
 the lighter endpoint the frontend itself uses.

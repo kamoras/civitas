@@ -85,21 +85,20 @@ def test_legacy_schema_is_dropped_and_rebuilt_nullable(monkeypatch):
     try:
         # Table was rebuilt fresh — the old row is gone, next pipeline run
         # repopulates it (nothing here was worth preserving through the
-        # migration; every score is recomputed nightly anyway).
+        # migration; every figure is read again nightly anyway).
         assert db.query(models.President).count() == 0
 
         # The write pattern the new pipeline actually makes must not raise:
-        # a president row with the three formerly-NOT-NULL score columns
-        # left None, and none of the four removed columns supplied at all.
+        # a president row with none of the old table's score or text columns
+        # supplied at all.
         db.add(models.President(
             id="obama-44", name="Barack Obama", party="D", number=44,
-            term_start="2009-01-20", score_public_mandate=None,
-            score_effectiveness=None, score_agency_alignment=None,
+            term_start="2009-01-20",
         ))
         db.commit()
         p = db.query(models.President).filter(models.President.id == "obama-44").first()
         assert p is not None
-        assert p.score_public_mandate is None
+        assert p.avg_approval is None
     finally:
         db.close()
 

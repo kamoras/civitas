@@ -740,7 +740,6 @@ export default function Holdings({
         {...shareMetaAttrs({
           source: `${data.reportLabel || "Latest annual report"}, financial disclosure (${SOURCE_LABEL[filer]})`,
           asOf: data.asOfDate ?? data.filedDate,
-          scaleMax: null,
         })}
         className="border border-white/25 bg-surface font-sans"
       >
@@ -749,8 +748,7 @@ export default function Holdings({
             <h2 className={TYPE.section}>Holdings</h2>
             <p className="mt-1 font-mono text-small text-ink-min">
               {reportLabel}
-              {data.filedDate && data.asOfDate && ` · filed ${data.filedDate}`} · not part of the
-              score
+              {data.filedDate && data.asOfDate && ` · filed ${data.filedDate}`}
             </p>
           </div>
           <span className="flex items-center gap-3 font-mono text-small">

@@ -1,6 +1,6 @@
 """Per-district Cook PVI, one table per Congress's district lines.
 
-Member scoring needs the partisan lean of the district a member was
+The member figures need the partisan lean of the district a member was
 ELECTED on. That is a fixed fact for the life of a Congress, and it stops
 being what Wikipedia's district infoboxes show the moment a state redraws:
 editors replace each infobox's PVI with the value for the district's new
@@ -34,27 +34,27 @@ A pinned revision cannot drift. The ingest then refuses a table unless:
 Output (/data/district_pvi.json; bundled fallback app/data/
 district_pvi.json via scripts/fetch_district_pvi.py): every configured
 Congress's table under "congresses", and the sitting Congress's table
-copied to the top-level "districts" that score_calculator._district_pvi()
+copied to the top-level "districts" that member_figures._district_pvi()
 and fetch/voteview.py read ("congress" names whose table it is).
 
 The sitting Congress is settings.CURRENT_CONGRESS — the same value the
-scored windows read — held for the whole of a pipeline job and advanced to
+windows a run reads — held for the whole of a pipeline job and advanced to
 the Congress in office (noon ET on Jan 3 of an odd year starts the next
 one, per the 20th Amendment) at the start of each job, unless an operator
 pinned it (app.config.scoring_congress). Every House run, nightly or
 triggered, goes through run_house_on_sitting_lines: under the
-DISTRICT_LINES lease (app.pipeline.lease), held until the run's scoring is
+DISTRICT_LINES lease (app.pipeline.lease), held until the run's figures are
 done, it settles the lines first (_ensure_sitting_lines) — so the first
 House run in a job started after that noon copies the new Congress's table up from the
 tables already on disk (no restart, no fetch) once that Congress has an
 entry in the sources file, and a pin advanced or a Congress added there is
 fetched by the next House run rather than the next weekly refresh. If the
-sitting Congress has no entry, member scoring stays on the newest pinned
+sitting Congress has no entry, the member figures stay on the newest pinned
 lines before it and nothing is fetched for it until the weekly adoption
 check pins one (adopt_new_pins); an ops alert says so unless
 redrawn_congressional_maps.json confirms no state redrew, when those lines
 are the sitting Congress's. No writer of the file (a refresh, another House
-run's check) can change the lines while a House run is scoring.
+run's check) can change the lines while a House run is reading them.
 
 Supplementary re-runs the fetch weekly (idempotent — the pins don't move)
 and checks whether a newer revision of the article meets the adoption rule
@@ -275,7 +275,7 @@ def parse_stated_summary(wikitext: str) -> dict:
 
 def ingestion_gates(result: dict[str, int], seats: dict[str, int]) -> list[str]:
     """Structural sanity checks on one table — guard the ingestion (sign
-    convention, coverage, parse drift), not the scores. `seats`: {state:
+    convention, coverage, parse drift), not the figures. `seats`: {state:
     voting seats}, the House's apportionment (house_seats)."""
     failures = []
     expected = sum(seats.values())
@@ -713,8 +713,8 @@ def _write(path: pathlib.Path, payload: dict) -> None:
 
 
 def _reset_caches() -> None:
-    """Give this process a fresh read of the file now: member scoring's
-    SeatLines (score_calculator._reload_district_pvi, under that cache's
+    """Give this process a fresh read of the file now: the member figures'
+    SeatLines (member_figures._reload_district_pvi, under that cache's
     lock) and the elections' copy. Other processes — the API's, beside the
     pipeline's — notice the rewrite by the file's stamp on their next read
     (_district_pvi, _pvi_file); this only spares the writer's own process
@@ -724,31 +724,19 @@ def _reset_caches() -> None:
     global _file_cache, _file_stamp
     with _file_lock:
         _file_cache, _file_stamp = None, None
-    from app.pipeline.analyze import score_calculator
-    score_calculator._reload_district_pvi()
+    from app.pipeline.analyze import member_figures
+    member_figures._reload_district_pvi()
 
 
-# ── Which Congress's lines a stored House score is on ──────────────────
+# ── Which Congress's lines a stored House member's figures are on ──────
 #
-# Every House score is stored with the Congress whose lines it was computed
-# on (Representative.district_lines_congress, written by
-# upsert_representative from lines_congress(), or by the startup
-# Constituent Alignment rescore from current_lines() in the same commit as
-# the scores it rewrites), and the API's "show the
-# math" breakdown recomputes Constituent Alignment on THOSE lines
-# (lines_of). Without it the breakdown read whatever the file's top-level
-# table was: from the moment a House run switched the lines until it had
-# rescored a member — hours, or until the next successful run if it failed
-# — and, for a member who left at the change of Congress, for as long as
-# their record stays up, the breakdown's number was on lines their stored
-# score never used.
-#
-# This makes the district table agree and nothing else. The breakdown also
-# reads the Constituent Alignment reference (/data/constituent_reference.json)
-# and /data/member_ideal_points.json as they are now; a House run rewrites
-# both before its scoring loop, so for a member it hasn't rescored (mid-run,
-# after a failed run, or departed) the breakdown can still differ from the
-# stored score. That drift predates the per-Congress lines.
+# Every House member's figures are stored with the Congress whose lines they
+# were worked out on (Representative.district_lines_congress, written by
+# upsert_representative from lines_congress()), and the API reads the seat's
+# lean on THOSE lines (lines_of). Without it the page read whatever the
+# file's top-level table was: from the moment a House run switched the lines
+# until it had processed a member, and, for a member who left at the change
+# of Congress, for as long as their record stays up.
 
 # (table, its Congress) pinned by lines_of()/current_lines() in this context.
 _OTHER_LINES: ContextVar[tuple[dict[str, int], int | None] | None] = ContextVar(
@@ -757,26 +745,26 @@ _OTHER_LINES: ContextVar[tuple[dict[str, int], int | None] | None] = ContextVar(
 
 
 class SeatLines(dict):
-    """score_calculator's district table (its _district_pvi_cache) as its
+    """member_figures's district table (its _district_pvi_cache) as its
     loader builds it (seat_lines): the file's top-level table, plus
     `congress` — the Congress whose pinned table it is, None for a
     pre-pinning file — and every pinned table (`tables`), all from one read
-    of the file. So the Congress a House run records for a score is the
-    table that score was computed from.
+    of the file. So the Congress a House run records for a member is the
+    table those figures were computed from.
 
     A plain dict to every reader except inside lines_of() or
-    current_lines(), which, in that call's context only (a ContextVar: other threads and tasks — a House
-    run scoring beside an API request — never see it), answers from the
+    current_lines(), which, in that call's context only (a ContextVar:
+    other threads and tasks — a House run working beside an API request — never see it), answers from the
     table the block pinned as it opened: another Congress's, or one read of
-    this one. Whichever SeatLines is score_calculator's cache by then (the
+    this one. Whichever SeatLines is member_figures's cache by then (the
     file may be re-read meanwhile, in this process or on its stamp moving)
     answers the same.
-    score_calculator reads it through .get; the other lookups by key ([]
+    member_figures reads it through .get; the other lookups by key ([]
     and `in`) are covered too; nothing that runs inside either block
     iterates the table.
 
-    It works only while it IS score_calculator's cache — a plain dict put
-    there instead ignores the override — so score_calculator's loader
+    It works only while it IS member_figures's cache — a plain dict put
+    there instead ignores the override — so member_figures's loader
     builds one (seat_lines) on every read of the file, and only tests set
     that cache to a plain dict."""
 
@@ -861,7 +849,7 @@ class SeatLines(dict):
 
 def seat_lines(raw: dict) -> SeatLines:
     """One read of the file (its parsed JSON), as the SeatLines member
-    scoring reads — score_calculator._district_pvi's loader."""
+    scoring reads — member_figures._district_pvi's loader."""
     lines = SeatLines({k: int(v) for k, v in (raw.get("districts") or {}).items()})
     if raw.get("congresses") and isinstance(raw.get("congress"), int):
         lines.congress = raw["congress"]
@@ -872,11 +860,11 @@ def seat_lines(raw: dict) -> SeatLines:
 
 
 def _scoring_lines() -> SeatLines:
-    """The district table member scoring reads: score_calculator's cache,
+    """The district table the member figures read: member_figures's cache,
     re-read when the file's stamp has moved (another process rewrote it).
     A plain dict there (only a test puts one) is replaced by a read of the
     file."""
-    from app.pipeline.analyze import score_calculator as sc
+    from app.pipeline.analyze import member_figures as sc
 
     lines = sc._district_pvi()
     if isinstance(lines, SeatLines):
@@ -885,8 +873,8 @@ def _scoring_lines() -> SeatLines:
 
 
 def lines_congress() -> int | None:
-    """The Congress whose district lines member scoring reads now — what a
-    House run records beside each score it stores (upsert_representative):
+    """The Congress whose district lines the member figures read now — what a
+    House run records beside the figures it stores (upsert_representative):
     inside a lines_of()/current_lines() block, the Congress of the table the
     block pinned; otherwise the file's as last read. None for a pre-pinning
     file, whose one table is of unknown lines."""
@@ -898,10 +886,10 @@ def lines_congress() -> int | None:
 
 @contextmanager
 def lines_of(congress: int | None) -> Iterator[int | None]:
-    """Within the block, in this context only, member scoring reads
+    """Within the block, in this context only, the member figures read
     `congress`'s pinned table instead of the sitting one — for recomputing
-    a stored score (the API's breakdown) on the lines it was computed on.
-    Yields the Congress whose lines are in effect. A score with no recorded
+    stored figures (the API's breakdown) on the lines it was computed on.
+    Yields the Congress whose lines are in effect. Figures with no recorded
     Congress (stored before it was recorded), or one whose table is no
     longer on file, is read on the current lines, as it always was — the
     table as the block opened, like current_lines, so a rewrite of the file
@@ -918,7 +906,7 @@ def lines_of(congress: int | None) -> Iterator[int | None]:
             pinned = ({k: int(v) for k, v in block["districts"].items()}, congress)
         else:
             logger.info(
-                "district-pvi: no %s-Congress table on file for a score stored on its lines — "
+                "district-pvi: no %s-Congress table on file for figures stored on its lines — "
                 "reading the current lines", ordinal(congress),
             )
     if pinned is None:
@@ -932,12 +920,10 @@ def lines_of(congress: int | None) -> Iterator[int | None]:
 
 @contextmanager
 def current_lines() -> Iterator[int | None]:
-    """Within the block, in this context only, member scoring reads the
+    """Within the block, in this context only, the member figures read the
     table in effect as the block opened — one read, whatever the file (or
     this process's cache) becomes meanwhile. Yields that table's Congress:
-    what to record beside scores computed inside the block (main's startup
-    rescore passes it to constituent_rescore, which records it on each
-    rescored representative in the same commit as the score). Reading the
+    what to record beside figures worked out inside the block. Reading the
     Congress separately afterwards could name lines another process wrote
     in between — a Swarm start-first rollout runs two backends on one
     volume. Inside another such block, keeps that block's table."""
@@ -953,12 +939,12 @@ def current_lines() -> Iterator[int | None]:
 
 
 def _sitting_congress() -> int:
-    """The Congress member scoring is on: settings.CURRENT_CONGRESS, the
-    same value the scored windows (roll-call sessions, bills, Voteview
+    """The Congress the member figures are on: settings.CURRENT_CONGRESS, the
+    same value the run's windows (roll-call sessions, bills, Voteview
     ideal points) read — the run's held Congress inside a pipeline run
     (app.config.scoring_congress), advanced to the Congress in office at
     the start of each run unless an operator pinned it. One value, so a
-    House run can never score one Congress's votes on another's lines."""
+    House run can never read one Congress's votes on another's lines."""
     from app.config import settings
     return settings.CURRENT_CONGRESS
 
@@ -1453,7 +1439,7 @@ def _refused(live_rev: dict | None, newest: str, reasons: list[str], history: li
         "District PVI: the article's table is not adopted",
         f"Wikipedia's \"Cook Partisan Voting Index\" table (revision {revid}) has differed from the "
         f"{ordinal(int(newest))} Congress's pin since {first_change[:10]} in {len(changed)} districts ({sample}), "
-        f"and no revision meets the adoption rule: {'; '.join(reasons[:4])}. Member scoring and the elections "
+        f"and no revision meets the adoption rule: {'; '.join(reasons[:4])}. The member figures and the elections "
         f"pages stay on the pinned table; the rule is checked again each week.",
         dedupe_key=f"district-pvi-unadopted-{newest}-{_diff_digest(changed, pinned, live)}",
         condition=UNADOPTED_CONDITION,
@@ -1468,16 +1454,11 @@ def _resolve_unadopted() -> None:
 
 
 # What each DISTRICT_LINES holder calls itself on the lease row
-# (lease.holder): skip messages name it, and a House run tells a refresh or
-# the startup rescore (short, worth waiting for) from another House run
-# (not).
+# (lease.holder): skip messages name it, and a House run tells a refresh
+# (short, worth waiting for) from another House run (not).
 REFRESH_WHO = "District PVI refresh"
 HOUSE_RUN_WHO = "House run"
-# main's startup Constituent Alignment rescore holds the lines while it
-# rewrites House scores and records their lines, so a House run can't
-# switch the lines and upsert members between its read and its commit.
-RESCORE_WHO = "startup Constituent Alignment rescore"
-WAITED_FOR = (REFRESH_WHO, RESCORE_WHO)
+WAITED_FOR = (REFRESH_WHO,)
 
 
 # How long a House run waits for a District PVI refresh that holds the
@@ -1501,12 +1482,12 @@ BUSY_RETRY_S = 1.0
 # holder whose beats had merely stalled. lease.STALE_S is lease.py's own
 # measure for that ("ten missed beats ride out a SQLite writer holding the
 # database for minutes"), used by every tier with no longer window of its
-# own. The cost is on the other side: a House run, refresh or rescore killed
+# own. The cost is on the other side: a House run or refresh killed
 # by the deploy that starts this process holds the lines up to this long
 # after the restart, rather than the lease's hour-long stale window. Nothing
-# is refused meanwhile — a House run (nightly, triggered) or the startup
-# rescore refused by a lease under this re-check waits for it (waits_for),
-# and each of those waits (REFRESH_WAIT_S) outlasts it
+# is refused meanwhile — a House run (nightly, triggered) refused by a lease
+# under this re-check waits for it (waits_for), and that wait
+# (REFRESH_WAIT_S) outlasts it
 # (test_district_pvi_fetch checks both bounds).
 ORPHAN_RECHECK_S = float(LEASE_STALE_S)
 
@@ -1514,10 +1495,10 @@ ORPHAN_RECHECK_S = float(LEASE_STALE_S)
 def release_orphaned_holds(*, recheck_after_s: float | None = None) -> "threading.Timer | None":
     """At pipeline-process startup only (main._invalidate_orphaned_pipelines,
     beside run_tracker.sweep_orphaned_runs; never from the API process):
-    release the DISTRICT_LINES lease a killed House run, refresh or startup
-    rescore left behind. Without it the dead holder's lease stood for its
-    hour-long stale window: House triggers refused, the nightly House step
-    skipped, and the startup rescore skipped the House.
+    release the DISTRICT_LINES lease a killed House run or refresh
+    left behind. Without it the dead holder's lease stood for its
+    hour-long stale window: House triggers refused, and the nightly House
+    step skipped.
 
     What makes a leftover lease dead is the pipeline service's stop-first
     update order (docker-compose.swarm.yml) and check-and-deploy.sh's busy
@@ -1565,8 +1546,8 @@ def _retry_startup_pass(read, cutoff, started, wait: float) -> threading.Timer:
 
     The rows the failed pass read are the ones it is about, and the only
     ones: their holders are waited for (waits_for) from now, through the
-    retries, not only once one gets through — else a House run or the
-    startup rescore refused meanwhile by a dead House run's lease reads a
+    retries, not only once one gets through — else a House run
+    refused meanwhile by a dead House run's lease reads a
     holder nobody is checking and gives up on it. Each retry deletes just
     the rows that pass found dead, still carrying the beat it read, and
     hands just the ones it found beating to the re-check: never a fresh
@@ -1635,7 +1616,7 @@ def _retrying(attempt, what: str):
         send_ops_alert(
             "District lines: a leftover lease could not be released",
             f"The pipeline process's startup could not {what} the district-lines lease a killed House "
-            f"run, refresh or rescore left behind: the database stayed locked through {ORPHAN_ATTEMPTS} "
+            f"run or refresh left behind: the database stayed locked through {ORPHAN_ATTEMPTS} "
             f"tries, {ORPHAN_RETRY_S:.0f}s apart. The lease lapses on its own within its stale window "
             "(an hour); until then House runs are refused or skipped.",
             dedupe_key=f"district-lines-orphan-{what}-{utcnow():%Y-%m-%d}",
@@ -1674,8 +1655,8 @@ def _recheck_later(fresh, wait: float) -> threading.Timer:
 
 # The holders whose lease release_orphaned_holds is still re-checking (or
 # still retrying to release): most likely dead (killed moments before this
-# process started, by the deploy that started it), so a House run or the
-# startup rescore refused by one waits for the re-check rather than giving
+# process started, by the deploy that started it), so a House run
+# refused by one waits for the re-check rather than giving
 # up on a holder that is gone. A count per holder, not a set: a retried
 # startup pass and the re-check it hands off to can hold the same holder at
 # once, and the first to finish must not drop the other's hold.
@@ -1701,9 +1682,8 @@ def _unhold(whos: set[str]) -> None:
 
 
 def waits_for(holder: str | None) -> bool:
-    """Whether a House run (or the startup rescore) refused the district
-    lines by `holder` waits and retries: a refresh or the startup rescore
-    (WAITED_FOR), or a leftover lease release_orphaned_holds is re-checking."""
+    """Whether a House run refused the district lines by `holder` waits and
+    retries: a refresh (WAITED_FOR), or a leftover lease release_orphaned_holds is re-checking."""
     return holder in WAITED_FOR or holder in _UNDER_RECHECK
 
 
@@ -1719,7 +1699,7 @@ def _release_ours(dead) -> tuple[list[tuple[str, object, str]], list[tuple[str, 
     from app.models import ApiCache
     from app.pipeline import lease
 
-    ours = {HOUSE_RUN_WHO, REFRESH_WHO, RESCORE_WHO}
+    ours = {HOUSE_RUN_WHO, REFRESH_WHO}
     read: list[tuple[str, object, str]] = []
     kept: list[tuple[str, object, str]] = []
     try:
@@ -1768,7 +1748,7 @@ async def refresh_district_pvi() -> bool:
 
     Under the DISTRICT_LINES lease (app.pipeline.lease), which every House
     run holds for its whole run (run_house_on_sitting_lines): while one is
-    scoring, or another refresh is going, this writes nothing and returns
+    running, or another refresh is going, this writes nothing and returns
     False — the pins can't drift, so the next weekly refresh loses nothing.
 
     NEVER raises and never writes gated-bad data: any failure keeps the
@@ -1813,7 +1793,7 @@ async def _refresh() -> bool:
         if newer is not None:
             logger.warning(
                 "district-pvi refresh skipped: this job holds the %s Congress, but the %s has taken "
-                "office — writing its lines would switch member scoring back", ordinal(sitting), ordinal(newer),
+                "office — writing its lines would switch the member figures back", ordinal(sitting), ordinal(newer),
             )
             return False
         configured = sorted(int(c) for c in sources["congresses"])
@@ -1842,7 +1822,7 @@ async def _refresh() -> bool:
         )
         if str(sitting) not in sources["congresses"]:
             logger.warning(
-                "district-pvi: no source pinned for the sitting %s Congress — member scoring is on "
+                "district-pvi: no source pinned for the sitting %s Congress — the member figures are on "
                 "the %s Congress's lines, the latest pinned", ordinal(sitting), ordinal(payload["congress"]),
             )
         return True
@@ -1888,13 +1868,13 @@ def _pins_current(data: dict, sources: dict | None) -> bool:
 
 
 def _ensure_sitting_lines() -> str:
-    """Before a House run scores: make sure /data/district_pvi.json's
+    """Before a House run reads them: make sure /data/district_pvi.json's
     top-level table is the sitting Congress's, from the pins the sources
     file names now. Returns what it did. The caller holds DISTRICT_LINES.
 
     The sitting Congress is the run's held Congress (_sitting_congress,
     app.config.scoring_congress), so the first run to start after noon ET
-    on Jan 3 of an odd year switches the lines and the scored windows
+    on Jan 3 of an odd year switches the lines and the run's windows
     together, with no restart and no fetch.
 
     - "current": already the sitting Congress's table, and every table on
@@ -1916,7 +1896,7 @@ def _ensure_sitting_lines() -> str:
     - "no source configured": no pin (bundled or adopted) for the sitting
       Congress. Nothing is fetched for it until the weekly adoption check
       pins one (the configured tables are, when the file is missing,
-      pre-pinning or not at the current pins); member scoring stays on the
+      pre-pinning or not at the current pins); the member figures stay on the
       newest pinned lines before it, which are its lines when
       redrawn_congressional_maps.json confirms no state redrew (no alert),
       and an ops alert says what is read otherwise.
@@ -1972,7 +1952,7 @@ def _ensure_sitting_lines() -> str:
     send_ops_alert(
         "District PVI has no table for the sitting Congress",
         f"/data/district_pvi.json has no table at the current pins for the {ordinal(sitting)} "
-        f"Congress, the refresh failed ({why}), and the bundled copy has none either. Member scoring is "
+        f"Congress, the refresh failed ({why}), and the bundled copy has none either. The member figures are "
         f"reading whatever table the file holds (format: "
         f"{'pinned' if data.get('congresses') else 'missing or pre-pinning'}); the next House run tries "
         f"the refresh again.",
@@ -1989,14 +1969,14 @@ async def run_house_on_sitting_lines(
     (_ensure_sitting_lines), then run `run_house()` (run_house_pipeline,
     which takes its own run lock) — all under the lease, released only
     when the run returns. So the lines are settled before the House
-    scores, can't be rewritten while it does (by a refresh, or by another
+    reads, can't be rewritten while it does (by a refresh, or by another
     trigger's check), and a second House trigger is refused at once
     instead of waiting out a first one's network refresh.
 
-    A District PVI refresh (or main's startup rescore, WAITED_FOR) holding
+    A District PVI refresh (WAITED_FOR) holding
     the lease is waited for (up to
     `refresh_wait_s`, re-trying every `poll_s`): it is minutes of work, and
-    skipping would cost a night of House scores — and, in the nightly
+    skipping would cost a night of House figures — and, in the nightly
     chain, used to end the chain before Stock trades and Election. So is
     a refusal whose holder had already gone when it was read
     (lease.REFUSED_BUSY — a refresh releasing mid-take), retried within
@@ -2059,7 +2039,7 @@ async def run_house_on_sitting_lines(
 async def _house_run_holding_the_lines(run_house) -> dict:
     """run_house_on_sitting_lines's work, under the DISTRICT_LINES lease,
     on one Congress (app.config.scoring_congress — the enclosing job's
-    when there is one): the lines it settles and the windows it scores."""
+    when there is one): the lines it settles and the windows it reads."""
     from app.config import scoring_congress
 
     with scoring_congress():
@@ -2080,7 +2060,7 @@ def _superseded(data: dict) -> int | None:
     a job started later has advanced the process (settings.__dict__, not
     this context's hold) or switched the file's lines (`data`, the file as
     read) to the new one. Letting it settle ITS lines would switch the file
-    back and rescore every House member on the old map — and the next job
+    back and reread every House member on the old map — and the next job
     would switch them forward again. Never with an environment pin, which
     may deliberately put the lines on an older Congress.
 
@@ -2130,7 +2110,7 @@ async def _house_run_on_held_congress(run_house) -> dict:
     if newer is not None:
         logger.warning(
             "House pipeline not started: this job holds the %s Congress, but the %s has taken office "
-            "and been moved to — the lines and scores stay on it", ordinal(_sitting_congress()), ordinal(newer),
+            "and been moved to — the lines and figures stay on it", ordinal(_sitting_congress()), ordinal(newer),
         )
         return {"status": "skipped", "reason": SUPERSEDED}
     try:
@@ -2139,24 +2119,24 @@ async def _house_run_on_held_congress(run_house) -> dict:
     except Exception:
         logger.exception("district-pvi: sitting-lines check before the House run failed; running on the file as it is")
     # Re-read the file now, under the lease, and hold that read for the
-    # whole run (current_lines): the run scores on it, and records its
-    # Congress beside each score (lines_congress). Another process may have
+    # whole run (current_lines): the run reads it, and records its
+    # Congress beside the figures (lines_congress). Another process may have
     # switched the lines since this one last read them — and one on an
     # older image, mid-rollout, could rewrite them during the run, which
     # this process's stamp check would otherwise pick up part-way through.
     _reset_caches()
     with current_lines() as congress:
         logger.info(
-            "House run scoring on %s", f"the {ordinal(congress)} Congress's district lines"
+            "House run on %s", f"the {ordinal(congress)} Congress's district lines"
             if congress else "a pre-pinning district table (lines unknown)",
         )
         return await run_house()
 
 
 def _served_lines(path: pathlib.Path) -> str:
-    """What member scoring reads now, in words — read back from the table
+    """What the member figures read now, in words — read back from the table
     it is served (after a fresh read), not inferred from what was written:
-    with no file at `path`, scoring falls back to the bundled copy."""
+    with no file at `path`, they fall back to the bundled copy."""
     _reset_caches()
     lines = _scoring_lines()
     where = "the file's top-level table" if path.exists() else "the bundled copy's top-level table, as no file is on the volume"
@@ -2208,7 +2188,7 @@ def _no_source_configured(sitting: int, data: dict, path: pathlib.Path, sources:
         text = (
             f"{why}, older than every Congress in app/data/district_pvi_sources.json (the earliest "
             f"is the {ordinal(configured[0])}), so no pinned table describes its district lines. "
-            f"Member scoring is on {on}. Until this is fixed, every weekly District PVI refresh "
+            f"The member figures are on {on}. Until this is fixed, every weekly District PVI refresh "
             f"fetches and checks the pinned tables but writes none of them (none describes the "
             f"{ordinal(sitting)}'s lines) and adopts nothing; its live-drift check still runs. An archived-DB "
             f"re-run of the {ordinal(sitting)} Congress has its lines only once the file has an entry for it."
@@ -2234,9 +2214,9 @@ def _no_source_configured(sitting: int, data: dict, path: pathlib.Path, sources:
                      f"states' seats are read on their earlier districts")
         text = (
             f"The {ordinal(sitting)} Congress is in office and no Cook table for its lines has met the adoption "
-            f"rule yet (adopt_new_pins). Member scoring is on {on}; {state}. The rule is checked each week."
+            f"rule yet (adopt_new_pins). The member figures are on {on}; {state}. The rule is checked each week."
         )
-    logger.warning("district-pvi: no source for the sitting %s Congress — member scoring on %s", ordinal(sitting), on)
+    logger.warning("district-pvi: no source for the sitting %s Congress — the member figures on %s", ordinal(sitting), on)
     send_ops_alert(
         "District PVI has no source for the sitting Congress", text,
         dedupe_key=f"district-pvi-no-source-{sitting}", condition=NO_SOURCE_CONDITION,
@@ -2244,7 +2224,7 @@ def _no_source_configured(sitting: int, data: dict, path: pathlib.Path, sources:
     return "no source configured"
 
 
-# ── Readers for surfaces that are not member scoring ───────────────────
+# ── Readers for surfaces that are not the member figures ───────────────────
 
 _file_cache: dict | None = None
 # The file's stamp when _file_cache was read: the elections API reads it in
@@ -2256,7 +2236,7 @@ _file_lock = new_reload_lock()
 
 def _pvi_file() -> dict:
     global _file_cache, _file_stamp
-    from app.pipeline.analyze import score_calculator as sc
+    from app.pipeline.analyze import member_figures as sc
 
     with _file_lock:
         _file_cache, _file_stamp = reload_if_moved(
@@ -2296,8 +2276,8 @@ def district_pvi_for_congress(congress: int) -> tuple[dict[str, int], dict | Non
 def _district_pvi_for_congress(congress: int, data: dict, sources: dict) -> tuple[dict[str, int], dict | None]:
     """(table, provenance) for the district lines a given Congress is
     elected on — what an election page should show for that cycle's House
-    races (congress_for_election). Member scoring does not use this; it
-    reads the sitting Congress's table via score_calculator._district_pvi().
+    races (congress_for_election). The member figures do not use this; it
+    reads the sitting Congress's table via member_figures._district_pvi().
 
     A Congress with no pinned table of its own gets the newest one before
     it — the latest lines known. Once a November election's results window
@@ -2322,7 +2302,7 @@ def _district_pvi_for_congress(congress: int, data: dict, sources: dict) -> tupl
         table = {k: int(v) for k, v in block["districts"].items()}
         low = int(key)
     else:
-        # Pre-pinning file (replaced before the next House run scores —
+        # Pre-pinning file (replaced before the next House run —
         # run_house_on_sitting_lines): its one table, of unknown lines.
         key, block, low = None, None, None
         table = {k: int(v) for k, v in (data.get("districts") or {}).items()}

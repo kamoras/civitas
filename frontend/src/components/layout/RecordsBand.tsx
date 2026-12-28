@@ -12,7 +12,7 @@ import { formatEasternTime } from "@/lib/results";
  *
  * This is the credibility furniture the site was missing: until now the only
  * place a visitor could learn when the data was last computed was /admin.
- * A score with no "as of" is a claim; a score with a run number and a
+ * A figure with no "as of" is a claim; one with a run number and a
  * timestamp is a record.
  *
  * Deliberately renders its frame before the fetch resolves rather than

@@ -1027,89 +1027,118 @@
    "date": "2025-07-01",
    "entity_id": "alice-adams",
    "entity_type": "senator",
-   "facts": null,
+   "facts": {
+    "bills": 2,
+    "billsMoved": 1,
+    "breakCount": 1,
+    "breaks": 0.1667,
+    "pacMoney": 0.2222,
+    "partyVotes": 6,
+    "smallGifts": 0.2222
+   },
    "id": 1,
-   "overall_score": 48.79,
-   "score_1": 40.0,
-   "score_2": 50.0,
-   "score_3": 45.0,
-   "score_4": 53.0,
-   "score_5": 61.0
+   "overall_score": 0.0,
+   "score_1": 0.0,
+   "score_2": 0.0
   },
   {
    "algorithm_version": "v6.39",
    "date": "2025-07-01",
    "entity_id": "bob-brown",
    "entity_type": "senator",
-   "facts": null,
+   "facts": {
+    "bills": 2,
+    "billsMoved": 0,
+    "breakCount": 0,
+    "breaks": 0.0,
+    "pacMoney": null,
+    "partyVotes": 6,
+    "smallGifts": null
+   },
    "id": 2,
-   "overall_score": 46.21,
-   "score_1": 50.0,
-   "score_2": 50.0,
-   "score_3": 55.0,
-   "score_4": 50.0,
-   "score_5": 34.0
+   "overall_score": 0.0,
+   "score_1": 0.0,
+   "score_2": 0.0
   },
   {
    "algorithm_version": "v6.39",
    "date": "2025-07-01",
    "entity_id": "carol-clark",
    "entity_type": "senator",
-   "facts": null,
+   "facts": {
+    "bills": 2,
+    "billsMoved": 0,
+    "breakCount": 0,
+    "breaks": 0.0,
+    "pacMoney": null,
+    "partyVotes": 6,
+    "smallGifts": null
+   },
    "id": 3,
-   "overall_score": 52.33,
-   "score_1": 50.0,
-   "score_2": 50.0,
-   "score_3": 55.0,
-   "score_4": 50.0,
-   "score_5": 52.0
+   "overall_score": 0.0,
+   "score_1": 0.0,
+   "score_2": 0.0
   },
   {
    "algorithm_version": "v6.39",
    "date": "2025-07-01",
    "entity_id": "dan-davis",
    "entity_type": "senator",
-   "facts": null,
+   "facts": {
+    "bills": 2,
+    "billsMoved": 0,
+    "breakCount": 0,
+    "breaks": 0.0,
+    "pacMoney": null,
+    "partyVotes": 6,
+    "smallGifts": null
+   },
    "id": 4,
-   "overall_score": 46.89,
-   "score_1": 50.0,
-   "score_2": 50.0,
-   "score_3": 55.0,
-   "score_4": 50.0,
-   "score_5": 36.0
+   "overall_score": 0.0,
+   "score_1": 0.0,
+   "score_2": 0.0
   },
   {
    "algorithm_version": "v6.39",
    "date": "2025-07-01",
    "entity_id": "erin-evans",
    "entity_type": "senator",
-   "facts": null,
+   "facts": {
+    "bills": 2,
+    "billsMoved": 0,
+    "breakCount": 0,
+    "breaks": 0.0,
+    "pacMoney": null,
+    "partyVotes": 6,
+    "smallGifts": null
+   },
    "id": 5,
-   "overall_score": 43.15,
-   "score_1": 50.0,
-   "score_2": 50.0,
-   "score_3": 55.0,
-   "score_4": 50.0,
-   "score_5": 25.0
+   "overall_score": 0.0,
+   "score_1": 0.0,
+   "score_2": 0.0
   },
   {
    "algorithm_version": "v6.39",
    "date": "2025-07-01",
    "entity_id": "frank-foster",
    "entity_type": "senator",
-   "facts": null,
+   "facts": {
+    "bills": 2,
+    "billsMoved": 0,
+    "breakCount": 0,
+    "breaks": 0.0,
+    "pacMoney": null,
+    "partyVotes": 6,
+    "smallGifts": null
+   },
    "id": 6,
-   "overall_score": 41.45,
-   "score_1": 50.0,
-   "score_2": 50.0,
-   "score_3": 55.0,
-   "score_4": 50.0,
-   "score_5": 20.0
+   "overall_score": 0.0,
+   "score_1": 0.0,
+   "score_2": 0.0
   }
  ],
  "senators": [
   {
-   "attracted_bipartisanship_score": null,
    "bioguide_id": "A000001",
    "bipartisanship_score": null,
    "caucus_party": "D",
@@ -1137,22 +1166,52 @@
    },
    "party": "D",
    "party_line_record": null,
-   "score_breakdown": null,
+   "score_breakdown": {
+    "dimensions": {
+     "constituentAlignment": {
+      "facts": {
+       "approval": null,
+       "breakRate": 0.1667,
+       "breaks": 1,
+       "expectedBreakRate": 0.06,
+       "flankBreaks": null,
+       "party": "D",
+       "partyVotes": 6
+      }
+     },
+     "fundingIndependence": {
+      "facts": {
+       "contributions": 900000,
+       "pacShare": 0.2222,
+       "smallDonorComparison": "state-size",
+       "smallDonorExpectedShare": 0.2891,
+       "smallDonorShare": 0.2222
+      }
+     },
+     "legislativeEffectiveness": {
+      "facts": {
+       "bills": 2,
+       "billsByStage": [
+        1,
+        0,
+        0,
+        0,
+        1
+       ],
+       "resolutions": 0
+      }
+     }
+    },
+    "scoredAt": "2025-07-01T15:00Z"
+   },
    "score_confidence": {
     "constituentAlignment": "low",
-    "constituentAlignmentVotePart": "shrunk-neutral:0.30",
     "fundingDiversity": "medium",
     "fundingIndependence": "low",
     "legislativeEffectiveness": "medium",
-    "legislativeEffectivenessBills": "fetched:2025-07-01",
-    "promisePersistence": "low"
+    "legislativeEffectivenessBills": "fetched:2025-07-01"
    },
-   "score_funding_diversity": 53.0,
-   "score_funding_independence": 40.0,
    "score_held": null,
-   "score_independent_voting": 45.0,
-   "score_legislative_effectiveness": 61.0,
-   "score_promise_persistence": 50.0,
    "small_donor_percentage": 22.0,
    "sponsorship_description": "",
    "state": "CA",
@@ -1164,7 +1223,6 @@
    "years_in_office": 6
   },
   {
-   "attracted_bipartisanship_score": null,
    "bioguide_id": "B000002",
    "bipartisanship_score": null,
    "caucus_party": "R",
@@ -1192,22 +1250,44 @@
    },
    "party": "R",
    "party_line_record": null,
-   "score_breakdown": null,
+   "score_breakdown": {
+    "dimensions": {
+     "constituentAlignment": {
+      "facts": {
+       "approval": null,
+       "breakRate": 0.0,
+       "breaks": 0,
+       "expectedBreakRate": 0.08,
+       "flankBreaks": null,
+       "party": "R",
+       "partyVotes": 6
+      }
+     },
+     "fundingIndependence": {},
+     "legislativeEffectiveness": {
+      "facts": {
+       "bills": 2,
+       "billsByStage": [
+        2,
+        0,
+        0,
+        0,
+        0
+       ],
+       "resolutions": 0
+      }
+     }
+    },
+    "scoredAt": "2025-07-01T15:00Z"
+   },
    "score_confidence": {
     "constituentAlignment": "low",
-    "constituentAlignmentVotePart": "shrunk-neutral:0.30",
     "fundingDiversity": "low",
     "fundingIndependence": "low",
     "legislativeEffectiveness": "medium",
-    "legislativeEffectivenessBills": "fetched:2025-07-01",
-    "promisePersistence": "low"
+    "legislativeEffectivenessBills": "fetched:2025-07-01"
    },
-   "score_funding_diversity": 50.0,
-   "score_funding_independence": 50.0,
    "score_held": null,
-   "score_independent_voting": 55.0,
-   "score_legislative_effectiveness": 34.0,
-   "score_promise_persistence": 50.0,
    "small_donor_percentage": 0.0,
    "sponsorship_description": "",
    "state": "TX",
@@ -1219,7 +1299,6 @@
    "years_in_office": 6
   },
   {
-   "attracted_bipartisanship_score": null,
    "bioguide_id": "C000003",
    "bipartisanship_score": null,
    "caucus_party": "D",
@@ -1247,22 +1326,44 @@
    },
    "party": "D",
    "party_line_record": null,
-   "score_breakdown": null,
+   "score_breakdown": {
+    "dimensions": {
+     "constituentAlignment": {
+      "facts": {
+       "approval": null,
+       "breakRate": 0.0,
+       "breaks": 0,
+       "expectedBreakRate": 0.0733,
+       "flankBreaks": null,
+       "party": "D",
+       "partyVotes": 6
+      }
+     },
+     "fundingIndependence": {},
+     "legislativeEffectiveness": {
+      "facts": {
+       "bills": 2,
+       "billsByStage": [
+        2,
+        0,
+        0,
+        0,
+        0
+       ],
+       "resolutions": 0
+      }
+     }
+    },
+    "scoredAt": "2025-07-01T15:00Z"
+   },
    "score_confidence": {
     "constituentAlignment": "low",
-    "constituentAlignmentVotePart": "shrunk-neutral:0.30",
     "fundingDiversity": "low",
     "fundingIndependence": "low",
     "legislativeEffectiveness": "medium",
-    "legislativeEffectivenessBills": "fetched:2025-07-01",
-    "promisePersistence": "low"
+    "legislativeEffectivenessBills": "fetched:2025-07-01"
    },
-   "score_funding_diversity": 50.0,
-   "score_funding_independence": 50.0,
    "score_held": null,
-   "score_independent_voting": 55.0,
-   "score_legislative_effectiveness": 52.0,
-   "score_promise_persistence": 50.0,
    "small_donor_percentage": 0.0,
    "sponsorship_description": "",
    "state": "NY",
@@ -1274,7 +1375,6 @@
    "years_in_office": 6
   },
   {
-   "attracted_bipartisanship_score": null,
    "bioguide_id": "D000004",
    "bipartisanship_score": null,
    "caucus_party": "R",
@@ -1302,22 +1402,44 @@
    },
    "party": "R",
    "party_line_record": null,
-   "score_breakdown": null,
+   "score_breakdown": {
+    "dimensions": {
+     "constituentAlignment": {
+      "facts": {
+       "approval": null,
+       "breakRate": 0.0,
+       "breaks": 0,
+       "expectedBreakRate": 0.0833,
+       "flankBreaks": null,
+       "party": "R",
+       "partyVotes": 6
+      }
+     },
+     "fundingIndependence": {},
+     "legislativeEffectiveness": {
+      "facts": {
+       "bills": 2,
+       "billsByStage": [
+        2,
+        0,
+        0,
+        0,
+        0
+       ],
+       "resolutions": 0
+      }
+     }
+    },
+    "scoredAt": "2025-07-01T15:00Z"
+   },
    "score_confidence": {
     "constituentAlignment": "low",
-    "constituentAlignmentVotePart": "shrunk-neutral:0.30",
     "fundingDiversity": "low",
     "fundingIndependence": "low",
     "legislativeEffectiveness": "medium",
-    "legislativeEffectivenessBills": "fetched:2025-07-01",
-    "promisePersistence": "low"
+    "legislativeEffectivenessBills": "fetched:2025-07-01"
    },
-   "score_funding_diversity": 50.0,
-   "score_funding_independence": 50.0,
    "score_held": null,
-   "score_independent_voting": 55.0,
-   "score_legislative_effectiveness": 36.0,
-   "score_promise_persistence": 50.0,
    "small_donor_percentage": 0.0,
    "sponsorship_description": "",
    "state": "FL",
@@ -1329,7 +1451,6 @@
    "years_in_office": 6
   },
   {
-   "attracted_bipartisanship_score": null,
    "bioguide_id": "E000005",
    "bipartisanship_score": null,
    "caucus_party": "D",
@@ -1357,22 +1478,44 @@
    },
    "party": "D",
    "party_line_record": null,
-   "score_breakdown": null,
+   "score_breakdown": {
+    "dimensions": {
+     "constituentAlignment": {
+      "facts": {
+       "approval": null,
+       "breakRate": 0.0,
+       "breaks": 0,
+       "expectedBreakRate": 0.08,
+       "flankBreaks": null,
+       "party": "D",
+       "partyVotes": 6
+      }
+     },
+     "fundingIndependence": {},
+     "legislativeEffectiveness": {
+      "facts": {
+       "bills": 2,
+       "billsByStage": [
+        2,
+        0,
+        0,
+        0,
+        0
+       ],
+       "resolutions": 0
+      }
+     }
+    },
+    "scoredAt": "2025-07-01T15:00Z"
+   },
    "score_confidence": {
     "constituentAlignment": "low",
-    "constituentAlignmentVotePart": "shrunk-neutral:0.30",
     "fundingDiversity": "low",
     "fundingIndependence": "low",
     "legislativeEffectiveness": "medium",
-    "legislativeEffectivenessBills": "fetched:2025-07-01",
-    "promisePersistence": "low"
+    "legislativeEffectivenessBills": "fetched:2025-07-01"
    },
-   "score_funding_diversity": 50.0,
-   "score_funding_independence": 50.0,
    "score_held": null,
-   "score_independent_voting": 55.0,
-   "score_legislative_effectiveness": 25.0,
-   "score_promise_persistence": 50.0,
    "small_donor_percentage": 0.0,
    "sponsorship_description": "",
    "state": "IL",
@@ -1384,7 +1527,6 @@
    "years_in_office": 6
   },
   {
-   "attracted_bipartisanship_score": null,
    "bioguide_id": "F000006",
    "bipartisanship_score": null,
    "caucus_party": "R",
@@ -1412,22 +1554,44 @@
    },
    "party": "R",
    "party_line_record": null,
-   "score_breakdown": null,
+   "score_breakdown": {
+    "dimensions": {
+     "constituentAlignment": {
+      "facts": {
+       "approval": null,
+       "breakRate": 0.0,
+       "breaks": 0,
+       "expectedBreakRate": 0.0833,
+       "flankBreaks": null,
+       "party": "R",
+       "partyVotes": 6
+      }
+     },
+     "fundingIndependence": {},
+     "legislativeEffectiveness": {
+      "facts": {
+       "bills": 2,
+       "billsByStage": [
+        2,
+        0,
+        0,
+        0,
+        0
+       ],
+       "resolutions": 0
+      }
+     }
+    },
+    "scoredAt": "2025-07-01T15:00Z"
+   },
    "score_confidence": {
     "constituentAlignment": "low",
-    "constituentAlignmentVotePart": "shrunk-neutral:0.30",
     "fundingDiversity": "low",
     "fundingIndependence": "low",
     "legislativeEffectiveness": "medium",
-    "legislativeEffectivenessBills": "fetched:2025-07-01",
-    "promisePersistence": "low"
+    "legislativeEffectivenessBills": "fetched:2025-07-01"
    },
-   "score_funding_diversity": 50.0,
-   "score_funding_independence": 50.0,
    "score_held": null,
-   "score_independent_voting": 55.0,
-   "score_legislative_effectiveness": 20.0,
-   "score_promise_persistence": 50.0,
    "small_donor_percentage": 0.0,
    "sponsorship_description": "",
    "state": "OH",

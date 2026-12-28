@@ -16,7 +16,7 @@ and an entity-relationship view of the schema.
 | [02 — Nightly pipeline](02-nightly-pipeline.md) | The seven phases, roster lifecycle, and why ANALYZE runs one member at a time |
 | [03 — Action Center](03-action-center.md) | The hourly news pipeline, including the topic-keyed persistence branch |
 | [04 — Classification tiers](04-classification-tiers.md) | The tier 1→4 escalation and the disclosed pre-filter exceptions |
-| [05 — Scoring](05-scoring.md) | Score composition for members, presidents, and justices |
+| [05 — Figures](05-figures.md) | What each figure on a member's, president's and justice's page is measured from and compared with |
 | [06 — Caching](06-caching.md) | The three cache layers and what invalidates each |
 | [07 — Data model](07-data-model.md) | Entity relationships in SQLite |
 | [08 — Deployment](08-deployment.md) | Swarm topology and the rolling-update sequence |
@@ -31,14 +31,9 @@ and the source file is named next to it so a reader can check. Duplicated facts
 drift — that is the failure mode these are exposed to, and naming the source is
 the mitigation.
 
-The scoring diagram is the one most likely to go stale: weights live in
-`SCORE_WEIGHTS` / `PRESIDENT_SCORE_WEIGHTS`
-(`backend/app/config_definitions.py`) and component splits in
-`score_calculator.py`, all of which are actively iterated. Those dicts are
-authoritative; if this folder disagrees with them, this folder is wrong.
-
-Diagrams are pinned to **`ALGORITHM_VERSION = v6.12`**. When that version
-changes, re-check [05 — Scoring](05-scoring.md).
+When a method in `member_figures.py`, `president_figures.py` or
+`peer_comparison.py` changes, re-check [05 — Figures](05-figures.md); if this
+folder disagrees with the code, this folder is wrong.
 
 ## Editing
 

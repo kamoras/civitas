@@ -29,11 +29,11 @@ the next presidential election's precinct returns; its alert states that
 the returns are out, not a task.
 
 The bundled copy stays in git as the pre-first-refresh fallback and the
-reproducible baseline. A refresh that moves scores within the same method
-is a data refresh (recorded in `_refreshed` and announced by an ops
-notice), not a new scoring version, exactly as the per-run population
-references are; an accepted refit of a scoring calibration (`scoring_inputs`)
-moves the scoring version by itself (app/scoring_revisions.py).
+reproducible baseline. A refresh that moves members' figures within the same
+method is a data refresh (recorded in `_refreshed` and announced by an ops
+notice), not a new method version, exactly as the per-run population
+references are; an accepted refit of a method's calibration (`method_inputs`)
+moves the method version by itself (app/scoring_revisions.py).
 
 Readers call `read(name)`, which notices a rewrite from either process.
 """
@@ -150,7 +150,7 @@ class DataFile:
     gate: Callable[[dict, dict], list[str]] = lambda new, old: []
     stale: Callable[[Context], object] = never_stale  # str (alert), None (current) or UNCHECKED
     heavy: bool = False  # loads the embedding model or is CPU-bound: not while a pipeline runs
-    moves_scores: bool = False
+    moves_figures: bool = False
     timeout_s: int = 3600
     extra: dict = field(default_factory=dict)
     # Further files the same command writes ("{out:<name>}" in its argv),
@@ -164,11 +164,11 @@ class DataFile:
     # in its _refreshed, never an alert). Runs after the gate. See
     # held_out_beats_in_use.
     accept: Callable[[dict, dict], str | None] | None = None
-    # What member scoring reads from the file. A refit installed with
-    # different values moves scores under unchanged code, so it records a
-    # scoring revision (app/scoring_revisions.py): every snapshot after it
+    # What the member figures read from the file. A refit installed with
+    # different values moves them under unchanged code, so it records a
+    # method revision (app/scoring_revisions.py): every snapshot after it
     # carries the new version, and an ops notice says so.
-    scoring_inputs: Callable[[dict], object] | None = None
+    method_inputs: Callable[[dict], object] | None = None
 
     @property
     def stem(self) -> str:
@@ -524,21 +524,21 @@ def refresh_one(spec: DataFile, ctx: Context) -> str:
                            condition=f"data-check-{spec.stem}")
         else:
             resolve_ops_alert(f"data-check-{spec.stem}")
-    if changed and spec.scoring_inputs and spec.scoring_inputs(new) != spec.scoring_inputs(ctx.doc):
+    if changed and spec.method_inputs and spec.method_inputs(new) != spec.method_inputs(ctx.doc):
         c = new.get("_comparison") or {}
         why = new.get("_change") or (f"{c.get('metric', 'held-out comparison')}: "
                                      f"\u0394={float(c.get('delta', 0)):+.4f}, SE={float(c.get('se', 0)):.4f}")
         version = scoring_revisions.record(score_version.ALGORITHM_VERSION, spec.name, content_sha256(new), why)
         send_ops_alert(
-            f"{spec.name} refit installed: scores are now {version}",
-            f"app/data/{spec.name} was refit on new data and installed under the acceptance rule ({why}). Member scores move at the next "
+            f"{spec.name} refit installed: the method is now {version}",
+            f"app/data/{spec.name} was refit on new data and installed under the acceptance rule ({why}). The figures that read it move at the next "
             f"run and their snapshots carry {version}; /changelog lists it.",
             dedupe_key=f"scoring-revision-{spec.stem}-{content_sha256(new)[:12]}",
         )
-    elif changed and spec.moves_scores:
+    elif changed and spec.moves_figures:
         send_ops_alert(
             f"{spec.name} refreshed",
-            f"app/data/{spec.name} was regenerated from current data and passed its gates. Scores that read "
+            f"app/data/{spec.name} was regenerated from current data and passed its gates. Figures that read "
             f"it move at the next run: a data refresh within the same method, recorded in the file's _refreshed.",
             dedupe_key=f"data-refreshed-{spec.stem}-{content_sha256(new)[:12]}",
         )
@@ -902,7 +902,7 @@ def _casing_gate(new: dict, old: dict) -> list[str]:
 # curve per chamber, the latest era's, a window) changes only when the
 # script's one-standard-error choice also beats the structure in use by more
 # than the paired standard error (--in-use); n0 is refitted on the new
-# pairs either way. A changed weight is a scoring revision.
+# pairs either way. A changed weight is a method revision.
 def _position_confidence_due(ctx: Context) -> bool:
     through = ctx.doc.get("calibrated_through")
     return isinstance(through, int) and settings.CURRENT_CONGRESS > through and not ctx.tried_within(30)
@@ -928,9 +928,9 @@ def _position_confidence_gate(new: dict, old: dict) -> list[str]:
 
 # Leadership's cosponsorship edge weights (scripts/calibrate_sponsorship_
 # edge_weights.py): refit once a Congress has ended past the newest one the
-# fit scored (its next-Congress outcomes are then complete), and installed
+# fit measured (its next-Congress outcomes are then complete), and installed
 # only when the refit beats the weights in use forward in time
-# (held_out_beats_in_use). A changed weight is a scoring revision.
+# (held_out_beats_in_use). A changed weight is a method revision.
 def _edge_weights_due(ctx: Context) -> bool:
     through = ctx.doc.get("calibrated_through")
     return isinstance(through, int) and settings.CURRENT_CONGRESS - 1 > through and not ctx.tried_within(30)
@@ -950,7 +950,7 @@ def _edge_weights_gate(new: dict, old: dict) -> list[str]:
         got = len(((new.get("fit") or {}).get(chamber) or {}).get("transitions") or [])
         had = len(((old.get("fit") or {}).get(chamber) or {}).get("transitions") or [])
         if got < had:
-            failures.append(f"{chamber}: {got} transitions scored against {had}")
+            failures.append(f"{chamber}: {got} transitions measured against {had}")
     if (new.get("calibrated_through") or 0) < (old.get("calibrated_through") or 0):
         failures.append(f"calibrated through {new.get('calibrated_through')} against {old.get('calibrated_through')}")
     return failures
@@ -965,7 +965,7 @@ def _position_inputs(doc: dict) -> object:
 # monthly, the newest Congress the Center for Effective Lawmaking has coded
 # (found on its data page); a Congress already measured on the prototypes
 # in use comes back unchanged at once. A moved threshold is installed only
-# under the acceptance rule (held-out Senate LES Spearman), and is a scoring
+# under the acceptance rule (held-out Senate LES Spearman), and is a method
 # revision.
 def _commemorative_gate(new: dict, old: dict) -> list[str]:
     failures = []
@@ -1462,8 +1462,8 @@ def _url_exists(url: str) -> bool | None:
 # year; the script reads the newest of each. Yearly, and within a week of
 # either publisher posting a newer release than the file's (checked at most
 # monthly). It streams 2.4 GB of records to scratch on the data volume, so
-# it is heavy. A new crosswalk moves donors' industries, so scores: a data
-# refresh within the method.
+# it is heavy. A new crosswalk moves donors' industries: a data refresh
+# within the method.
 OCCUPATION_FILE = "occupation_industry.json.gz"
 _PUMS_URL = "https://www2.census.gov/programs-surveys/acs/data/pums/{year}/1-Year/csv_pus.zip"
 _ONET_PAGE = "https://www.onetcenter.org/database.html"
@@ -1650,8 +1650,7 @@ def _training_polls_command(ctx: Context) -> list[str]:
 # training polls in use change, and monthly besides, which picks up a new
 # MEDSL version or a newly published FEC House compilation or Clerk's
 # Statistics; weekly while a fit lacks the last certified general, so a
-# newly published one is read within a week. Display only: nothing in
-# scoring reads them.
+# newly published one is read within a week. Read by the map alone.
 FORECAST_OUTPUTS = ("forecast_training.json", "forecast_house_training.json", "forecast_house_model.json")
 FORECAST_TRAINING = ("forecast_training.json", "forecast_house_training.json")
 
@@ -1788,16 +1787,16 @@ DATA_FILES: list[DataFile] = [
     # (MEDSL's newest Dataverse file, the FEC's compilations), found by rule:
     # a new election's returns move the window with no edit.
     DataFile("state_pvi.json", command=lambda ctx: [PY, _script("fetch_state_pvi.py"), "{out}"],
-             due=_every(30), gate=_state_pvi_gate, moves_scores=True, timeout_s=900),
+             due=_every(30), gate=_state_pvi_gate, moves_figures=True, timeout_s=900),
     DataFile("state_population.json", command=lambda ctx: [PY, _script("fetch_state_population.py"), "{out}"],
-             due=_every(90), gate=_population_gate, moves_scores=True, timeout_s=300),
+             due=_every(90), gate=_population_gate, moves_figures=True, timeout_s=300),
     DataFile("bill_title_token_df.json",
              command=lambda ctx: [PY, _script("calibrate_lda_bill_match.py"), "--congress",
                                   str(settings.CURRENT_CONGRESS), "--skip-calibration", "--output", "{out}"],
              due=_every(30), gate=_token_df_gate, heavy=True, timeout_s=3600),
     DataFile("reference_coverage.json",
              command=lambda ctx: [PY, _script("calibrate_reference_coverage.py"), "--out", "{out}"],
-             due=_every(30), gate=_coverage_gate, heavy=True, moves_scores=True, timeout_s=3 * 3600),
+             due=_every(30), gate=_coverage_gate, heavy=True, moves_figures=True, timeout_s=3 * 3600),
     # The whole of last year's issues, as the bundled table was built (its
     # _source: "the first 247 issues of 2025"); the script's own default of
     # 120 issues read half the prose and lost a third of the forms, which the
@@ -1822,7 +1821,7 @@ DATA_FILES: list[DataFile] = [
     DataFile(OCCUPATION_FILE,
              command=lambda ctx: [PY, _script("fetch_occupation_industry.py"), "--download", "--work", "{tmp}",
                                   "--output", "{out}"],
-             due=_occupation_due, gate=_occupation_gate, heavy=True, moves_scores=True, timeout_s=6 * 3600),
+             due=_occupation_due, gate=_occupation_gate, heavy=True, moves_figures=True, timeout_s=6 * 3600),
     DataFile("court_finding.json",
              command=lambda ctx: [PY, _script("fetch_court_finding.py"), "{out}"],
              due=_every(30), gate=_court_finding_gate, timeout_s=3600),
@@ -1841,27 +1840,27 @@ DATA_FILES: list[DataFile] = [
     DataFile("ces_member_approval.json",
              command=lambda ctx: [PY, _script("fetch_ces_approval.py"), "--in-use", "{in_use}", "--output", "{out}",
                                   "--cache", "{tmp}"],
-             due=_every(30), gate=_ces_gate, heavy=True, moves_scores=True, timeout_s=2 * 3600),
+             due=_every(30), gate=_ces_gate, heavy=True, moves_figures=True, timeout_s=2 * 3600),
     DataFile("peer_gdp_per_capita.json", command=lambda ctx: [PY, _script("fetch_peer_gdp.py"), "{out}"],
-             due=_every(30), gate=_peer_gdp_gate, moves_scores=True, timeout_s=900),
+             due=_every(30), gate=_peer_gdp_gate, moves_figures=True, timeout_s=900),
     DataFile("bluesky_post_windows.json",
              command=lambda ctx: [PY, _script("fetch_bluesky_activity.py"), "refresh", "{out}", "{tmp}"],
              due=_every(90), gate=_windows_gate, timeout_s=3 * 3600),
     DataFile("position_confidence.json",
              command=lambda ctx: [PY, _script("calibrate_position_confidence.py"), "--cache", "{tmp}",
                                   "--in-use", "{in_use}", "--out", "{out}"],
-             due=_position_confidence_due, gate=_position_confidence_gate, scoring_inputs=_position_inputs,
+             due=_position_confidence_due, gate=_position_confidence_gate, method_inputs=_position_inputs,
              heavy=True, timeout_s=6 * 3600),
     DataFile("sponsorship_edge_weights.json",
              command=lambda ctx: [PY, _script("calibrate_sponsorship_edge_weights.py"), "--cache", "{tmp}",
                                   "--in-use", "{in_use}", "--out", "{out}"],
              due=_edge_weights_due, gate=_edge_weights_gate, accept=held_out_beats_in_use,
-             scoring_inputs=lambda doc: doc.get("chambers"), heavy=True, timeout_s=3 * 3600),
+             method_inputs=lambda doc: doc.get("chambers"), heavy=True, timeout_s=3 * 3600),
     DataFile("commemorative_calibration.json",
              command=lambda ctx: [PY, _script("calibrate_commemorative.py"), "--cache", "{tmp}", "--in-use",
                                   "{in_use}", "--output", "{out}"],
              due=_every(30), gate=_commemorative_gate, accept=held_out_beats_in_use,
-             scoring_inputs=lambda doc: doc.get("threshold"), heavy=True, timeout_s=3 * 3600),
+             method_inputs=lambda doc: doc.get("threshold"), heavy=True, timeout_s=3 * 3600),
     DataFile(LEAN_FILE, command=_lean_command, due=_lean_due, gate=_lean_gate, stale=_district_lean_stale,
              heavy=True, timeout_s=10 * 3600),
     DataFile(COUNTY_FILE, command=_county_command, due=_county_due, gate=_county_gate,

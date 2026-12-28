@@ -14,7 +14,7 @@ import { TYPE } from "@/lib/typeStyles";
 export const metadata = pageMetadata({
   title: "Changelog",
   description:
-    "What is new on Civitas, and the version history of its scoring algorithms: every formula and data-input change, when it was released, and why it was made.",
+    "What is new on Civitas, and the version history of its methods: every formula and data-input change, when it was released, and why it was made.",
   path: "/changelog",
   feed: TOPIC_FEEDS.new,
 });
@@ -34,7 +34,7 @@ interface Feature {
  * /api/whats-new): the same entries the What's new feed and Bluesky post
  * once each (backend/app/whats_new.py), so there is one place to write one.
  * Per request, never prerendered (`next build` can't reach the backend);
- * left out when the backend can't answer, and the scoring history below
+ * left out when the backend can't answer, and the method history below
  * still renders.
  */
 async function NewOnTheSite() {
@@ -91,9 +91,9 @@ interface Revision {
 }
 
 /**
- * Refits of a scoring calibration the data refresh installed under its
+ * Refits of a calibration the data refresh installed under its
  * acceptance rule (GET /api/score-revisions, backend/app/scoring_revisions.py):
- * each moves the version member scores carry ("v6.38.1") with no code change.
+ * each moves the version member figures carry ("v6.38.1") with no code change.
  * Per request; left out when there are none or the backend can't answer.
  */
 async function Revisions() {
@@ -112,9 +112,9 @@ async function Revisions() {
         Refits between versions
       </h2>
       <p className="mt-3 text-body leading-relaxed text-ink">
-        A calibration the scores read is refit on new data by itself, and kept only when it beats
-        the one in use on data it wasn&apos;t fitted to. Each refit kept moves the version scores
-        carry, newest first.
+        A calibration the figures read is refit on new data by itself, and kept only when it beats
+        the one in use on data it wasn&apos;t fitted to. Each refit kept moves the version the
+        figures carry, newest first.
       </p>
       <ul className="mt-4 divide-y divide-white/[0.07] border-y border-white/[0.07]">
         {revisions.map((r) => (
@@ -136,14 +136,14 @@ async function Revisions() {
   );
 }
 
-/** Which score a version belongs to, from how its name is written. */
+/** Which method a version belongs to, from how its name is written. */
 function family(v: ScoreVersion): "Congress" | "Presidents" | "Justices" {
   if (v.version.startsWith("President")) return "Presidents";
   if (v.version.startsWith("Justice")) return "Justices";
   return "Congress";
 }
 
-/** The list is newest first, so each score's current version is its first entry. */
+/** The list is newest first, so each method's current version is its first entry. */
 const CURRENT = (["Congress", "Presidents", "Justices"] as const).map((f) => ({
   family: f,
   version: SCORE_VERSIONS.find((v) => family(v) === f),
@@ -197,11 +197,11 @@ export default function ChangelogPage() {
         <div className="max-w-3xl mx-auto font-sans">
           <PageMasthead
             className="mb-6"
-            eyebrow="Changelog · new features and versioned scoring methodology"
+            eyebrow="Changelog · new features and versioned methods"
             title="Changelog"
           >
             <p>
-              What is new on the site, and every change to how scores are calculated, when it was
+              What is new on the site, and every change to how figures are measured, when it was
               released, and why it was made.
             </p>
           </PageMasthead>
@@ -211,15 +211,15 @@ export default function ChangelogPage() {
 
             <Summary>
               <Point>
-                The scoring methods are versioned. A new version can move every score at once on the
-                first nightly update after its release.
+                The methods are versioned. A new version can move every figure it covers at once, on
+                the first nightly update after its release.
               </Point>
               <Point>
-                The score trend charts mark the point where the version changed, so a methodology
-                change isn&apos;t read as a change in what someone did.
+                Civitas no longer computes 0 to 100 scores for anyone. Entries about them are kept
+                as the record of what they were.
               </Point>
               <Point>
-                How each score is calculated today is on the{" "}
+                How each figure is measured today is on the{" "}
                 <A href="/about/scores">How Congress is compared</A> and{" "}
                 <A href="/about/presidents-and-justices">Presidents &amp; justices</A> pages.
               </Point>

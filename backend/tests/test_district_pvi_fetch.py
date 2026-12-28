@@ -19,7 +19,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app.pipeline.analyze import score_calculator
+from app.pipeline.analyze import member_figures
 from app.pipeline.fetch import district_pvi as dp
 from app.state_names import STATE_NAMES
 
@@ -413,9 +413,9 @@ def _two_congress_setup(monkeypatch, tmp_path, *, rev120=None, live=None, sittin
     monkeypatch.setattr(dp, "SOURCES_PATH", src_path)
     out = tmp_path / "district_pvi.json"
     monkeypatch.setattr(dp, "_PVI_PATH", str(out))
-    monkeypatch.setattr(score_calculator, "_PVI_PERSISTENT_DIR", str(tmp_path))
-    monkeypatch.setattr(score_calculator, "_district_pvi_cache", None)
-    monkeypatch.setattr(score_calculator, "_district_pvi_stamp", None)
+    monkeypatch.setattr(member_figures, "_PVI_PERSISTENT_DIR", str(tmp_path))
+    monkeypatch.setattr(member_figures, "_district_pvi_cache", None)
+    monkeypatch.setattr(member_figures, "_district_pvi_stamp", None)
     monkeypatch.setattr(dp, "_file_cache", None)
     monkeypatch.setattr(dp, "_file_stamp", None)
     if sitting is not None:
@@ -444,7 +444,7 @@ class TestRefresh:
         assert written["congresses"]["120"]["districts"] == new
         assert "revision 101" in written["_source"]
         # Visible to member scoring without a restart.
-        assert score_calculator._district_pvi()["TN-9"] == base["TN-9"]
+        assert member_figures._district_pvi()["TN-9"] == base["TN-9"]
 
     async def test_sitting_congress_without_a_source_still_writes_the_configured_tables(self, monkeypatch, tmp_path):
         """A missing entry can't fail the weekly refresh wholesale: the
@@ -781,14 +781,14 @@ class TestEnsureSittingLines:
             assert await _in_thread(lambda: job(dp._ensure_sitting_lines)) == "current"
             clock["now"] = datetime(2027, 1, 3, 16, 59)  # 11:59 ET
             assert await _in_thread(lambda: job(dp._ensure_sitting_lines)) == "current"
-            assert score_calculator._district_pvi()["TN-9"] == base["TN-9"]
+            assert member_figures._district_pvi()["TN-9"] == base["TN-9"]
             clock["now"] = datetime(2027, 1, 3, 17, 0)  # noon ET
             assert await _in_thread(lambda: job(dp._ensure_sitting_lines)) == "reselected"
             assert await _in_thread(lambda: job(dp._ensure_sitting_lines)) == "current"
         refresh.assert_not_called()
         written = json.loads(out.read_text())
         assert written["congress"] == 120 and written["districts"] == new
-        assert score_calculator._district_pvi()["TN-9"] == new["TN-9"] != base["TN-9"]
+        assert member_figures._district_pvi()["TN-9"] == new["TN-9"] != base["TN-9"]
         assert config.settings.CURRENT_CONGRESS == 120
 
     async def test_a_pinned_current_congress_holds_the_lines(self, monkeypatch, tmp_path):
@@ -819,7 +819,7 @@ class TestEnsureSittingLines:
         written = json.loads(out.read_text())
         assert written["congress"] == 119
         assert (written["districts"]["TN-9"], written["districts"]["MO-5"]) == (-23, -12)
-        assert score_calculator._district_pvi()["TN-9"] == -23
+        assert member_figures._district_pvi()["TN-9"] == -23
 
     async def test_failed_refresh_alerts(self, monkeypatch, tmp_path):
         async def down(**kw):
@@ -1084,12 +1084,12 @@ class TestBundledTablesAreOnTheRightLines:
         assert any("mean district lean" in f and "TN +3.56" in f for f in failures)
 
     def test_scoring_reads_the_bundled_top_level_table(self, bundled, monkeypatch, tmp_path):
-        monkeypatch.setattr(score_calculator, "_PVI_PERSISTENT_DIR", str(tmp_path / "none"))
-        monkeypatch.setattr(score_calculator, "_district_pvi_cache", None)
-        monkeypatch.setattr(score_calculator, "_district_pvi_stamp", None)
+        monkeypatch.setattr(member_figures, "_PVI_PERSISTENT_DIR", str(tmp_path / "none"))
+        monkeypatch.setattr(member_figures, "_district_pvi_cache", None)
+        monkeypatch.setattr(member_figures, "_district_pvi_stamp", None)
         top = bundled["districts"]
-        assert score_calculator._seat_pvi("TN", 9) == top["TN-9"]
-        assert score_calculator._seat_pvi("TX", 35) == top["TX-35"]
+        assert member_figures._seat_pvi("TN", 9) == top["TN-9"]
+        assert member_figures._seat_pvi("TX", 35) == top["TX-35"]
 
     def test_the_regeneration_script_names_its_congress_explicitly(self):
         """Not the clock: a default of sitting_congress() made the bundle's
@@ -1338,7 +1338,7 @@ class TestTheLeaseSaysWhoHoldsIt:
         assert lease.max_hold(lease.DISTRICT_LINES) > timedelta(0)
 
 
-class TestStoredScoresKeepTheirLines:
+class TestStoredFiguresKeepTheirLines:
     """A House score records the Congress whose lines it used, and the
     breakdown recomputes on the same district lines — between a switch and
     the House run that rescores a member (or after one that failed), and
@@ -1360,29 +1360,29 @@ class TestStoredScoresKeepTheirLines:
         _, base, new = self._file(monkeypatch, tmp_path, 120)
         assert base["TN-9"] != new["TN-9"]
         assert dp.lines_congress() == 120
-        assert score_calculator._seat_pvi("TN", 9) == new["TN-9"]
+        assert member_figures._seat_pvi("TN", 9) == new["TN-9"]
         seen = {}
         with dp.lines_of(119) as congress:
             assert congress == 119
-            assert score_calculator._seat_pvi("TN", 9) == base["TN-9"]
-            # A House run scoring in another thread meanwhile is unaffected.
-            t = threading.Thread(target=lambda: seen.setdefault("other", score_calculator._seat_pvi("TN", 9)))
+            assert member_figures._seat_pvi("TN", 9) == base["TN-9"]
+            # A House run in another thread meanwhile is unaffected.
+            t = threading.Thread(target=lambda: seen.setdefault("other", member_figures._seat_pvi("TN", 9)))
             t.start()
             t.join()
         assert seen["other"] == new["TN-9"]
-        assert score_calculator._seat_pvi("TN", 9) == new["TN-9"]
+        assert member_figures._seat_pvi("TN", 9) == new["TN-9"]
         # States that didn't redraw read the same either way.
         with dp.lines_of(119):
-            assert score_calculator._seat_pvi("CA", 12) == new["CA-12"] == base["CA-12"]
+            assert member_figures._seat_pvi("CA", 12) == new["CA-12"] == base["CA-12"]
 
     def test_unrecorded_or_missing_lines_read_the_current_table(self, monkeypatch, tmp_path):
         _, _, new = self._file(monkeypatch, tmp_path, 120)
         for congress in (None, 120, 117):
             with dp.lines_of(congress) as used:
                 assert used == 120
-                assert score_calculator._seat_pvi("TN", 9) == new["TN-9"]
+                assert member_figures._seat_pvi("TN", 9) == new["TN-9"]
 
-    def test_the_house_run_records_the_lines_it_scored_on(self, monkeypatch, tmp_path, db_session):
+    def test_the_house_run_records_the_lines_it_read(self, monkeypatch, tmp_path, db_session):
         from app.models import Representative
         from app.services.representative_service import upsert_representative
 
@@ -1391,246 +1391,6 @@ class TestStoredScoresKeepTheirLines:
         db_session.commit()
         assert db_session.get(Representative, "tn9").district_lines_congress == 119
 
-    def _stale_house_on_119(self, db_session, monkeypatch, tmp_path):
-        """40 current TN members stored on the 119th's lines with a stale
-        Constituent Alignment reference (so the startup rescore runs), and
-        one former member."""
-        from app.models import Representative
-        from app.pipeline.analyze.signal_overlap import SIGNAL_OVERLAP
-        from tests.test_constituent_rescore import _make_stale, _seed_house
-
-        monkeypatch.setattr(SIGNAL_OVERLAP, "live_path", tmp_path / "signal_overlap_live.json")
-        monkeypatch.setattr(SIGNAL_OVERLAP, "_cache", None)
-        _make_stale("house")
-        _seed_house(db_session)
-        for i, r in enumerate(db_session.query(Representative).order_by(Representative.id)):
-            r.state, r.district, r.district_lines_congress = "TN", i % 9 + 1, 119
-        db_session.add(Representative(id="gone", name="G", state="TN", district=8, party="R",
-                                      is_current=False, district_lines_congress=119))
-        db_session.commit()
-
-    def test_a_startup_rescore_records_its_lines_with_the_scores(self, monkeypatch, tmp_path, db_session):
-        """main's startup rescore rewrites current members' Constituent
-        Alignment on the sitting (120th) lines and records the 120th in the
-        same commit — before it re-measures the signal overlap, which reads
-        each member's breakdown on their recorded lines. Recorded afterwards
-        (the old stamp_house_lines), every breakdown the overlap check read
-        was on the 119th's lines beside a score just written on the 120th's.
-        A former member keeps the lines their score was stored on."""
-        from app.main import _rescore_house_on_current_lines
-        from app.models import Representative
-        from app.services import _scorecard_common
-        from tests.test_constituent_rescore import _factory
-
-        _, base, new = self._file(monkeypatch, tmp_path, 120)
-        self._stale_house_on_119(db_session, monkeypatch, tmp_path)
-        real, seen = _scorecard_common.explain_scores, []
-
-        def spy(d):
-            seen.append((d["district"], score_calculator._seat_pvi(d["state"], d["district"])))
-            return real(d)
-
-        monkeypatch.setattr(_scorecard_common, "explain_scores", spy)
-        assert _rescore_house_on_current_lines(_factory(db_session)) == (["house"], None)
-
-        assert len(seen) == 40
-        assert any(base[f"TN-{d}"] != new[f"TN-{d}"] for d, _ in seen)
-        assert [pvi for _, pvi in seen] == [new[f"TN-{d}"] for d, _ in seen]
-        db_session.expire_all()
-        lines = {r.id: r.district_lines_congress for r in db_session.query(Representative)}
-        assert lines.pop("gone") == 119
-        assert set(lines.values()) == {120}
-
-    def test_a_house_run_committing_after_a_startup_rescore_keeps_its_lines(
-        self, monkeypatch, tmp_path, db_session,
-    ):
-        """Another backend (mid-rollout) runs the House once the rescore has
-        committed, storing a member on the lines it read: nothing the
-        rescore does afterwards re-stamps that member with the rescore's
-        lines (the old separate stamp_house_lines bulk update did)."""
-        import app.pipeline.analyze.signal_overlap as so
-        from app.main import _rescore_house_on_current_lines
-        from app.models import Representative
-        from tests.test_constituent_rescore import _factory
-
-        self._file(monkeypatch, tmp_path, 120)
-        self._stale_house_on_119(db_session, monkeypatch, tmp_path)
-        other = _factory(db_session)
-
-        def a_house_run_commits(db, chamber):
-            s = other()
-            try:
-                s.get(Representative, "H000").district_lines_congress = 121
-                s.commit()
-            finally:
-                s.close()
-
-        monkeypatch.setattr(so, "record_signal_overlap", a_house_run_commits)
-        assert _rescore_house_on_current_lines(_factory(db_session)) == (["house"], None)
-        db_session.expire_all()
-        assert db_session.get(Representative, "H000").district_lines_congress == 121
-        assert db_session.get(Representative, "H001").district_lines_congress == 120
-
-    def test_the_startup_rescore_leaves_the_house_to_a_run_holding_the_lines(
-        self, monkeypatch, tmp_path, db_session,
-    ):
-        """A triggered House run holds DISTRICT_LINES while it switches the
-        lines and upserts, before it has a HousePipelineRun row the
-        rescore's run_in_progress check could see. The rescore must not
-        commit scores on the old lines, recorded as the old lines, over the
-        run's rows: it takes the lease, and leaves the House alone when it
-        can't."""
-        from app.main import _rescore_house_on_current_lines
-        from app.models import Representative
-        from app.pipeline import lease
-        from tests.test_constituent_rescore import _factory
-
-        self._file(monkeypatch, tmp_path, 119)
-        self._stale_house_on_119(db_session, monkeypatch, tmp_path)
-        token = lease.acquire(db_session, lease.DISTRICT_LINES, who=dp.HOUSE_RUN_WHO)
-        assert token is not None
-        # The run has switched the lines and stored a member on them.
-        self_file = json.loads((tmp_path / "district_pvi.json").read_text())
-        (tmp_path / "district_pvi.json").write_text(json.dumps(dp._reselect(self_file, 120)))
-        db_session.get(Representative, "H000").district_lines_congress = 120
-        db_session.get(Representative, "H000").score_constituent_alignment = 77
-        db_session.commit()
-        try:
-            done, refused = _rescore_house_on_current_lines(_factory(db_session))
-            assert done == [] and refused is not None and refused.holder == dp.HOUSE_RUN_WHO
-        finally:
-            lease.release(db_session, lease.DISTRICT_LINES, token)
-        db_session.expire_all()
-        row = db_session.get(Representative, "H000")
-        assert (row.district_lines_congress, row.score_constituent_alignment) == (120, 77)
-        # With the lines free, the rescore does the House on the lines it holds.
-        assert _rescore_house_on_current_lines(_factory(db_session)) == (["house"], None)
-        db_session.expire_all()
-        assert db_session.get(Representative, "H000").district_lines_congress == 120
-
-    def test_the_startup_rescore_takes_the_lines_only_for_a_stale_house(self, monkeypatch, tmp_path, db_session):
-        """A stale Senate alone doesn't touch DISTRICT_LINES (a House run
-        would wait on it for nothing), and runs even while a House run
-        holds the lines — it reads none."""
-        import time
-
-        from app.main import _run_startup_rescore
-        from app.pipeline import lease
-        from app.pipeline.constituent_rescore import _stale_chambers
-        from tests.test_constituent_rescore import _factory, _make_stale, _seed_senate
-
-        self._file(monkeypatch, tmp_path, 120)
-        monkeypatch.setattr(
-            "app.pipeline.analyze.signal_overlap.SIGNAL_OVERLAP.live_path", tmp_path / "overlap.json",
-        )
-        _make_stale("senate")
-        _seed_senate(db_session)
-        token = lease.acquire(db_session, lease.DISTRICT_LINES, who=dp.HOUSE_RUN_WHO)
-        taken = []
-        real_job = lease.job
-        monkeypatch.setattr(lease, "job", lambda tier, **kw: taken.append(tier) or real_job(tier, **kw))
-        try:
-            # The production pass: the Senate rescored, no next pass scheduled.
-            assert _run_startup_rescore(_factory(db_session), deadline=time.monotonic() + 30, poll_s=0.01) is None
-        finally:
-            lease.release(db_session, lease.DISTRICT_LINES, token)
-        assert "senate" not in _stale_chambers()
-        assert lease.DISTRICT_LINES not in taken
-
-    def _stale_house_held_by_refresh(self, monkeypatch, tmp_path, db_session):
-        from app.pipeline import lease
-
-        self._file(monkeypatch, tmp_path, 120)
-        self._stale_house_on_119(db_session, monkeypatch, tmp_path)
-        token = lease.acquire(db_session, lease.DISTRICT_LINES, who=dp.REFRESH_WHO)
-        assert token is not None
-        return token
-
-    def _house_lines(self, db_session):
-        from app.models import Representative
-
-        db_session.expire_all()
-        return db_session.get(Representative, "H000").district_lines_congress
-
-    def test_the_startup_rescore_waits_for_a_refresh_holding_nothing(self, monkeypatch, tmp_path, db_session):
-        """A District PVI refresh holding the lines is waited for (bounded;
-        nothing else retries the rescore) — between passes that hold
-        nothing: no STARTUP_RESCORE lease and no writer registration, so a
-        data reset isn't refused for the wait."""
-        import time
-
-        from app import background
-        from app.main import _run_startup_rescore
-        from app.pipeline import lease
-        from tests.test_constituent_rescore import _factory
-
-        token = self._stale_house_held_by_refresh(monkeypatch, tmp_path, db_session)
-        timer = _run_startup_rescore(_factory(db_session), deadline=time.monotonic() + 30, poll_s=0.3)
-        assert timer is not None
-        assert self._house_lines(db_session) == 119
-        # Waiting: nothing held.
-        assert lease.holder(db_session, lease.STARTUP_RESCORE) is None
-        assert "startup-rescore" not in background.running_writers()
-        with background.exclusive("admin data reset"):
-            pass
-        lease.release(db_session, lease.DISTRICT_LINES, token)  # the refresh finishes
-        timer.join(30)  # the next pass has been started as a writer
-        for _ in range(600):  # ...and runs to the end before teardown closes the database
-            if "startup-rescore" not in background.running_writers():
-                break
-            time.sleep(0.05)
-        assert "startup-rescore" not in background.running_writers()
-        assert self._house_lines(db_session) == 120
-
-    def test_a_reset_during_the_wait_drops_the_rescore(self, monkeypatch, tmp_path, db_session):
-        import time
-
-        from app import background
-        from app.main import _run_startup_rescore
-        from app.pipeline import lease
-        from tests.test_constituent_rescore import _factory
-
-        token = self._stale_house_held_by_refresh(monkeypatch, tmp_path, db_session)
-        timer = _run_startup_rescore(_factory(db_session), deadline=time.monotonic() + 30, poll_s=0.1)
-        try:
-            with background.exclusive("admin data reset"):
-                timer.join(30)  # the next pass is refused, not queued
-        finally:
-            lease.release(db_session, lease.DISTRICT_LINES, token)
-        assert self._house_lines(db_session) == 119
-
-    def test_the_startup_rescore_gives_up_on_a_stuck_refresh(self, monkeypatch, tmp_path, db_session, caplog):
-        import time
-
-        from app.main import _run_startup_rescore
-        from app.pipeline import lease
-        from tests.test_constituent_rescore import _factory
-
-        token = self._stale_house_held_by_refresh(monkeypatch, tmp_path, db_session)
-        try:
-            with caplog.at_level("WARNING", logger="app.main"):
-                assert _run_startup_rescore(_factory(db_session), deadline=time.monotonic(), poll_s=0.01) is None
-        finally:
-            lease.release(db_session, lease.DISTRICT_LINES, token)
-        assert "gave up: the District PVI refresh held the district lines" in caplog.text
-        assert self._house_lines(db_session) == 119
-
-    def test_the_startup_rescore_leaves_the_house_to_a_house_run(self, monkeypatch, tmp_path, db_session, caplog):
-        import time
-
-        from app.main import _run_startup_rescore
-        from app.pipeline import lease
-        from tests.test_constituent_rescore import _factory
-
-        self._file(monkeypatch, tmp_path, 120)
-        self._stale_house_on_119(db_session, monkeypatch, tmp_path)
-        token = lease.acquire(db_session, lease.DISTRICT_LINES, who=dp.HOUSE_RUN_WHO)
-        try:
-            with caplog.at_level("INFO", logger="app.main"):
-                assert _run_startup_rescore(_factory(db_session), deadline=time.monotonic() + 30, poll_s=0.01) is None
-        finally:
-            lease.release(db_session, lease.DISTRICT_LINES, token)
-        assert "left to the House run holding the district lines" in caplog.text
 
     def _age(self, db_session, seconds):
         from datetime import timedelta
@@ -1645,7 +1405,7 @@ class TestStoredScoresKeepTheirLines:
         db_session.commit()
 
     async def test_a_restart_releases_the_lines_a_killed_holder_left(self, monkeypatch, tmp_path, db_session):
-        """A deploy or OOM kills a House run (or refresh, or rescore)
+        """A deploy or OOM kills a House run (or refresh)
         holding DISTRICT_LINES. The restarted pipeline process releases the
         lease beside sweeping the run rows — its last beat already
         ORPHAN_RECHECK_S old — instead of leaving it to its hour-long
@@ -1655,7 +1415,7 @@ class TestStoredScoresKeepTheirLines:
         from app.main import _invalidate_orphaned_pipelines
         from app.pipeline import lease
 
-        for who in (dp.HOUSE_RUN_WHO, dp.REFRESH_WHO, dp.RESCORE_WHO):
+        for who in (dp.HOUSE_RUN_WHO, dp.REFRESH_WHO):
             assert lease.acquire(db_session, lease.DISTRICT_LINES, who=who) is not None  # then killed
             self._age(db_session, dp.ORPHAN_RECHECK_S + lease.BEAT_S)
             assert lease.holder(db_session, lease.DISTRICT_LINES) == who
@@ -1693,10 +1453,9 @@ class TestStoredScoresKeepTheirLines:
 
     def test_the_recheck_window_rides_out_stalled_beats_and_the_waits_outlast_it(self):
         """ORPHAN_RECHECK_S is several beats past a stalled beat's busy
-        timeout, and every wait on a lease under re-check — a House run's
-        (nightly, triggered) and the startup rescore's, both REFRESH_WAIT_S
-        — outlasts it, so none of them gives up on a dead holder's lease
-        before the re-check releases it."""
+        timeout, and a House run's wait on a lease under re-check
+        (REFRESH_WAIT_S) outlasts it, so it doesn't give up on a dead
+        holder's lease before the re-check releases it."""
         from app.database import SQLITE_BUSY_TIMEOUT_S
         from app.pipeline import lease
 
@@ -1795,8 +1554,7 @@ class TestStoredScoresKeepTheirLines:
         """The startup pass reads a dead House run's lease but can't delete
         it (the database locked past its busy timeout). Through the retries
         that follow, that holder is waited for — so the House trigger
-        doesn't 409 and the startup rescore doesn't leave the House to a
-        run that is gone — and the retries delete that row, not whatever a
+        doesn't 409 for a run that is gone — and the retries delete that row, not whatever a
         fresh read would find."""
         from app.api import admin
         from app.pipeline import lease
@@ -1856,40 +1614,6 @@ class TestStoredScoresKeepTheirLines:
         assert not dp.waits_for(dp.HOUSE_RUN_WHO) and dp._UNDER_RECHECK == {}  # nor waited on
         lease.release(db_session, lease.DISTRICT_LINES, live)
 
-    def test_the_startup_rescore_waits_out_a_killed_house_run_s_lease(self, monkeypatch, tmp_path, db_session):
-        """The deploy that starts this process killed a House run moments
-        ago: its lease is too fresh to release at once, and the startup
-        rescore must not leave the House to a run that is gone — it waits
-        for the re-check to release it, then rescores."""
-        import time
-
-        from app import background
-        from app.main import _run_startup_rescore
-        from app.pipeline import lease
-        from tests.test_constituent_rescore import _factory
-
-        self._file(monkeypatch, tmp_path, 120)
-        self._stale_house_on_119(db_session, monkeypatch, tmp_path)
-        assert lease.acquire(db_session, lease.DISTRICT_LINES, who=dp.HOUSE_RUN_WHO) is not None  # then killed
-        # The re-check is fired by hand once the rescore's first pass has
-        # been refused: on a timer, a slow first pass (it rescores Legislative
-        # Effectiveness and the Senate before the House) could outlast it and
-        # find the lease already gone, which is not the case this tests.
-        recheck = dp.release_orphaned_holds(recheck_after_s=3600)
-        assert recheck is not None and dp.waits_for(dp.HOUSE_RUN_WHO)
-        timer = _run_startup_rescore(_factory(db_session), deadline=time.monotonic() + 60, poll_s=0.6)
-        assert timer is not None  # waiting, not left to the dead run
-        recheck.cancel()
-        recheck.function()
-        assert lease.holder(db_session, lease.DISTRICT_LINES) is None
-        timer.join(30)  # the next pass has been started as a writer
-        # ...and runs to the end before the test reads what it wrote.
-        for _ in range(600):
-            if "startup-rescore" not in background.running_writers():
-                break
-            time.sleep(0.05)
-        assert "startup-rescore" not in background.running_writers()
-        assert self._house_lines(db_session) == 120
 
     async def test_a_house_run_waits_out_a_killed_house_run_s_lease(self, monkeypatch, db_session):
         from app.pipeline import lease
@@ -1909,23 +1633,23 @@ class TestStoredScoresKeepTheirLines:
             recheck.join(5)
         assert ran == [True]
 
-    async def test_a_house_run_waits_for_the_startup_rescore(self, monkeypatch, db_session):
+    async def test_a_house_run_waits_for_a_refresh_to_let_go_of_the_lines(self, monkeypatch, db_session):
         import asyncio
 
         from app.pipeline import lease
 
         monkeypatch.setattr(dp, "_ensure_sitting_lines", lambda: "current")
-        token = lease.acquire(db_session, lease.DISTRICT_LINES, who=dp.RESCORE_WHO)
+        token = lease.acquire(db_session, lease.DISTRICT_LINES, who=dp.REFRESH_WHO)
         assert token is not None
 
-        async def finish_rescore():
+        async def finish_refresh():
             await asyncio.sleep(0.05)
             lease.release(db_session, lease.DISTRICT_LINES, token)
 
         async def house():
             return {"status": "completed"}
 
-        releaser = asyncio.create_task(finish_rescore())
+        releaser = asyncio.create_task(finish_refresh())
         result = await dp.run_house_on_sitting_lines(house, refresh_wait_s=5, poll_s=0.01)
         await releaser
         assert result == {"status": "completed"}
@@ -1934,9 +1658,9 @@ class TestStoredScoresKeepTheirLines:
         """get_district_pvi_map, dict(), len(), iteration and bool() read
         the block's table like .get does."""
         _, base, new = self._file(monkeypatch, tmp_path, 120)
-        lines = score_calculator._district_pvi()
+        lines = member_figures._district_pvi()
         with dp.lines_of(119):
-            assert score_calculator.get_district_pvi_map() == base
+            assert member_figures.get_district_pvi_map() == base
             assert dict(lines) == base == dict(lines.items()) == {k: lines[k] for k in lines}
             assert len(lines) == len(base) and sorted(lines.values()) == sorted(base.values())
             assert lines.copy() == base and bool(lines)
@@ -1948,7 +1672,7 @@ class TestStoredScoresKeepTheirLines:
             assert (lines | {}) == base and ({} | lines) == base
             assert json.loads(json.dumps(lines)) == base
             assert lines.own_table() == new
-        assert score_calculator.get_district_pvi_map() == new
+        assert member_figures.get_district_pvi_map() == new
 
     def test_nested_blocks_inherit_the_enclosing_table(self, monkeypatch, tmp_path):
         """lines_of inside current_lines (or another lines_of): the current
@@ -1960,12 +1684,12 @@ class TestStoredScoresKeepTheirLines:
             for asked in (None, 119, 117):
                 with dp.lines_of(asked) as used:
                     assert used == outer == 119
-                    assert score_calculator._seat_pvi("TN", 9) == base["TN-9"]
+                    assert member_figures._seat_pvi("TN", 9) == base["TN-9"]
                     assert dp.lines_congress() == 119
             with dp.lines_of(120) as used:
-                assert used == 120 and score_calculator._seat_pvi("TN", 9) == new["TN-9"]
+                assert used == 120 and member_figures._seat_pvi("TN", 9) == new["TN-9"]
                 with dp.current_lines() as inner:
-                    assert inner == 120 and score_calculator._seat_pvi("TN", 9) == new["TN-9"]
+                    assert inner == 120 and member_figures._seat_pvi("TN", 9) == new["TN-9"]
 
     def test_a_reset_during_lines_of_keeps_the_override(self, monkeypatch, tmp_path):
         """A House run starting (or a refresh writing the file) resets the
@@ -1973,13 +1697,13 @@ class TestStoredScoresKeepTheirLines:
         still reads the recorded lines, not the sitting ones."""
         out, base, new = self._file(monkeypatch, tmp_path, 120)
         with dp.lines_of(119):
-            assert score_calculator._seat_pvi("TN", 9) == base["TN-9"]
+            assert member_figures._seat_pvi("TN", 9) == base["TN-9"]
             dp._reset_caches()
-            assert isinstance(score_calculator._district_pvi_cache, dp.SeatLines)
-            assert score_calculator._seat_pvi("TN", 9) == base["TN-9"]
+            assert isinstance(member_figures._district_pvi_cache, dp.SeatLines)
+            assert member_figures._seat_pvi("TN", 9) == base["TN-9"]
             dp._write(out, json.loads(out.read_text()))
-            assert score_calculator._seat_pvi("TN", 9) == base["TN-9"]
-        assert score_calculator._seat_pvi("TN", 9) == new["TN-9"]
+            assert member_figures._seat_pvi("TN", 9) == base["TN-9"]
+        assert member_figures._seat_pvi("TN", 9) == new["TN-9"]
 
     def test_a_reset_in_another_thread_keeps_the_override(self, monkeypatch, tmp_path):
         import threading
@@ -1991,7 +1715,7 @@ class TestStoredScoresKeepTheirLines:
             with dp.lines_of(119):
                 entered.set()
                 reset_done.wait(5)
-                seen["tn9"] = score_calculator._seat_pvi("TN", 9)
+                seen["tn9"] = member_figures._seat_pvi("TN", 9)
 
         t = threading.Thread(target=breakdown)
         t.start()
@@ -2002,23 +1726,23 @@ class TestStoredScoresKeepTheirLines:
         assert seen["tn9"] == base["TN-9"]
 
     def test_current_lines_holds_one_read_and_names_its_congress(self, monkeypatch, tmp_path):
-        """main's startup rescore: the scores it computes and the Congress it
-        records come from one read, though another backend switches the
-        file (and this process re-reads it) mid-rescore."""
+        """The figures worked out in the block and the Congress it names come
+        from one read, though another backend switches the file (and this
+        process re-reads it) meanwhile."""
         out, base, new = self._file(monkeypatch, tmp_path, 119)
         seen = []
         with dp.current_lines() as congress:
-            seen.append(score_calculator._seat_pvi("TN", 9))
+            seen.append(member_figures._seat_pvi("TN", 9))
             out.write_text(json.dumps(dp._reselect(json.loads(out.read_text()), 120)))
             dp._reset_caches()
-            seen.append(score_calculator._seat_pvi("TN", 9))
+            seen.append(member_figures._seat_pvi("TN", 9))
         assert congress == 119
         assert seen == [base["TN-9"], base["TN-9"]]
-        # Outside the block, scoring reads the file as it is now.
+        # Outside the block, a read takes the file as it is now.
         assert dp.lines_congress() == 120
-        assert score_calculator._seat_pvi("TN", 9) == new["TN-9"]
+        assert member_figures._seat_pvi("TN", 9) == new["TN-9"]
 
-    def test_the_breakdown_uses_the_stored_scores_lines(self, monkeypatch, tmp_path):
+    def test_the_breakdown_uses_the_stored_figures_lines(self, monkeypatch, tmp_path):
         """Stored on the 119th's lines; the file has since switched to the
         120th: the breakdown's Constituent Alignment reads the 119th's."""
         from types import SimpleNamespace
@@ -2027,19 +1751,19 @@ class TestStoredScoresKeepTheirLines:
 
         _, base, new = self._file(monkeypatch, tmp_path, 120)
         seen = []
-        monkeypatch.setattr(_scorecard_common, "build_score_breakdown_entity", lambda e, **kw: {
+        monkeypatch.setattr(_scorecard_common, "member_from_rows", lambda e: {
             "district": e.district, "state": e.state, "votingRecord": {"partyLineRecord": None},
         })
-        monkeypatch.setattr(_scorecard_common, "explain_scores", lambda d: seen.append(
-            score_calculator._seat_pvi(d["state"], d["district"])) or {})
+        monkeypatch.setattr(_scorecard_common, "member_figures", lambda m: seen.append(
+            member_figures._seat_pvi(m["state"], m["district"])) or {"constituentAlignment": {"facts": None}})
         for recorded in (119, 120, None):
             rep = SimpleNamespace(state="TN", district=9, district_lines_congress=recorded)
-            _scorecard_common.score_breakdown(None, rep, lobbying_donation_attr="donation_to_representative")
+            _scorecard_common.score_breakdown(None, rep)
         assert seen == [base["TN-9"], new["TN-9"], new["TN-9"]]
 
     async def test_the_house_run_rereads_the_lines_under_its_lease(self, monkeypatch, tmp_path):
         """Another process may have switched the file since this one cached
-        it: the run scores (and records) what the file holds now."""
+        it: the run reads (and records) what the file holds now."""
         out, _, new = self._file(monkeypatch, tmp_path, 119)
         assert dp.lines_congress() == 119
         # Another process writes the 120th's lines (under the lease, before
@@ -2053,7 +1777,7 @@ class TestStoredScoresKeepTheirLines:
 
         async def house():
             seen["congress"] = dp.lines_congress()
-            seen["tn9"] = score_calculator._seat_pvi("TN", 9)
+            seen["tn9"] = member_figures._seat_pvi("TN", 9)
             return {"status": "completed"}
 
         await dp.run_house_on_sitting_lines(house)
@@ -2093,7 +1817,7 @@ class TestJan3Boundary:
             # off the table.
             seen["windows"] = config.settings.CURRENT_CONGRESS
             seen["lines"] = dp.lines_congress()
-            seen["tn9"] = score_calculator._seat_pvi("TN", 9)
+            seen["tn9"] = member_figures._seat_pvi("TN", 9)
             # Another job in the process moves the process-wide value
             # mid-run (a plain thread: it doesn't share this run's context).
             plain_thread(lambda: setattr(config.settings, "CURRENT_CONGRESS", 125))
@@ -2149,7 +1873,7 @@ class TestJan3Boundary:
 
         async def house():
             seen["windows"], seen["lines"] = config.settings.CURRENT_CONGRESS, dp.lines_congress()
-            seen["tn9"] = score_calculator._seat_pvi("TN", 9)
+            seen["tn9"] = member_figures._seat_pvi("TN", 9)
             return {"status": "completed"}
 
         with config.scoring_congress():
@@ -2223,7 +1947,7 @@ class TestJan3Boundary:
 
         async def house():
             seen["windows"], seen["lines"] = config.settings.CURRENT_CONGRESS, dp.lines_congress()
-            seen["tn9"] = score_calculator._seat_pvi("TN", 9)
+            seen["tn9"] = member_figures._seat_pvi("TN", 9)
             return {"status": "completed"}
 
         assert await dp.run_house_on_sitting_lines(house) == {"status": "completed"}
@@ -2232,8 +1956,8 @@ class TestJan3Boundary:
         assert await dp.refresh_district_pvi() is True
 
     def test_every_writer_holds_one_congress(self):
-        """app.background.start_writer (every scheduled job, every trigger,
-        the startup rescore) and writing() run their work inside
+        """app.background.start_writer (every scheduled job, every trigger)
+        and writing() run their work inside
         scoring_congress — no writer can start without a held Congress."""
         from app import background, config
 
@@ -2281,21 +2005,21 @@ class TestReadPathCaches:
     def test_pvi_meta_is_read_once_per_version(self, monkeypatch, tmp_path):
         import os
 
-        monkeypatch.setattr(score_calculator, "_PVI_PERSISTENT_DIR", str(tmp_path))
-        monkeypatch.setattr(score_calculator, "_pvi_meta_cache", None)
+        monkeypatch.setattr(member_figures, "_PVI_PERSISTENT_DIR", str(tmp_path))
+        monkeypatch.setattr(member_figures, "_pvi_meta_cache", None)
         path = tmp_path / "district_pvi.json"
         path.write_text(json.dumps({"_source": "one", "districts": {"TN-9": 1}}))
         reads = []
-        real = score_calculator._read_pvi_json
-        monkeypatch.setattr(score_calculator, "_read_pvi_json", lambda *a, **k: reads.append(a[0]) or real(*a, **k))
-        meta = score_calculator.get_pvi_meta()
+        real = member_figures._read_pvi_json
+        monkeypatch.setattr(member_figures, "_read_pvi_json", lambda *a, **k: reads.append(a[0]) or real(*a, **k))
+        meta = member_figures.get_pvi_meta()
         assert meta["districts"]["source"] == "one"
         meta["districts"] = None  # a caller replacing an entry
-        again = score_calculator.get_pvi_meta()
+        again = member_figures.get_pvi_meta()
         assert again["districts"]["source"] == "one" and len(reads) == 2
         path.write_text(json.dumps({"_source": "two", "districts": {"TN-9": 1}}))
         os.utime(path, ns=(2_000_000_000_000_000_000, 2_000_000_000_000_000_000))
-        assert score_calculator.get_pvi_meta()["districts"]["source"] == "two"
+        assert member_figures.get_pvi_meta()["districts"]["source"] == "two"
 
 
 class TestAnotherProcessRewritesTheLines:
@@ -2332,16 +2056,16 @@ class TestAnotherProcessRewritesTheLines:
     def test_member_scoring_picks_up_the_switch_as_a_seat_lines(self, monkeypatch, tmp_path):
         out, base, new = self._setup(monkeypatch, tmp_path, 119)
         assert dp.lines_congress() == 119
-        assert score_calculator._seat_pvi("TN", 9) == base["TN-9"]
+        assert member_figures._seat_pvi("TN", 9) == base["TN-9"]
         self._switch(out, 120)
-        assert score_calculator._seat_pvi("TN", 9) == new["TN-9"]
-        assert isinstance(score_calculator._district_pvi_cache, dp.SeatLines)
+        assert member_figures._seat_pvi("TN", 9) == new["TN-9"]
+        assert isinstance(member_figures._district_pvi_cache, dp.SeatLines)
         assert dp.lines_congress() == 120
         # The reloaded SeatLines still steers a breakdown onto older lines.
         with dp.lines_of(119) as congress:
             assert congress == 119
-            assert score_calculator._seat_pvi("TN", 9) == base["TN-9"]
-        assert score_calculator._seat_pvi("TN", 9) == new["TN-9"]
+            assert member_figures._seat_pvi("TN", 9) == base["TN-9"]
+        assert member_figures._seat_pvi("TN", 9) == new["TN-9"]
 
     def test_new_pins_reach_lines_of(self, monkeypatch, tmp_path):
         """A table pinned after this process first read the file is on hand
@@ -2356,7 +2080,7 @@ class TestAnotherProcessRewritesTheLines:
         self._rewrite(out, data)
         with dp.lines_of(119) as congress:
             assert congress == 119
-            assert score_calculator._seat_pvi("TN", 9) == base["TN-9"]
+            assert member_figures._seat_pvi("TN", 9) == base["TN-9"]
 
     def test_a_lines_of_block_keeps_its_table_through_a_rewrite(self, monkeypatch, tmp_path):
         """A breakdown on the current lines, the file switched mid-way: it
@@ -2364,20 +2088,20 @@ class TestAnotherProcessRewritesTheLines:
         out, base, new = self._setup(monkeypatch, tmp_path, 120)
         seen = []
         with dp.lines_of(None) as congress:
-            seen.append(score_calculator._seat_pvi("TN", 9))
+            seen.append(member_figures._seat_pvi("TN", 9))
             self._switch(out, 119)
-            seen.append(score_calculator._seat_pvi("TN", 9))
+            seen.append(member_figures._seat_pvi("TN", 9))
             assert dp.lines_congress() == 120
         assert congress == 120
         assert seen == [new["TN-9"], new["TN-9"]]
         assert dp.lines_congress() == 119
-        assert score_calculator._seat_pvi("TN", 9) == base["TN-9"]
+        assert member_figures._seat_pvi("TN", 9) == base["TN-9"]
 
     def test_current_lines_keeps_its_table_through_a_rewrite(self, monkeypatch, tmp_path):
         out, base, _ = self._setup(monkeypatch, tmp_path, 119)
         with dp.current_lines() as congress:
             self._switch(out, 120)
-            assert score_calculator._seat_pvi("TN", 9) == base["TN-9"]
+            assert member_figures._seat_pvi("TN", 9) == base["TN-9"]
             assert dp.lines_congress() == congress == 119
 
     async def test_a_house_run_scores_on_one_read_through_a_rewrite(self, monkeypatch, tmp_path):
@@ -2389,9 +2113,9 @@ class TestAnotherProcessRewritesTheLines:
         seen = []
 
         async def house():
-            seen.append((dp.lines_congress(), score_calculator._seat_pvi("TN", 9)))
+            seen.append((dp.lines_congress(), member_figures._seat_pvi("TN", 9)))
             self._switch(out, 119)
-            seen.append((dp.lines_congress(), score_calculator._seat_pvi("TN", 9)))
+            seen.append((dp.lines_congress(), member_figures._seat_pvi("TN", 9)))
             return {"status": "completed"}
 
         await dp.run_house_on_sitting_lines(house)

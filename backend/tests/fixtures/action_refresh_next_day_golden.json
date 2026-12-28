@@ -23,7 +23,7 @@
    "image_credit": "",
    "image_url": null,
    "is_current": false,
-   "member_link_stamp": "76132886f54d32a6",
+   "member_link_stamp": "e5da4bf0e0f55aed",
    "member_link_texts": null,
    "new_facts": [],
    "not_priority_count": 0,
@@ -83,7 +83,7 @@
    "image_credit": "",
    "image_url": null,
    "is_current": true,
-   "member_link_stamp": "76132886f54d32a6",
+   "member_link_stamp": "e5da4bf0e0f55aed",
    "member_link_texts": [
     "Senator Jane Doe introduces bill to bar members of Congress from trading stocks. Senator Jane Doe introduced a bill on Wednesday that would bar members of Congress from trading individual stocks. The Campaign Legal Center said the bill would close a loophole.",
     "Senator Jane Doe introduces bill barring members of Congress from trading stocks. Senator Jane Doe introduced a bill on Wednesday that would bar members of Congress from trading individual stocks. Senator Mark Lee said he would sign on as a cosponsor."
@@ -109,7 +109,6 @@
      "leadership_score": null,
      "match_reason": "named in coverage",
      "name": "Jane Doe",
-     "overall_score": 50.0,
      "party": "D",
      "state": "OR",
      "website_url": ""
@@ -124,7 +123,6 @@
      "leadership_score": null,
      "match_reason": "named in coverage",
      "name": "Jane Doe",
-     "overall_score": 50.0,
      "party": "D",
      "state": "OR",
      "website_url": ""
@@ -171,7 +169,7 @@
    "image_credit": "",
    "image_url": null,
    "is_current": true,
-   "member_link_stamp": "76132886f54d32a6",
+   "member_link_stamp": "e5da4bf0e0f55aed",
    "member_link_texts": [
     "Senator Ron Roe proposes new funding for national parks maintenance backlog. Senator Ron Roe proposed new funding on Wednesday to clear the national parks maintenance backlog. The National Park Service put the backlog at more than 20 billion dollars.",
     "Senator Ron Roe proposes funding for the national parks maintenance backlog. Senator Ron Roe proposed new funding on Wednesday to clear the national parks maintenance backlog. The National Parks Conservation Association welcomed the proposal.",
@@ -198,7 +196,6 @@
      "leadership_score": null,
      "match_reason": "named in coverage",
      "name": "Ron Roe",
-     "overall_score": 50.0,
      "party": "R",
      "state": "UT",
      "website_url": ""
@@ -213,7 +210,6 @@
      "leadership_score": null,
      "match_reason": "named in coverage",
      "name": "Ron Roe",
-     "overall_score": 50.0,
      "party": "R",
      "state": "UT",
      "website_url": ""
@@ -476,7 +472,6 @@
  ],
  "senators": [
   {
-   "attracted_bipartisanship_score": null,
    "bioguide_id": "D000001",
    "bipartisanship_score": null,
    "caucus_party": null,
@@ -498,12 +493,7 @@
    "party_line_record": null,
    "score_breakdown": null,
    "score_confidence": {},
-   "score_funding_diversity": 50.0,
-   "score_funding_independence": 50.0,
    "score_held": null,
-   "score_independent_voting": 50.0,
-   "score_legislative_effectiveness": 50.0,
-   "score_promise_persistence": 50.0,
    "small_donor_percentage": 0.0,
    "sponsorship_description": "",
    "state": "OR",
@@ -515,7 +505,6 @@
    "years_in_office": 0
   },
   {
-   "attracted_bipartisanship_score": null,
    "bioguide_id": "R000001",
    "bipartisanship_score": null,
    "caucus_party": null,
@@ -537,12 +526,7 @@
    "party_line_record": null,
    "score_breakdown": null,
    "score_confidence": {},
-   "score_funding_diversity": 50.0,
-   "score_funding_independence": 50.0,
    "score_held": null,
-   "score_independent_voting": 50.0,
-   "score_legislative_effectiveness": 50.0,
-   "score_promise_persistence": 50.0,
    "small_donor_percentage": 0.0,
    "sponsorship_description": "",
    "state": "UT",

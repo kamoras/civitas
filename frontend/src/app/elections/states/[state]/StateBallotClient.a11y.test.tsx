@@ -59,7 +59,7 @@ function race(id: string, office: "S" | "H", district: number | null): RaceWithC
     counties: office === "H" ? ["Wake County (part)"] : null,
     candidates: [
       candidate(`${id}-d`, "A Democrat", "DEM", {
-        incumbentRecord: { id: "M000001", score: 70.5 },
+        incumbentRecord: { id: "M000001" },
       }),
       candidate(`${id}-r`, "A Republican", "REP"),
     ],

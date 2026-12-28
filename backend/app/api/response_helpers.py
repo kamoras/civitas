@@ -11,7 +11,6 @@ from fastapi import responses
 from sqlalchemy.orm import Session
 
 from app.bill_ids import canonical_ids
-from app.services.score_trends import change_on_current_method
 
 
 class JSONResponse(responses.JSONResponse):
@@ -31,9 +30,9 @@ class JSONResponse(responses.JSONResponse):
 # tier applied to that particular endpoint.
 CACHE_TTL_SEARCH_S = 60          # rate-limited, CPU-intensive search endpoints
 CACHE_TTL_DETAIL_S = 120         # single-entity detail/breakdown/history
-CACHE_TTL_LIST_S = 300           # leaderboards and other paginated/aggregate lists
+CACHE_TTL_LIST_S = 300           # directories and other paginated/aggregate lists
 CACHE_TTL_REFERENCE_S = 600      # rarely-changing reference lists (e.g. states index)
-CACHE_TTL_CONFIG_S = 3600        # config/weights — changes only on a deploy
+CACHE_TTL_CONFIG_S = 3600        # config — changes only on a deploy
 
 # Party-filter query param validation, shared across every router that
 # exposes a ?party= filter — previously each repeated the same regex
@@ -93,34 +92,6 @@ def retry_soon_json(data) -> JSONResponse:
     return JSONResponse(content=data, headers={"Cache-Control": RETRY_SOON_CACHE_CONTROL})
 
 
-# Default score_1..score_5 -> dimension-name mapping (senators/reps share
-# this shape). Presidents use a different set of dimensions on the same
-# generic score_1..score_5 slots (see PRESIDENT_DIMENSION_LABELS below) —
-# score_history_json takes a labels map instead of hardcoding one, so it
-# stays the single shared implementation rather than forking a near-
-# identical copy per entity type.
-SENATOR_DIMENSION_LABELS = {
-    "score_1": "fundingIndependence",
-    # score_2 (Promise Persistence) is retired: campaign-promise tracking
-    # was removed in 2026-07 and every value since is a constant, so it is
-    # not drawn (as the presidents' score_3 below).
-    "score_3": "constituentAlignment",
-    "score_4": "fundingDiversity",
-    "score_5": "legislativeEffectiveness",
-}
-
-# score_5 = Historical Legacy (added 2026-07) — see
-# president_pipeline._record_president_snapshots. score_3 (Competence) is
-# retired (2026-07, same place) — omitted here so trend charts simply
-# don't render a flat, always-0.0 line for it; old snapshot rows still
-# have real historical values in that column, just no longer surfaced.
-PRESIDENT_DIMENSION_LABELS = {
-    "score_1": "publicMandate",
-    "score_2": "effectiveness",
-    "score_5": "historicalLegacy",
-}
-
-
 def snapshot_facts(stored: str | None) -> dict | None:
     """A snapshot's measures (models.ScoreSnapshot.facts), or None for one
     recorded before they were kept."""
@@ -132,22 +103,10 @@ def snapshot_facts(stored: str | None) -> dict | None:
 
 
 def score_history_json(
-    db: Session,
-    entity_type: str,
-    entity_id: str,
-    max_age: int = CACHE_TTL_CONFIG_S,
-    dimension_labels: dict[str, str] = SENATOR_DIMENSION_LABELS,
+    db: Session, entity_type: str, entity_id: str, max_age: int = CACHE_TTL_CONFIG_S,
 ) -> JSONResponse:
-    """Historical score snapshots for any entity type backed by the
-    generic ScoreSnapshot table (senator/representative/president).
-
-    Was byte-identical between GET /senators/{id}/history and
-    GET /representatives/{id}/history apart from the entity_type filter;
-    generalized (2026-07) to take a dimension_labels map so
-    GET /presidents/{id}/history — a different set of dimension names on
-    the same score_1..score_5 slots — reuses this instead of forking a
-    near-identical copy.
-    """
+    """The member's snapshots, oldest first: the date, the method version
+    and the measures' figures that day."""
     from app.models import ScoreSnapshot
 
     snapshots = (
@@ -157,18 +116,10 @@ def score_history_json(
         .all()
     )
     return cached_json({
-        # The change the history's headline states: on the current method
-        # (and, for a member, within the current Congress) only.
-        "change": change_on_current_method(snapshots, by_congress=entity_type != "president"),
         "snapshots": [
             {
                 "date": s.date,
-                "overallScore": round(s.overall_score, 1),
                 "algorithmVersion": s.algorithm_version,
-                "scores": {
-                    label: round(getattr(s, slot), 1)
-                    for slot, label in dimension_labels.items()
-                },
                 # The measures' figures on the day (app/measures.py), or
                 # None for a snapshot recorded before they were kept.
                 "facts": snapshot_facts(s.facts),

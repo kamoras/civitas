@@ -62,7 +62,7 @@ from app.models import (
     ScoreSnapshot,
 )
 from app.pipeline.analyze import election_bluesky, election_coverage, race_relevance
-from app.pipeline.analyze.score_calculator import get_district_pvi_map
+from app.pipeline.analyze.member_figures import get_district_pvi_map
 from app.pipeline.fetch.congress_legislators import fetch_bioguide_to_fec_ids
 from app.pipeline.fetch.fec import fetch_all_candidates, fetch_candidate_financials
 from app.pipeline.fetch.special_elections import refresh_special_elections

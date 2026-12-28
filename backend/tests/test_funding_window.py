@@ -14,17 +14,16 @@ right population reference (v6.13).
   the hand-typed multipliers 3.2 / 1.35.
 """
 
-import math
 from datetime import date, datetime
 from unittest.mock import patch
 
 import pytest
 
 from app.pipeline.analyze.population_reference import ChamberReference
-from app.pipeline.analyze.score_calculator import (
-    _funding_independence_core,
+from app.pipeline.analyze.member_figures import (
     compute_funding_reference,
     funding_share_base,
+    member_figures,
 )
 from app.pipeline.assemble.validator import validate_senator
 from app.pipeline.fetch.fec import (
@@ -199,13 +198,14 @@ class TestContributionsDenominator:
         assert f["smallDonorPercentage"] == 10  # 2M of 20M, not 4% of receipts
         assert f["totalFromPACs"] == 5_000_000
 
-    def test_pac_dependency_is_measured_on_contributions(self):
-        funding = {"totalRaised": 50_000_000, "totalContributions": 20_000_000,
-                   "totalFromPACs": 5_000_000, "topDonors": [], "industryBreakdown": []}
-        detail = _funding_independence_core(funding)["components"][0]["detail"]
-        assert detail.startswith("25% of $20,000,000 in contributions came from PACs")
-        receipts_only = {**funding, "totalContributions": None}
-        assert "10% of $50,000,000" in _funding_independence_core(receipts_only)["components"][0]["detail"]
+    def test_the_pac_share_is_of_contributions(self):
+        funding = {"totalRaised": 50_000_000, "totalContributions": 20_000_000, "totalFromPACs": 5_000_000}
+
+        def share(funding):
+            return member_figures({"state": "OH", "party": "D", "funding": funding})["fundingIndependence"]["facts"]
+
+        assert share(funding)["pacShare"] == 0.25
+        assert share({**funding, "totalContributions": None})["pacShare"] == 0.1
 
     def test_share_base_falls_back_for_older_records(self):
         assert funding_share_base({"totalRaised": 7, "totalContributions": None}) == 7
@@ -224,89 +224,12 @@ class TestFundingReference:
     def _fundings(self, shares):
         return [{"totalContributions": 100, "totalFromPACs": 100 * s} for s in shares]
 
-    def test_median_pac_share_of_the_population(self):
-        ref = compute_funding_reference(self._fundings([0.1] * 20 + [0.3] * 11 + [0.9] * 5))
-        assert ref["pac_ratio_median"] == 0.1 and ref["n"] == 36
-
     def test_unfunded_members_are_not_in_the_population(self):
         fundings = self._fundings([0.2] * 30) + [{"totalContributions": 0, "totalRaised": 0}] * 10
         assert compute_funding_reference(fundings)["n"] == 30
 
     def test_too_few_members_yields_no_reference(self):
         assert compute_funding_reference(self._fundings([0.2] * 5)) is None
-
-    def test_without_a_size_fit_the_median_member_scores_fifty_on_pac_share(self):
-        ref = {"senate": {"pac_ratio_median": 0.2}, "house": {"pac_ratio_median": 0.4}}
-        for district, share in ((None, 0.2), (5, 0.4)):
-            funding = {"totalContributions": 100, "totalFromPACs": 100 * share,
-                       "topDonors": [], "industryBreakdown": []}
-            pac = _funding_independence_core(funding, "OH", district, ref)["components"][0]
-            assert pac["score"] == 50.0
-            assert "chamber median" in pac["detail"]
-
-    STATES = ["WY", "VT", "AK", "ND", "SD", "DE", "RI", "MT", "ME", "NH", "HI", "WV", "ID", "NE", "NM",
-              "NV", "KS", "MS", "AR", "IA", "UT", "CT", "OK", "OR", "KY", "LA", "AL", "SC", "MN", "CO",
-              "WI", "MD", "MO", "IN", "TN", "MA", "AZ", "WA", "VA", "NJ"]
-
-    def _senate(self, share_at):
-        """Two senators a state, each PAC share share_at(population) give
-        or take two points."""
-        from app.pipeline.analyze.score_calculator import _state_population
-
-        pop = _state_population()
-        fundings, states = [], []
-        for i, st in enumerate(self.STATES):
-            for k in (0.02, -0.02):
-                fundings.append({"totalContributions": 10_000_000,
-                                 "totalFromPACs": 10_000_000 * (share_at(pop[st]) + k * (1 if i % 2 else -1))})
-                states.append(st)
-        return fundings, states
-
-    def test_the_population_fit_recovers_how_pac_share_falls_with_state_size(self):
-        """v6.26: small states' senators take more from PACs, a difference
-        in the seat (r = -0.49 on 2026-10-01). The fit is on population,
-        fixed by the seat, not on campaign size, the share's own
-        denominator."""
-        fundings, states = self._senate(lambda pop: 0.30 - 0.08 * math.log(pop))
-        fit = compute_funding_reference(fundings, states)["pac_population_fit"]
-        assert abs(fit["slope"] + 0.08) < 0.01 and abs(fit["intercept"] - 0.30) < 0.02
-        assert fit["resid_p10"] < 0 < fit["resid_p90"]
-
-    def test_the_same_share_scores_the_same_whatever_the_campaign_size(self):
-        fundings, states = self._senate(lambda pop: 0.30 - 0.08 * math.log(pop))
-        ref = {"senate": compute_funding_reference(fundings, states)}
-        scores = set()
-        for base in (5_000_000, 60_000_000):
-            funding = {"totalContributions": base, "totalFromPACs": 0.054 * base,
-                       "topDonors": [], "industryBreakdown": []}
-            pac = _funding_independence_core(funding, "NV", None, ref)["components"][0]
-            scores.add(pac["score"])
-            assert "states this size" in pac["detail"]
-        assert len(scores) == 1
-
-    def test_a_small_share_above_a_small_expectation_is_a_small_gap(self):
-        """5.4% from PACs against an expected 3.2%
-        scored 17 when the gap was taken in proportion (twice the
-        expectation scored 0). In share points, measured against the
-        chamber's own spread, it is a couple of points above typical."""
-        ref = {"senate": {"pac_population_fit": {"intercept": 0.032, "slope": 0.0,
-                                                  "resid_p10": -0.15, "resid_p90": 0.18}}}
-        funding = {"totalContributions": 64_500_000, "totalFromPACs": 3_440_000,
-                   "topDonors": [], "industryBreakdown": []}
-        score = _funding_independence_core(funding, "NV", None, ref)["components"][0]["score"]
-        assert 45 < score < 50
-
-    def test_the_house_is_compared_with_its_median(self):
-        ref = {"house": {"pac_ratio_median": 0.4, "pac_ratio_p10": 0.1, "pac_ratio_p90": 0.65}}
-        funding = {"totalContributions": 1_000_000, "totalFromPACs": 400_000, "topDonors": [], "industryBreakdown": []}
-        pac = _funding_independence_core(funding, "OH", 5, ref)["components"][0]
-        assert pac["score"] == 50.0 and "median member" in pac["detail"]
-
-    def test_pinned_reference_reproduces_the_old_multipliers(self, pinned_funding_reference):
-        # 0.5 / 0.157 ≈ 3.2 and 0.5 / 0.371 ≈ 1.35 — the values previously
-        # hand-typed, so the pre-first-run fallback changes nothing.
-        assert round(0.5 / pinned_funding_reference["senate"]["pac_ratio_median"], 1) == 3.2
-        assert round(0.5 / pinned_funding_reference["house"]["pac_ratio_median"], 2) == 1.35
 
 
 class TestChamberReferenceFile:

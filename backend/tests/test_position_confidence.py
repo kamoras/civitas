@@ -1,7 +1,7 @@
 """The reliability weight on a congress-specific roll-call position (v6.27):
 scripts/calibrate_position_confidence.py measures it from Voteview's own
-positions and writes app/data/position_confidence.json, which the scorer
-reads. One n0 for both chambers or one per chamber (the one-standard-error
+positions and writes app/data/position_confidence.json, which
+member_figures reads. One n0 for both chambers or one per chamber (the one-standard-error
 rule on held-out members), replaced by the latest era's only if it
 predicts that era's members better by more than the noise, so nothing in
 it follows the sitting Congress."""
@@ -14,7 +14,7 @@ import pathlib
 import pytest
 
 from app.ordinals import ordinal
-from app.pipeline.analyze import score_calculator
+from app.pipeline.analyze import member_figures
 
 _SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "calibrate_position_confidence.py"
 _DATA = pathlib.Path(__file__).resolve().parents[1] / "app" / "data" / "position_confidence.json"
@@ -33,7 +33,7 @@ def _row(icpsr, party, x, n, dim2="0.1", state="OH", career=""):
 
 
 def test_only_a_no_count_position_with_a_career_is_calibrated_as_uncounted(tmp_path, monkeypatch):
-    """The score weights a no-count position with a career DW-NOMINATE
+    """The weight for a no-count position with a career DW-NOMINATE
     position by uncounted_weight and reads one with neither as no votes, so
     only the first kind enters the calibration's no-count sample."""
     script = _script()
@@ -49,7 +49,6 @@ def test_only_a_no_count_position_with_a_career_is_calibrated_as_uncounted(tmp_p
     data, _ = script.pairs(None, range(101, 103))
     kinds = {r[1]: r[5] for r in data if r[0] == "S"}
     assert kinds["90"] == "uncounted" and "91" not in kinds
-
 
 
 def _pair_rows():
@@ -224,15 +223,15 @@ def test_the_congress_range_follows_the_sitting_congress(monkeypatch):
     assert _script().congresses() == range(101, 122)
 
 
-def test_scorer_reads_the_shipped_file(monkeypatch):
-    monkeypatch.setattr(score_calculator, "_position_reliability_cache", None)
+def test_member_figures_reads_the_shipped_file(monkeypatch):
+    monkeypatch.setattr(member_figures, "_position_reliability_cache", None)
     data = json.loads(_DATA.read_text())
     for chamber in ("senate", "house"):
-        assert score_calculator._position_reliability(chamber) == {
+        assert member_figures._position_reliability(chamber) == {
             "n0": data["chambers"][chamber]["n0"], "half_weight_votes": data["chambers"][chamber]["half_weight_votes"],
             "reference_votes": data["reference_votes"], "uncounted_weight": data["uncounted_weight"],
             "prior_until_votes": data["prior_until_votes"]}
-    assert score_calculator._position_reliability("presidency") == {}
+    assert member_figures._position_reliability("presidency") == {}
 
 
 def _pairs(n0s, drift=0.9):
@@ -289,16 +288,16 @@ def test_the_independence_crossover_is_where_thin_records_would_match_full_ones(
 def test_weight():
     """Relative to a full record (reference_votes or more counts 1), in [0, 1]."""
     rel = {"n0": 40.0, "reference_votes": 360.0, "uncounted_weight": 0.2}
-    assert score_calculator.position_confidence(40, rel) == 0.5 / 0.9
-    assert score_calculator.position_confidence(0, rel) == 0.0
-    assert score_calculator.position_confidence(360, rel) == 1.0
-    assert score_calculator.position_confidence(900, rel) == 1.0  # capped
-    assert score_calculator.position_confidence(None, rel) == 0.2  # no count reported: its measured weight
-    assert score_calculator.position_confidence(None, {**rel, "uncounted_weight": -0.1}) == 0.0  # clamped
-    assert score_calculator.position_confidence(40, {"n0": 40.0}) == 0.5  # no reference
-    assert score_calculator.position_confidence(5, {"n0": -3.0}) == 1.0  # unusable calibration
-    assert score_calculator.position_confidence(5, None) == 1.0  # a pre-v6.27 section
-    assert score_calculator.position_confidence(5, {}) == 1.0  # no calibration
+    assert member_figures.position_confidence(40, rel) == 0.5 / 0.9
+    assert member_figures.position_confidence(0, rel) == 0.0
+    assert member_figures.position_confidence(360, rel) == 1.0
+    assert member_figures.position_confidence(900, rel) == 1.0  # capped
+    assert member_figures.position_confidence(None, rel) == 0.2  # no count reported: its measured weight
+    assert member_figures.position_confidence(None, {**rel, "uncounted_weight": -0.1}) == 0.0  # clamped
+    assert member_figures.position_confidence(40, {"n0": 40.0}) == 0.5  # no reference
+    assert member_figures.position_confidence(5, {"n0": -3.0}) == 1.0  # unusable calibration
+    assert member_figures.position_confidence(5, None) == 1.0  # a pre-v6.27 section
+    assert member_figures.position_confidence(5, {}) == 1.0  # no calibration
 
 
 def test_deviations_can_center_as_the_flank_rule_does():
@@ -822,23 +821,6 @@ def test_shipped_file_reports_what_the_docs_cite():
         assert 0 < lo <= hi
     # Full records show no gradient in their count.
     assert all(abs(s - 1) < 0.05 for s in data["full_slope_by_votes"].values())
-
-
-def test_the_docs_quote_a_five_vote_saturated_score():
-    """The research note and v6.27 say what a position at saturation on 5
-    votes scores under the shipped curve."""
-    from app.pipeline.analyze.score_calculator import position_confidence, position_congruence_score
-    data = json.loads(_DATA.read_text())
-    rel = {"n0": data["chambers"]["house"]["n0"], "reference_votes": data["reference_votes"]}
-    score = round(position_congruence_score(0.3, 0.3, position_confidence(5, rel)))
-    root = pathlib.Path(__file__).resolve().parents[2]
-    for doc in ("docs/research/constituent-alignment.md", "docs/methodology/member-score/v6.27.md"):
-        path = root / doc
-        if path.exists():  # the backend image ships without the docs
-            text = " ".join(path.read_text().split())
-            assert f"saturation scores about {score} instead of 0" in text
-            # ... and the bias check's upper bound.
-            assert f"up to {data['thin_offset']['all']['upper_95']:.3f}" in text
 
 
 def test_an_outage_stops_the_calibration_rather_than_dropping_a_congress(monkeypatch):

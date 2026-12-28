@@ -1,54 +1,17 @@
-"""Single source of truth for all dynamic enums, categories, and weights.
+"""Single source of truth for all dynamic enums, and categories.
 
 The frontend fetches these from GET /api/config so it never needs to
-hardcode industry codes, category labels, score weights, or policy areas.
+hardcode industry codes, category labels, or policy areas.
 Backend modules import from here instead of defining their own copies.
 """
 
 from enum import StrEnum
 
 
-# Three weighted dimensions, measured distinct from one another (pairwise
-# |r| < 0.31, 2026-07 audit). Promise Persistence (v6.0) and Funding
-# Diversity (v6.5) still compute, store and display, but carry no weight;
-# Funding Diversity's industry concentration is a component of
-# fundingIndependence. Why each weight is what it is, with the measurements:
-# docs/methodology/weights.md.
-SCORE_WEIGHTS: dict[str, float] = {
-    "fundingIndependence": 0.33,
-    "constituentAlignment": 0.33,
-    "legislativeEffectiveness": 0.34,
-}
-
-# Funding Independence's four parts, as relative weights (each over their
-# sum, 53): the proportions the parts had before v6.13 removed two others,
-# kept and renormalized, with no new weighting judgment
-# (docs/research/funding-independence.md, "Weights"). A part that can't be
-# measured is left out and the others carry its weight.
-FUNDING_INDEPENDENCE_PARTS: dict[str, int] = {
-    "pacDependency": 20,
-    "smallDonorShare": 10,
-    "topDonorConcentration": 10,
-    "industryConcentration": 13,
-}
-
-# Historical Legacy (C-SPAN Presidential Historians Survey) at 50% (President
-# v7); the two mechanical dimensions split the rest. compute_president_overall_score
-# holds Historical Legacy at exactly 50% whenever both mechanical dimensions
-# are present. Independence, Follow-Through and Competence were removed for
-# having no defensible live signal, and Agency Alignment (v7) for not telling
-# administrations apart. The measurements behind the weight and each removal:
-# docs/methodology/weights.md.
-PRESIDENT_SCORE_WEIGHTS: dict[str, float] = {
-    "publicMandate": 0.25,
-    "effectiveness": 0.25,
-    "historicalLegacy": 0.5,
-}
-
-# Supreme Court justices are not scored (justice v3): no method yet
-# separates loyalty to the appointing president from career timing for an
-# individual justice (docs/research/justice-scores.md), so there are no
-# justice score weights. The appointer's estimated effect is shown, unranked.
+# Nobody is scored. Members' and presidents' weighted 0-100 scores were
+# removed (docs/methodology/member-score/, docs/methodology/weights.md), and
+# justices never got a sound one (docs/research/justice-scores.md): pages
+# state measured figures instead.
 
 INDUSTRIES: dict[str, dict] = {
     "PHARMA":          {"name": "Pharmaceuticals",          "color": "#ff4444"},
@@ -235,40 +198,29 @@ EXPLORE_RETRIEVAL_WEIGHT: float = 1.0
 # There is deliberately nothing to hand-edit here.
 
 
-# ── Constituent Alignment reference definition ──────────────────────────────
-# Kept here, not in score_calculator, because population_reference needs them
-# to stamp CONSTITUENT_REFERENCE at construction (it can't import the scorer).
+# ── Expected break rate: what the reference is measured on ──────────────────
+# Kept here, not in member_figures, because population_reference needs them
+# to stamp CONSTITUENT_REFERENCE at construction (it can't import that module).
 
-# Fewest party-labeled votes Constituent Alignment reads a break rate from
-# (party_break_rate); below it the vote part is the party's measured typical
-# score (a neutral 50 without one).
+# Fewest party-line votes a break rate is stated from (party_break_rate).
 CONSTITUENT_MIN_VOTES = 3
 
-# Party-labeled votes at which Constituent Alignment's data sufficiency is
-# graded "high" (calculate_confidence) and its vote score stops shrinking
-# toward the party's typical score (50 without one). A volume count, the
-# same for every member.
-CONSTITUENT_FULL_CONFIDENCE_VOTES = 20
+# Fewest party-line votes a member's rate needs before the expectation is
+# fitted on it (constituent_reference_inputs). A volume count, the same for
+# every member.
+CONSTITUENT_REFERENCE_MIN_VOTES = 20
 
-# The quantile of |residual| (standard deviations per vote from the seat's
-# expected break rate) that sets Constituent Alignment's vote-score scale,
-# per party: the most out-of-pattern tenth of a party's members in a chamber,
-# measured on both sides of the expectation, sits at or past it.
-SATURATION_QUANTILE = 0.9
-
-# What a Constituent Alignment reference is measured on: the unweighted
-# break rate (party_break_rate; since v6.20 over the whole Congress, each
-# measure once, breaks toward the other party only) over records with at least
-# CONSTITUENT_FULL_CONFIDENCE_VOTES party-labeled votes, its expectation a
-# fractional-logit fit, its scale per party the SATURATION_QUANTILE of the
-# Pearson residual per vote (written exactly, so any change to either constant
-# changes the stamp), its kink term kept only on held-out evidence (v6.35,
-# "kink=loo-1se": score_calculator.select_opposed_kink). CONSTITUENT_REFERENCE accepts only stored entries
-# carrying it, so one measured under another rule — v6.15's least-squares
-# expectation and percentage-point scale, v6.13's content-weighted rate,
-# another threshold or quantile — is not scored against.
+# What the reference is measured on: the unweighted break rate over the whole
+# Congress, each measure once, breaks toward the other party only
+# (party_break_rate), over records with at least
+# CONSTITUENT_REFERENCE_MIN_VOTES, its expectation a fractional-logit fit, its
+# kink term kept only on held-out evidence (member_figures.select_opposed_kink).
+# CONSTITUENT_REFERENCE accepts only stored entries carrying it, so one
+# measured under another rule is never compared against. The "party-residual"
+# and "q=0.9" parts name a scale the removed vote score read; they stay so
+# references already stored are still read.
 CONSTITUENT_REFERENCE_STATISTIC = (
-    f"congress-centerward-per-measure-break-rate/logit/party-residual/n>={CONSTITUENT_FULL_CONFIDENCE_VOTES}/q={SATURATION_QUANTILE!r}"
+    f"congress-centerward-per-measure-break-rate/logit/party-residual/n>={CONSTITUENT_REFERENCE_MIN_VOTES}/q=0.9"
     "/kink=loo-1se"
 )
 

@@ -103,27 +103,27 @@ def test_a_write_landing_between_a_save_and_its_stat_is_not_masked(tmp_path, mon
 
 
 def test_district_pvi_sees_a_rewrite_by_another_process(tmp_path, monkeypatch):
-    from app.pipeline.analyze import score_calculator
+    from app.pipeline.analyze import member_figures
 
-    monkeypatch.setattr(score_calculator, "_PVI_PERSISTENT_DIR", str(tmp_path))
-    monkeypatch.setattr(score_calculator, "_district_pvi_cache", None)
-    monkeypatch.setattr(score_calculator, "_district_pvi_stamp", None)
+    monkeypatch.setattr(member_figures, "_PVI_PERSISTENT_DIR", str(tmp_path))
+    monkeypatch.setattr(member_figures, "_district_pvi_cache", None)
+    monkeypatch.setattr(member_figures, "_district_pvi_stamp", None)
     _write(tmp_path / "district_pvi.json", {"districts": {"AL-7": -13}}, 1000)
-    assert score_calculator.get_district_pvi_map()["AL-7"] == -13
+    assert member_figures.get_district_pvi_map()["AL-7"] == -13
     _write(tmp_path / "district_pvi.json", {"districts": {"AL-7": -9}}, 2000)
-    assert score_calculator.get_district_pvi_map()["AL-7"] == -9
+    assert member_figures.get_district_pvi_map()["AL-7"] == -9
 
 
 def test_member_ideal_points_see_a_rewrite_by_another_process(tmp_path, monkeypatch):
-    from app.pipeline.analyze import score_calculator
+    from app.pipeline.analyze import member_figures
 
     path = tmp_path / "member_ideal_points.json"
-    monkeypatch.setattr(score_calculator, "_MEMBER_IDEAL_POINTS_PATH", str(path))
-    monkeypatch.setattr(score_calculator, "_member_ideal_points_cache", None)
+    monkeypatch.setattr(member_figures, "_MEMBER_IDEAL_POINTS_PATH", str(path))
+    monkeypatch.setattr(member_figures, "_member_ideal_points_cache", None)
     _write(path, {"senate": {"members": {"A1": 0.1}}}, 1000)
-    assert score_calculator._member_ideal_points("senate")["members"]["A1"] == 0.1
+    assert member_figures._member_ideal_points("senate")["members"]["A1"] == 0.1
     _write(path, {"senate": {"members": {"A1": 0.4}}}, 2000)
-    assert score_calculator._member_ideal_points("senate")["members"]["A1"] == 0.4
+    assert member_figures._member_ideal_points("senate")["members"]["A1"] == 0.4
 
 
 class TestReloadIfMoved:
@@ -238,12 +238,12 @@ def test_committee_data_unreadable_for_a_moment_is_not_kept(tmp_path, monkeypatc
 
 def test_state_pvi_unreadable_for_a_moment_is_not_kept(monkeypatch):
     from app.atomic_write import runtime_data_path
-    from app.pipeline.analyze import score_calculator
+    from app.pipeline.analyze import member_figures
 
     path = pathlib.Path(runtime_data_path("state_pvi.json"))
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"states": {"ZZ": 7}}))
-    monkeypatch.setattr(score_calculator, "_state_pvi_cache", None)
+    monkeypatch.setattr(member_figures, "_state_pvi_cache", None)
     real_open = open
     failing = [True]
 
@@ -253,9 +253,9 @@ def test_state_pvi_unreadable_for_a_moment_is_not_kept(monkeypatch):
         return real_open(file, *a, **k)
 
     monkeypatch.setattr("builtins.open", flaky_open)
-    assert "ZZ" not in score_calculator._state_pvi()
+    assert "ZZ" not in member_figures._state_pvi()
     failing[0] = False
-    assert score_calculator._state_pvi()["ZZ"] == 7
+    assert member_figures._state_pvi()["ZZ"] == 7
     # A refreshed copy (data_refresh) is read without a restart.
     path.write_text(json.dumps({"states": {"ZZ": 9}, "_window": "later"}))
-    assert score_calculator._state_pvi()["ZZ"] == 9
+    assert member_figures._state_pvi()["ZZ"] == 9

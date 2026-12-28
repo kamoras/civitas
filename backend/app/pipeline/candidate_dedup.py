@@ -24,7 +24,7 @@ precedent confirmed_general/on_primary_ballot already set.
 Lives under app/pipeline/, not app/api/ — Candidate rows are pipeline-
 owned data (FEC ingestion writes them), and app/api/elections.py already
 imports plenty of pipeline-derived logic the normal direction (e.g.
-app.pipeline.analyze.score_calculator, app.pipeline.election_pipeline) —
+app.pipeline.analyze.member_figures, app.pipeline.election_pipeline) —
 this follows that same precedent rather than sitting at the app root,
 which would have implied the reverse (pipeline depending on API) was the
 risk being avoided, when the codebase's only real traffic runs api ->

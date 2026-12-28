@@ -39,7 +39,7 @@ import pandas as pd
 import rdata
 from scipy import stats
 
-from app.pipeline.analyze.president_scorer import _GDP_REGIME_SPLIT_YEAR
+from app.pipeline.analyze.president_figures import _GDP_REGIME_SPLIT_YEAR
 from app.pipeline.fetch.historical_gdp import compute_term_gdp_growth
 
 warnings.filterwarnings("ignore")

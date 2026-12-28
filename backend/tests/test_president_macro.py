@@ -1,9 +1,8 @@
-"""Unemployment and inflation in presidential Effectiveness (president v10)."""
+"""Unemployment and inflation over a presidency, beside what the start predicts."""
 
-from app.pipeline.analyze import president_scorer
-from app.pipeline.analyze.president_scorer import (
-    POSTWAR_ECONOMY_WEIGHTS,
-    _effectiveness_core,
+from app.pipeline.analyze import president_figures
+from app.pipeline.analyze.president_figures import (
+    economy_facts,
     macro_reference,
     macro_window,
 )
@@ -43,37 +42,25 @@ def _windows():
     return out
 
 
-def test_each_is_judged_against_what_its_start_predicts():
+def test_each_is_stated_beside_what_its_start_predicts():
     ref = macro_reference(_windows())
     assert abs(ref["unemployment_fit"]["slope"] - -1.3) < 0.05
     assert abs(ref["inflation_fit"]["slope"] - 0.5) < 0.05
-    reference = {"macro": ref}
-    # Same rise in unemployment; the one that started low (where rises are
-    # usual) does better than the one that started high (where falls are).
-    low = _effectiveness_core(None, None, 4.0, 1990, reference,
-                              macro={"unemp_start": 4.0, "unemp_change": 1.0, "infl_start": 2.0, "infl_avg": 2.0, "years": 4})
-    high = _effectiveness_core(None, None, 4.0, 1990, reference,
-                               macro={"unemp_start": 8.0, "unemp_change": 1.0, "infl_start": 2.0, "infl_avg": 2.0, "years": 4})
-    score = lambda core, label: next(c["score"] for c in core["components"] if c["label"] == label)  # noqa: E731
-    assert score(low, "Unemployment") > score(high, "Unemployment")
-    assert low["facts"]["unemploymentExpected"] > high["facts"]["unemploymentExpected"]
+
+    def facts(start, term_start=1990):
+        return economy_facts(None, None, 4.0, term_start, {"macro": ref}, macro={
+            "unemp_start": start, "unemp_change": 1.0, "infl_start": 2.0, "infl_avg": 2.0, "years": 4})
+
+    # Same rise in unemployment: rises are usual after a low start, falls
+    # after a high one.
+    low, high = facts(4.0), facts(8.0)
+    assert low["unemploymentChange"] == high["unemploymentChange"] == 1.0
+    assert low["unemploymentExpected"] > high["unemploymentExpected"]
+    assert "unemploymentChange" not in facts(4.0, term_start=1890)  # no series covers the term
 
 
-def test_postwar_parts_weigh_equally_and_prewar_keeps_growth_and_jobs(monkeypatch):
-    reference = {"macro": macro_reference(_windows())}
-    w = {"unemp_start": 5.0, "unemp_change": 0.0, "infl_start": 3.0, "infl_avg": 2.5, "years": 4}
-    core = _effectiveness_core(1.2351 * 3, 2.0, 4.0, 1990, reference, gdp_per_person=2.0, gdp_peer_median=1.0,
-                               gdp_relative=1.0, macro=w)
-    assert {c["label"]: c["weight"] for c in core["components"]} == {
-        "GDP growth vs. peer economies": 0.25, "Jobs created": 0.25, "Unemployment": 0.25, "Inflation": 0.25,
-    }
-    assert set(POSTWAR_ECONOMY_WEIGHTS) == {"gdp", "jobs", "unemployment", "inflation"}
-    prewar = _effectiveness_core(None, 3.317, 4.0, 1890, reference, macro=w)
-    assert [c["label"] for c in prewar["components"]] == ["GDP growth"]
-
-
-def test_a_shorter_presidency_is_judged_over_its_own_years(monkeypatch):
+def test_a_shorter_presidency_is_compared_over_its_own_years():
     windows = {"macro_windows": {"short-1": {"unemployment_fit": {"intercept": 0.0, "slope": 0.0, "resid_sd": 1.0, "n": 12}}},
                "macro": macro_reference(_windows())}
-    assert president_scorer._macro_reference(windows, "short-1")["unemployment_fit"]["intercept"] == 0.0
-    assert president_scorer._macro_reference(windows, "other")["unemployment_fit"]["slope"] < 0
+    assert president_figures._macro_reference(windows, "short-1")["unemployment_fit"]["intercept"] == 0.0
+    assert president_figures._macro_reference(windows, "other")["unemployment_fit"]["slope"] < 0

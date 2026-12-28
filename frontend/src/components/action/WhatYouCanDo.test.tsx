@@ -138,7 +138,6 @@ describe("WhatYouCanDo", () => {
               name: "Maria Alvarez",
               state: "NM",
               party: "D",
-              overallScore: 74.4,
               leadershipScore: null,
               chamber: "senate",
               contactFormUrl: "https://alvarez.senate.gov/contact",
@@ -148,7 +147,6 @@ describe("WhatYouCanDo", () => {
               name: "Tom Reed",
               state: "KS",
               party: "R",
-              overallScore: 61,
               leadershipScore: null,
               chamber: "house",
             },
@@ -180,7 +178,6 @@ describe("WhatYouCanDo", () => {
     const member = {
       state: "NM",
       party: "D" as const,
-      overallScore: 50,
       leadershipScore: null,
       chamber: "senate" as const,
     };
@@ -567,7 +564,6 @@ describe("issueCommands (the buttons on an issue's box)", () => {
   it("calls a named member with a phone, writes to one without, and comments while open", () => {
     const base = {
       party: "D",
-      overallScore: null,
       leadershipScore: null,
       chamber: "senate" as const,
     };

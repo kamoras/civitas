@@ -37,7 +37,6 @@ def test_bush_41_renamed_to_ghwbush_41(monkeypatch):
     db.add(models.President(id="bush-41", name="George H.W. Bush", party="R", number=41, term_start="1989-01-20"))
     db.add(models.ScoreSnapshot(
         entity_type="president", entity_id="bush-41", date="2026-01-01",
-        overall_score=50.0, score_1=10, score_2=20, score_3=30, score_4=40, score_5=0,
         algorithm_version="v1",
     ))
     db.commit()

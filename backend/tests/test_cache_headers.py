@@ -64,7 +64,7 @@ def client():
 
 def test_a_changed_body_is_never_answered_304(client):
     """The bug this design fixes: an hourly Action Center write (or a bill
-    refresh, a ballot sync, a startup rescore) changed the body under an
+    refresh, a ballot sync) changed the body under an
     unchanged run-keyed ETag, so a revalidating browser kept the old body
     until the next nightly run finished."""
     etag = client.get("/api/senators").headers["ETag"]
@@ -248,8 +248,8 @@ def real_client(tmp_path_factory):
     from app.scheduler import scheduler
     from tests.conftest import pin_population_references, redirect_data_volume, use_app_database
 
-    # Its scheduler beats the heartbeat file, and its startup rescore reads
-    # and writes the population references, on their own threads, for as
+    # Its scheduler beats the heartbeat file, and its jobs read and
+    # write the population references, on their own threads, for as
     # long as the module runs — outside any one test's redirect of /data.
     with pytest.MonkeyPatch.context() as mp:
         redirect_data_volume(mp, tmp_path_factory.mktemp("data-volume"))

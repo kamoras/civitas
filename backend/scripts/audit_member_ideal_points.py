@@ -2,7 +2,7 @@
 
 NOT a required step — app/pipeline/fetch/voteview.py refreshes
 /data/member_ideal_points.json automatically on every pipeline run.
-This wrapper exists for the same reason audit_pac_ratio.py does:
+This wrapper exists for the same reason calibrate_funding_reference.py does:
 inspecting what an ingest WOULD produce (member counts, per-party fits,
 r², saturation, gate results) without touching the volume, e.g. when a
 run's logs show a gate failure and you want the details, or after a new
@@ -23,7 +23,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 from app.config import settings  # noqa: E402
-from app.pipeline.analyze.score_calculator import (  # noqa: E402
+from app.pipeline.analyze.member_figures import (  # noqa: E402
     _district_pvi,
     _member_ideal_points,
     _position_reliability,
