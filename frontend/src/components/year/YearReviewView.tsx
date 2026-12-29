@@ -43,9 +43,9 @@ function Rows({ rows }: { rows: YearReviewRow[] }) {
   );
 }
 
-/** Rows a reader came for are on the box; a long list (every new law) is
- *  behind its "More". */
-const SHOWN_ROWS = 5;
+/** Rows a reader came for are on the box, up to a quarter's top stories; a
+ *  long list (every new law) is behind its "More". */
+const SHOWN_ROWS = 9;
 
 function Box({ box, source, asOf }: { box: YearReviewBox; source: string; asOf: string }) {
   const long = box.rows.length > SHOWN_ROWS;

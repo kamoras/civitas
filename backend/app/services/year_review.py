@@ -17,9 +17,11 @@ general election, and a year before the record began is a 404. A record that
 began during the year says from which day it counts (_since).
 """
 
-import json
+import re
+from calendar import month_name
 from collections import Counter
 from datetime import date
+from math import ceil, log, sqrt
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -49,6 +51,15 @@ from app.timeline_entries import without_repeat_leads
 _CHAMBER = {"senate": "Senate", "house": "House"}
 # How many of an ordered list a box shows.
 LISTED = 5
+# The news shows a top story for every ten days a month has on record, three at
+# most (_month_picks).
+PICKS_A_MONTH = 3
+DAYS_PER_PICK = 10
+# The day from which every long-running story gets a monitor. Before it a fault
+# merged each new one into the first (docs/action-center.md, "Why was there
+# only one monitor?"), so a list for 2026 held that one and two from the
+# autumn, and read as if nothing else had run all year.
+MONITORS_WHOLE_SINCE = "2026-10-09"
 _CONGRESS_SOURCE = "Congressional Record (Daily Digest), senate.gov, clerk.house.gov, Congress.gov"
 _ELECTION_SOURCE = "Each state's election office, as archived by Civitas"
 _NEWS_SOURCE = "The newsrooms each story credits, as collected by the Action Center"
@@ -79,33 +90,120 @@ def _since(first: str | None, year: int) -> str | None:
 
 # ── The news ──────────────────────────────────────────────────────
 
+# Words that say nothing about what a headline is about. Any other common word
+# weighs little by itself: _month_picks weighs a word by how few of the year's
+# headlines have it.
+_FILLER = frozenset(
+    "a an and are as at be but by for from has have he her his how in into is it its more new no not of on or over "
+    "says she than that the their they this to up us was what who why will with".split())
+
+
+def _headline_words(title: str) -> frozenset[str]:
+    """A headline's words for comparing it with another: lower case, without
+    possessives, a plural's "s" or filler. "U.S." is read as the pronoun it
+    looks like and dropped, since every story here is about the country."""
+    plain = title.replace("\u2019", "'").replace("U.S.", "US").lower()
+    words = (re.sub(r"'s?$", "", w) for w in re.findall(r"[a-z0-9']+", plain))
+    return frozenset(
+        w[:-1] if len(w) > 4 and w.endswith("s") and not w.endswith("ss") else w
+        for w in words if w and w not in _FILLER)
+
+
+def _month_picks(entries: list[TimelineEntry]) -> list[TimelineEntry]:
+    """The stories that stand for each month, in date order: one for each
+    DAYS_PER_PICK days on record or part of them, at most PICKS_A_MONTH.
+
+    A month gets its places whatever other months held, so no part of the
+    year crowds out another. Within it the pick is the headline closest to all
+    the month's others (the cosine of their words, weighted by how rare each is
+    in the year), then the one that adds most to what is already picked: the
+    greedy answer to "which few cover the month best". The story that led many
+    days comes first, and a second one about it adds little. Ties go to the
+    earlier day. No model, and nothing about how recent a story is."""
+    words = [_headline_words(e.title) for e in entries]
+    held = Counter(w for ws in words for w in ws)
+    weight = {w: log(len(entries) / n) ** 2 for w, n in held.items()}
+    size = [sqrt(sum(weight[w] for w in ws)) for ws in words]
+
+    def alike(i: int, j: int) -> float:
+        if i == j:
+            return 1.0
+        both = size[i] * size[j]
+        return sum(weight[w] for w in words[i] & words[j]) / both if both else 0.0
+
+    months: dict[str, list[int]] = {}
+    for i, e in enumerate(entries):
+        months.setdefault(e.date[:7], []).append(i)
+    picks: list[int] = []
+    for days in months.values():
+        covered = dict.fromkeys(days, 0.0)
+        left = list(days)
+        for _ in range(min(PICKS_A_MONTH, ceil(len(days) / DAYS_PER_PICK))):
+            pick = max(left, key=lambda i: round(sum(max(0.0, alike(i, j) - covered[j]) for j in days), 9))
+            left.remove(pick)
+            picks.append(pick)
+            covered = {j: max(c, alike(pick, j)) for j, c in covered.items()}
+    return [entries[i] for i in sorted(picks)]
+
+
+def _quarter_name(quarter: int) -> str:
+    """"April to June", for the second quarter."""
+    return f"{month_name[3 * quarter - 2]} to {month_name[3 * quarter]}"
+
+
 def _news_boxes(db: Session, year: int, start: str, end: str) -> list[dict]:
+    """A box a quarter, each month in it with its own stories, so the year is
+    shown whole. Until 2026-12-29 the news was two rankings, and neither held
+    for the whole year: the top stories' subjects, which gave a story about
+    three until July 11, 2026 and one or none after it, and the ongoing
+    stories (_followed_box)."""
     entries = without_repeat_leads(
         db.query(TimelineEntry).filter(TimelineEntry.date >= start, TimelineEntry.date <= end)
         .order_by(TimelineEntry.date).all())
     since = _since(db.query(func.min(TimelineEntry.date)).scalar(), year)
-    areas = Counter(a for e in entries for a in json.loads(e.policy_areas or "[]"))
+    picks = _month_picks(entries)
+    boxes = []
+    for quarter in range(1, 5):
+        def within(e: TimelineEntry, quarter: int = quarter) -> bool:
+            return (int(e.date[5:7]) + 2) // 3 == quarter
+        led = sum(map(within, entries))
+        if not led:
+            continue
+        boxes.append(_box(
+            f"news-{quarter}", "Top stories", _quarter_name(quarter),
+            "Up to three from each month: the day's top stories whose headlines have the most in common with the rest "
+            "of that month's."
+            + (f" The record starts on {since.removeprefix('since ')}." if since and not boxes else ""),
+            value=led, caption="day with a top story" if led == 1 else "days with a top story",
+            href=f"/action?tab=timeline&year={year}", link="Every day's top story",
+            rows=[{"href": e.source_url, "label": e.title, "text": "",
+                   "note": " · ".join(filter(None, (long_date(e.date), e.source_name)))}
+                  for e in picks if within(e)], more="the stories"))
+    return boxes + _followed_box(db, year, start, end)
+
+
+def _followed_box(db: Session, year: int, start: str, end: str) -> list[dict]:
+    """The ongoing stories with the most developments, for a year they were
+    tracked all through (MONITORS_WHOLE_SINCE)."""
+    if start < MONITORS_WHOLE_SINCE:
+        return []
     followed = (
-        db.query(NationalMonitor.slug, NationalMonitor.title, func.count(MonitorUpdate.id), func.max(MonitorUpdate.date))
+        db.query(NationalMonitor.slug, NationalMonitor.title, func.count(MonitorUpdate.id),
+                 func.min(MonitorUpdate.date), func.max(MonitorUpdate.date))
         .join(MonitorUpdate, MonitorUpdate.monitor_id == NationalMonitor.id)
         .filter(MonitorUpdate.date >= start, MonitorUpdate.date <= end)
         .group_by(NationalMonitor.id)
         .order_by(func.count(MonitorUpdate.id).desc(), NationalMonitor.title).all())
-    boxes = [
-        _box("subjects", "Top stories", "What led the news",
-             f"The subjects of each day's top story{f', {since}' if since else ''}. A story can have several, or none.",
-             value=len(entries), caption="days with a top story",
-             href=f"/action?tab=timeline&year={year}", link="Every day's top story",
-             rows=[{"href": None, "label": area.replace("_", " ").capitalize(), "text": "", "note": _n(n, "day")}
-                   for area, n in sorted(areas.items(), key=lambda kv: (-kv[1], kv[0]))[:LISTED]]) if entries else None,
-        _box("followed", "Ongoing stories", "The stories with the most developments",
-             "Stories the Action Center followed over time, by how many developments each had in the year.",
-             value=len(followed), caption="story followed" if len(followed) == 1 else "stories followed",
-             rows=[{"href": f"/action?tab=monitors&monitor={slug}", "label": title, "text": "",
-                    "note": f"{_n(n, 'development')}, the last on {long_date(last)}"}
-                   for slug, title, n, last in followed[:LISTED]]) if followed else None,
-    ]
-    return [b for b in boxes if b]
+    if not followed:
+        return []
+    return [_box(
+        "followed", "Ongoing stories", "The stories with the most developments",
+        "Stories the Action Center followed over time, by how many developments each had in the year.",
+        value=len(followed), caption="story followed" if len(followed) == 1 else "stories followed",
+        rows=[{"href": f"/action?tab=monitors&monitor={slug}", "label": title, "text": "",
+               "note": f"{_n(n, 'development')}, " + (
+                   f"on {long_date(first)}" if first == last else f"{long_date(first)} to {long_date(last)}")}
+              for slug, title, n, first, last in followed[:LISTED]])]
 
 
 # ── The president and the agencies ────────────────────────────────
