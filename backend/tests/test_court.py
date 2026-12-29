@@ -16,6 +16,7 @@ from app.main import app
 from app.models import ExploreDocument, Justice, JusticeVote
 from app.pipeline import justice_pipeline
 from app.pipeline.fetch import justice_records
+from app.pipeline.fetch.justice_records import store_scdb_terms
 from app.pipeline.fetch.justice_votes import CaseVotes
 from app.services import court_service
 
@@ -188,9 +189,21 @@ def test_a_decision_with_no_votes_entered_is_listed_but_in_no_count(db_session):
 
 def test_a_term_the_database_covers_has_nothing_awaiting_votes(db_session):
     _seat(db_session)
+    _opinion(db_session, "scotus-2025-25-332", "2026-06-29")
+    store_scdb_terms(db_session, {2024, 2025})
+    assert court_service.decisions(db_session)["total"] == 0
+    # A later run that couldn't read the Database took the term from Oyez.
+    store_scdb_terms(db_session, set())
+    assert court_service.decisions(db_session)["total"] == 1
+
+
+def test_the_appointer_estimates_term_hides_no_decision(db_session):
+    """Live on 2026-12-28: the estimate ran through 2025 from a release read
+    earlier, the votes were Oyez's, and 11 decided cases stayed hidden."""
+    _seat(db_session)
     db_session.query(Justice).update({"loyalty_through_term": 2025})
     _opinion(db_session, "scotus-2025-25-332", "2026-06-29")
-    assert court_service.decisions(db_session)["total"] == 0
+    assert court_service.decisions(db_session)["total"] == 1
 
 
 def test_a_case_oyez_doesnt_answer_for_keeps_its_stored_votes(db_session):

@@ -25,6 +25,7 @@ from datetime import datetime
 import httpx
 from sqlalchemy.orm import Session
 
+from app.models import ApiCache
 from app.pipeline.analyze.justice_loyalty import Vote
 from app.pipeline.cache import api_cache_get, api_cache_set
 from app.pipeline.fetch.http_utils import fetch_with_retry
@@ -41,6 +42,10 @@ FJC_JUDGES = "https://www.fjc.gov/sites/default/files/history/judges.csv"
 MQ_JUSTICES = "https://mqscores.wustl.edu/media/{year}/justices.csv"
 
 _CACHE_TIER = "justice_records"
+_SCDB_KEY = "scdb-v2-"
+_SCDB_TTL_HOURS = 24 * 365
+# The terms whose stored case votes the Database supplied (store_scdb_terms).
+_SCDB_TERMS_KEY = "scdb-record-terms"
 # v2 rows carry the credible interval; a v1 entry (position only) is read
 # again rather than served for a week without it.
 _MQ_CACHE_KEY = "martin-quinn-v2"
@@ -156,24 +161,51 @@ def scdb_case_votes(rows, first_term: int) -> list[list]:
     return list(out.values())
 
 
+def store_scdb_terms(db: Session, terms: set[int]) -> None:
+    """Which terms of the stored voting record came from the Database this
+    run: none on a run that could not read it, whatever release an earlier
+    one measured the appointer estimate from."""
+    api_cache_set(db, _CACHE_TIER, _SCDB_TERMS_KEY, {"terms": sorted(terms)}, normal_ttl_hours=_SCDB_TTL_HOURS)
+
+
+def scdb_terms(db: Session) -> set[int]:
+    stored = api_cache_get(db, _CACHE_TIER, _SCDB_TERMS_KEY, max_age_hours=_SCDB_TTL_HOURS)
+    return set((stored or {}).get("terms") or [])
+
+
+def _newest_cached_scdb(db: Session) -> dict | None:
+    """The newest release already read, for a run that can't read the list
+    of releases: a release never changes once published."""
+    keys = [k for (k,) in db.query(ApiCache.cache_key).filter(
+        ApiCache.tier == _CACHE_TIER, ApiCache.cache_key.startswith(_SCDB_KEY, autoescape=True))]
+    # "scdb-v2-2026-01": the year and the two-digit number sort as text.
+    for key in sorted(keys, reverse=True):
+        if (cached := api_cache_get(db, _CACHE_TIER, key, max_age_hours=_SCDB_TTL_HOURS)) is not None:
+            return cached
+    return None
+
+
 async def fetch_scdb(client: httpx.AsyncClient, db: Session) -> dict | None:
     """The newest release's president-case votes: {"release", "term",
     "current": [justiceName], "votes": [[justice, date, government
     petitioner, for government, term], ...], "cases": scdb_case_votes for
-    the last RECENT_TERMS + 1 terms}. None when the archive, the
-    release page or its download can't be read, or the file isn't the
+    the last RECENT_TERMS + 1 terms}. When the archive can't be read, the
+    newest release already cached. None when there is none, when the
+    release page or its download can't be read, or when the file isn't the
     justice-centered data it should be."""
     archive = await _get(client, SCDB_ARCHIVE, "SCDB archive")
     if archive is None:
-        logger.warning("SCDB: the archive %s could not be read", SCDB_ARCHIVE)
-        return None
+        cached = _newest_cached_scdb(db)
+        logger.warning("SCDB: the archive %s could not be read; %s", SCDB_ARCHIVE,
+                       f"using the cached {cached['release']}" if cached else "no release is cached")
+        return cached
     releases = sorted({(int(y), int(n)) for y, n in _RELEASE_RE.findall(archive.text)})
     if not releases:
         logger.warning("SCDB: no release found on %s", SCDB_ARCHIVE)
         return None
     year, number = releases[-1]
     label = f"{year} Release {number:02d}"
-    cached = api_cache_get(db, _CACHE_TIER, f"scdb-v2-{year}-{number:02d}", max_age_hours=24 * 365)
+    cached = api_cache_get(db, _CACHE_TIER, f"{_SCDB_KEY}{year}-{number:02d}", max_age_hours=_SCDB_TTL_HOURS)
     if cached is not None:
         return cached
     page = await _get(client, f"{SCDB_ARCHIVE}{year}-release-{number:02d}/", f"SCDB {label}")
@@ -213,7 +245,7 @@ async def fetch_scdb(client: httpx.AsyncClient, db: Session) -> dict | None:
         "votes": [[v.justice, v.date, v.government_petitioner, v.for_government, t] for v, t in votes],
         "cases": cases,
     }
-    api_cache_set(db, _CACHE_TIER, f"scdb-v2-{year}-{number:02d}", result, normal_ttl_hours=24 * 365)
+    api_cache_set(db, _CACHE_TIER, f"{_SCDB_KEY}{year}-{number:02d}", result, normal_ttl_hours=_SCDB_TTL_HOURS)
     return result
 
 

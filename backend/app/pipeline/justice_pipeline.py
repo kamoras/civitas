@@ -18,7 +18,13 @@ from app.http_client import make_async_client
 from app.models import Justice, JusticeAppointment, JusticeVote, President
 from app.pipeline.analyze.justice_analyzer import analyze_justice_votes
 from app.pipeline.analyze.justice_loyalty import Estimate, Vote, estimates_by_justice, label, president_on
-from app.pipeline.fetch.justice_records import RECENT_TERMS, fetch_fjc, fetch_martin_quinn, fetch_scdb
+from app.pipeline.fetch.justice_records import (
+    RECENT_TERMS,
+    fetch_fjc,
+    fetch_martin_quinn,
+    fetch_scdb,
+    store_scdb_terms,
+)
 from app.pipeline.fetch.justice_votes import (
     fetch_case_votes,
     fetch_current_justices,
@@ -315,6 +321,7 @@ async def run_justice_pipeline(db: Session) -> dict:
                     analysis["cases_decided"])
 
     db.commit()
+    store_scdb_terms(db, from_scdb)
     # Who has left the Court since the last run (a retirement, a death):
     # detected from the same list, never typed in.
     retired = retire_departed_justices(db, active_ids, service_ended(listed or []))
