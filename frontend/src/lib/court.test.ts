@@ -8,6 +8,7 @@ import {
   HEAT_HIGH,
   HEAT_LOW,
   pairLookup,
+  partialTermsLine,
   positionDomain,
   signedPosition,
   splitLabel,
@@ -87,6 +88,14 @@ describe("what the counts leave out", () => {
     );
     expect(awaitingVotesLine(terms(0, 1))).toBe(
       "1 more decided case of the 2026 term isn't counted: no source has entered its votes yet."
+    );
+  });
+
+  it("names a term left out for having most of its votes missing", () => {
+    expect(partialTermsLine({ record: record() })).toBeNull();
+    const partialTerms = [{ term: 2024, cases: 13, awaitingVotes: 43 }];
+    expect(partialTermsLine({ record: record({ partialTerms }) })).toBe(
+      "The 2024 term is left out: 13 of its decided cases have votes on record and 43 don't yet."
     );
   });
 });

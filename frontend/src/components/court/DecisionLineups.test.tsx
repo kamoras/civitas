@@ -47,4 +47,19 @@ describe("DecisionLineups", () => {
     expect(container.querySelector<HTMLElement>("[data-mark='2024-3-0']")!.style.width).toBe("50%");
     expect(screen.getByRole("table")).toBeInTheDocument();
   });
+
+  it("gives the counts a row per split and a column per term", () => {
+    render(<DecisionLineups court={court()} />);
+    const rows = screen.getAllByRole("row").map((r) => r.textContent);
+    expect(rows).toEqual(["Vote20242025", "3–011", "2–111", "All cases22"]);
+  });
+
+  it("says which term is left out", () => {
+    const c = court();
+    c.record.partialTerms = [{ term: 2023, cases: 1, awaitingVotes: 9 }];
+    render(<DecisionLineups court={c} />);
+    expect(
+      screen.getByText(/^The 2023 term is left out: 1 of its decided cases has/)
+    ).toBeVisible();
+  });
 });

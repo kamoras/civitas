@@ -41,8 +41,8 @@ describe("DecisionLineups", () => {
       within(table)
         .getAllByRole("columnheader")
         .map((c) => c.textContent)
-    ).toEqual(["Term", "3–0", "2–1", "Cases"]);
-    expect(within(table).getAllByRole("row")[1]).toHaveTextContent("2024112");
+    ).toEqual(["Vote", "2024", "2025"]);
+    expect(within(table).getAllByRole("row")[1]).toHaveTextContent("3–011");
   });
 });
 
