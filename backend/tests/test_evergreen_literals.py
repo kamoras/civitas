@@ -104,6 +104,8 @@ ALLOWED_IN_TEXT: dict[tuple[str, int], str] = {
     ("president_charts.py", 1804): "the 12th Amendment changed electoral voting",
     ("schemas.py", 1786): "the Nth Congress is elected in 1786 + 2N",
     ("api/visits.py", 2026): "the first whole day visits were confirmed (CONFIRMED_VISITS_SINCE)",
+    ("services/year_review.py", 2026): "the day monitors began to hold every long-running story "
+                                       "(MONITORS_WHOLE_SINCE)",
     ("issue_ids.py", 2000): "a self-check's sample size",
     ("pipeline/justice_pipeline.py", 1937): "the bundled file's name",
     ("pipeline/justice_pipeline.py", 2014): "the bundled file's name",
