@@ -177,24 +177,65 @@ def test_nominations_wait_for_the_whole_record(year, monkeypatch):
     assert box["dek"].startswith("1 was to the judiciary. The Senate also confirmed 1 military nomination")
 
 
+def _lead(day, title):
+    return TimelineEntry(date=day, title=title, source_url=f"https://example.org/{day}", source_name="Roll Call")
+
+
+def _news(review):
+    return {b["id"]: b for g in review["groups"] if g["id"] == "news" for b in g["boxes"]}
+
+
+def test_every_month_has_its_own_stories_however_the_year_ends(year):
+    """Ten days of a story in May and twenty of another in December: each
+    month shows its own, and a crowded December takes no place from May."""
+    may = [f"Strait talks resume, day {n}" for n in range(1, 10)] + ["A bridge opens in Ohio"]
+    december = [f"Shutdown looms over Congress, vote {n}" for n in range(1, 21)] + ["Rates rise again"]
+    year.add_all([_lead(f"2026-05-{n:02d}", t) for n, t in enumerate(may, 1)])
+    year.add_all([_lead(f"2026-12-{n:02d}", t) for n, t in enumerate(december, 1)])
+    year.commit()
+    boxes = _news(year_review.year_review(year, 2026))
+    assert [(k, b["title"], b["figure"]["value"]) for k, b in boxes.items()] == [
+        ("news-2", "April to June", 10), ("news-4", "October to December", 21)]
+    (pick,) = boxes["news-2"]["rows"]  # ten days on record: one story
+    assert pick["label"].startswith("Strait talks")
+    assert (pick["href"], pick["note"]) == ("https://example.org/2026-05-01", "May 1, 2026 · Roll Call")
+    labels = [r["label"] for r in boxes["news-4"]["rows"]]
+    assert len(labels) == 3 and labels[0].startswith("Shutdown") and "Rates rise again" in labels
+
+
+def test_the_same_month_gives_the_same_stories_early_and_late_in_the_year():
+    titles = ["Tariffs on Canada rise", "Canada answers the tariffs", "Tariffs on Canada stay", "A judge blocks the map",
+              "The map goes back to a judge", "Storm hits Florida", "Fed holds rates", "Farm bill stalls",
+              "Court hears a case", "Jobs report beats forecast", "Peace talks open"]
+    picks = year_review._month_picks(
+        [_lead(f"2026-{m}-{d:02d}", t) for m in ("03", "11") for d, t in enumerate(titles, 1)])
+    march, november = ([e.title for e in picks if e.date[5:7] == m] for m in ("03", "11"))
+    assert march == november and len(march) == 2
+    # One from each of the two stories that led more than a day.
+    assert "Canada" in march[0] and "map" in march[1]
+
+
 def test_the_news_says_when_its_record_began(year):
-    areas = {"2026-04-27": ["FOREIGN_POLICY"], "2026-04-28": ["TRADE", "FOREIGN_POLICY"], "2027-01-02": ["TRADE"]}
-    year.add_all([TimelineEntry(date=d, title=d, policy_areas=json.dumps(a), source_url=d) for d, a in areas.items()])
-    monitors = [NationalMonitor(slug=s, title=s.title()) for s in ("quiet", "busy", "old")]
+    year.add_all([_lead("2026-04-27", "One"), _lead("2026-08-01", "Two"), _lead("2027-01-02", "Three")])
+    year.commit()
+    boxes = _news(year_review.year_review(year, 2026))
+    assert "The record starts on April 27, 2026." in boxes["news-2"]["dek"]
+    assert "starts on" not in boxes["news-3"]["dek"]
+    # The next year's record was whole from its first day.
+    assert "starts on" not in _news(year_review.year_review(year, 2027))["news-1"]["dek"]
+
+
+def test_ongoing_stories_wait_for_a_year_they_were_followed_all_through(year):
+    monitors = [NationalMonitor(slug=s, title=s.title()) for s in ("quiet", "busy")]
     year.add_all(monitors)
     year.flush()
-    for monitor, days in zip(monitors, (["2026-05-01"], ["2026-05-01", "2026-07-04"], ["2025-05-01"])):
+    for monitor, days in zip(monitors, (["2026-11-01", "2027-01-05"], ["2026-11-01", "2027-01-02", "2027-01-05"])):
         year.add_all([MonitorUpdate(monitor_id=monitor.id, date=d, summary="s", source_url="u") for d in days])
     year.commit()
-    boxes = _boxes(year_review.year_review(year, 2026))
-    assert boxes["subjects"]["figure"]["value"] == 2
-    assert "since April 27, 2026" in boxes["subjects"]["dek"]
-    assert [(r["label"], r["note"], r["href"]) for r in boxes["subjects"]["rows"]] == [
-        ("Foreign policy", "2 days", None), ("Trade", "1 day", None)]
-    assert [(r["label"], r["note"]) for r in boxes["followed"]["rows"]] == [
-        ("Busy", "2 developments, the last on July 4, 2026"), ("Quiet", "1 development, the last on May 1, 2026")]
-    # The next year's record was whole from its first day.
-    assert "since" not in _boxes(year_review.year_review(year, 2027))["subjects"]["dek"]
+    assert "followed" not in _boxes(year_review.year_review(year, 2026))
+    assert [(r["label"], r["note"]) for r in _boxes(year_review.year_review(year, 2027))["followed"]["rows"]] == [
+        ("Busy", "2 developments, January 2, 2027 to January 5, 2027"),
+        ("Quiet", "1 development, on January 5, 2027")]
 
 
 def _document(doc_type, day, title):

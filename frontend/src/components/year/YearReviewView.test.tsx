@@ -33,7 +33,7 @@ const review: YearReview = {
           dek: "Measures cleared.",
           figure: { type: "stat", value: 7, text: "7", caption: "became law" },
           link: null,
-          rows: [1, 2, 3, 4, 5, 6, 7].map(row),
+          rows: [1, 2, 3, 4, 5, 6, 7, 10, 11, 12].map(row),
           more: "every new law",
         },
         {
