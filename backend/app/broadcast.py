@@ -30,7 +30,7 @@ Delivery to Bluesky is at most once per attempt and bounded:
 
 Timing. The kinds in SCHEDULED_KINDS — the spotlight, the Congress
 posts and the feature posts, whose words name their own date or none and
-stay true for days — go to
+stay true for days — and the year's post go to
 Bluesky inside the hours U.S. users are most active
 (app/data/bluesky_post_windows.json, measured by
 scripts/fetch_bluesky_activity.py). One written outside them is held, as a
@@ -112,6 +112,7 @@ KINDS: dict[str, str] = {
     "special": "A special election for a seat in Congress, when the FEC's election calendar lists it",
     "trend": "On the record: the official record behind a topic trending on Bluesky",
     "feature": "New pages and features on Civitas, once each",
+    "year": "The year in US politics, in figures, before it ends",
 }
 
 MAX_BSKY_ATTEMPTS = 3
@@ -131,7 +132,7 @@ RETRY_AFTER = timedelta(minutes=45)
 # Kinds whose Bluesky send waits for the posting window (module docstring).
 # Each names its own date or none at all, so its words are as true at the
 # window as when written; news kinds are never here.
-SCHEDULED_KINDS = frozenset({"spotlight", "congress_day", "congress_week", "congress_ahead", "feature"})
+SCHEDULED_KINDS = frozenset({"spotlight", "congress_day", "congress_week", "congress_ahead", "feature", "year"})
 # How long a held post whose window was missed stays sendable: a hold is
 # hours, so this is only reached by the pipeline process being down for
 # days, after which the post stays in the feed and isn't sent.
@@ -168,7 +169,7 @@ class Feed:
 FEEDS: dict[str, Feed] = {
     f.slug: f for f in (
         Feed("all", "Civitas Research", "Everything Civitas Research publishes.", tuple(KINDS)),
-        Feed("issues", "Civitas Research: Action Center", KINDS["issue"] + ".", ("issue",)),
+        Feed("issues", "Civitas Research: Action Center", KINDS["issue"] + ". " + KINDS["year"] + ".", ("issue", "year")),
         Feed("congress", "Civitas Research: Congress",
              "What Congress did on each session day that had business, each week, and what the coming week holds, "
              "from the official record; and each bill that passes both chambers, passes one on a recorded vote, "

@@ -90,32 +90,9 @@ def test_held_on_a_busier_day_than_usual(db_session, setup):
     assert _features(db_session) == []
 
 
-def _busy_fortnight(db):
-    """One post a day from October 2 to 15, then two on each of 16 and 17."""
-    for day in range(2, 16):
-        _other_post(db, _eastern(day, 14))
-    for day in (16, 17):
-        _other_post(db, _eastern(day, 9))
-        _other_post(db, _eastern(day, 11))
-
-
-def test_a_post_by_day_goes_out_however_busy(db_session, setup, freeze_utcnow, monkeypatch):
-    dated = {**_ENTRIES[1], "id": "year", "url": "/year", "date": "2026-10-16", "post_by": "2026-10-17"}
-    monkeypatch.setattr(whats_new, "entries", lambda: [_ENTRIES[0], dated])
-    _busy_fortnight(db_session)
-    assert whats_new.post_whats_new(db_session).startswith("held:")  # the 16th: a day to spare
-    freeze_utcnow(_eastern(17, 12))
-    assert whats_new.post_whats_new(db_session) == "posted year"  # ahead of the newer entry
-
-
-def test_a_post_by_day_still_waits_for_the_page(db_session, setup, freeze_utcnow, monkeypatch):
-    statuses, _, _ = setup
-    monkeypatch.setattr(whats_new, "entries", lambda: [{**_ENTRIES[0], "post_by": "2026-10-16"}])
-    statuses["/map"] = 404
-    assert whats_new.post_whats_new(db_session) == "no due entry has a page that loads"
-    statuses["/map"] = 200
-    freeze_utcnow(_eastern(16, 13))
-    assert whats_new.post_whats_new(db_session) == "posted new-map"
+def test_an_entry_whose_page_has_its_own_post_is_not_posted(db_session, setup, monkeypatch):
+    monkeypatch.setattr(whats_new, "entries", lambda: [{**_ENTRIES[0], "post": False}, _ENTRIES[1]])
+    assert whats_new.post_whats_new(db_session) == "posted older"
 
 
 def test_feature_posts_do_not_set_their_own_cap(db_session, setup):
@@ -176,9 +153,8 @@ def test_every_checked_in_entry_meets_the_shown_text_rules():
     dates = [date.fromisoformat(e["date"]) for e in entries]
     assert dates == sorted(dates, reverse=True), "newest first"
     for e in entries:
-        assert set(e) - {"post_by"} == {"id", "date", "title", "summary", "url"}, e["id"]
-        if "post_by" in e:
-            assert date.fromisoformat(e["date"]) <= date.fromisoformat(e["post_by"]), e["id"]
+        assert set(e) - {"post"} == {"id", "date", "title", "summary", "url"}, e["id"]
+        assert e.get("post", False) is False, e["id"]
         assert re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", e["id"]), e["id"]
         assert e["url"].startswith("/") and not e["url"].startswith("//"), e["id"]
         assert not e["title"].endswith("."), e["id"]
