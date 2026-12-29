@@ -13,7 +13,10 @@ links one workbook per office, and the Secretary's signed certificate
 ("15-sov-certificate.pdf" in 2024, "19-sov-certificate.pdf" in 2026), whose
 "this 13 day of December, 2024" is the certification date read here. The
 2026 certificate is a scan with that line in the image only, so its count is
-returned undated.
+returned undated, once its text says it certifies this election ("hereby
+certify ... the November 3, 2026, General Election"). A certificate whose
+text holds neither, or whose date comes before the election, is not this
+election's certificate, and is alerted.
 
 Each workbook is one sheet of county rows under each contest's candidate
 names (several lines in one cell, "*" marking the incumbent) and their
@@ -67,6 +70,14 @@ def page_slugs(election_day: date) -> tuple[str, ...]:
     tail = f"{election_day.day}-{election_day.year}"
     months = dict.fromkeys((election_day.strftime("%B").lower(), election_day.strftime("%b").lower()))
     return tuple(f"general-election-{month}-{tail}" for month in months)
+
+
+def certifies(certificate_text: str, election_day: date) -> bool:
+    """Whether the certificate's text certifies `election_day`'s election:
+    "hereby certify" and the election's date, "November 3, 2026"."""
+    text = " ".join(certificate_text.split())
+    named = rf"{election_day.strftime('%B')}\s+{election_day.day},?\s+{election_day.year}"
+    return bool(re.search(r"hereby\s+certify", text, re.I) and re.search(named, text, re.I))
 
 
 def certified_on(certificate_text: str) -> date | None:
@@ -148,13 +159,19 @@ async def fetch_certified_general(client: httpx.AsyncClient, election_day: date,
         cert = await _get(client, urljoin(page_url, certificate.group(1)))
         cert.raise_for_status()
         with pdfplumber.open(io.BytesIO(cert.content)) as pdf:
-            on = certified_on(" ".join(p.extract_text() or "" for p in pdf.pages))
+            text = " ".join(p.extract_text() or "" for p in pdf.pages)
     except (httpx.HTTPError, ValueError) as exc:
         raise FeedUnreadable(f"{state} Statement of Vote certificate could not be read") from exc
+    on = certified_on(text)
+    if on is not None and on <= election_day:
+        raise FeedUnreadable(f"{state} Statement of Vote certificate is dated {on}, not after the election")
     if on is None:
         # The 2026 certificate is a scan whose text layer leaves out the
-        # signed date line. The count is certified all the same: it is
-        # stored undated, and dated by its first read (certified.py).
+        # signed date line. Its count is stored undated, and dated by its
+        # first read (certified.py), once the text certifies this election.
+        if not certifies(text, election_day):
+            raise FeedUnreadable(f"{state} Statement of Vote certificate neither states a date nor certifies "
+                                 "this election in its text")
         logger.warning("%s Statement of Vote certificate states no date in its text", state)
     contests = []
     for href in dict.fromkeys(re.findall(r'href="([^"]*\.xlsx)"', page.text)):

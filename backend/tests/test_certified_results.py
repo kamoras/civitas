@@ -299,6 +299,14 @@ class TestNewJerseyReader:
         assert twelfth.total_votes == 321_660
 
 
+# The text layer of California's 2026 certificate (19-sov-certificate.pdf):
+# the signed date line is in the scanned image only.
+CA_2026_CERTIFICATE_TEXT = (
+    "Certificate of the Secretary of State I, Shirley N. Weber, Ph.D., Secretary of State of the State of "
+    "California, hereby certify: That the following is a full, true, and correct statement of the result of "
+    "the official canvass of the returns of the November 3, 2026, General Election.")
+
+
 class TestCaliforniaReader:
     def test_reads_the_2024_statement_of_vote_and_its_certificate(self):
         from app.pipeline.fetch.state_candidates_ca_sov import certified_on, workbook_contests
@@ -310,6 +318,15 @@ class TestCaliforniaReader:
         senate = workbook_contests(sov["senate_full_term"], "S", False)
         assert senate[0].candidates[0] == ("Adam B. Schiff", "D", 9_036_252) and not senate[0].is_special
         assert certified_on(sov["certificate"]) == date(2024, 12, 13)
+
+    def test_an_undated_certificate_counts_only_when_it_certifies_this_election(self):
+        from app.pipeline.fetch.state_candidates_ca_sov import certifies
+
+        assert certifies(CA_2026_CERTIFICATE_TEXT, date(2026, 11, 3))
+        assert not certifies(CA_2026_CERTIFICATE_TEXT, date(2028, 11, 7))  # another election's
+        assert not certifies("", date(2026, 11, 3))
+        # Naming the election without certifying it is not enough.
+        assert not certifies("Statement of Vote, November 3, 2026, General Election", date(2026, 11, 3))
 
     def test_the_page_is_looked_for_under_both_spellings_of_the_month(self):
         from app.pipeline.fetch.state_candidates_ca_sov import page_slugs
@@ -506,11 +523,14 @@ class TestFetchPaths:
     async def test_california_2026_page_names(self, monkeypatch, freeze_utcnow):
         """The 2026 Statement of Vote's page and file names, as linked from
         its page on 2026-12-28. Only the names were read from it, so the
-        rows and the certificate are the 2024 fixture's."""
+        rows are the 2024 fixture's."""
         from app.pipeline.fetch import state_candidates_ca_sov as ca
+        from app.pipeline.fetch.election_results import FeedUnreadable
 
         sov = _fixture("ca_2024_general_sov.json")
-        _fake_pdf(monkeypatch, ca, [_Page(sov["certificate"])])
+        # The 2026 certificate's text layer, which stops short of the signed
+        # date: the count is still the certified one, undated.
+        _fake_pdf(monkeypatch, ca, [_Page(CA_2026_CERTIFICATE_TEXT)])
         monkeypatch.setattr(ca, "xlsx_sheet_rows", lambda content: {"43-us-rep.xlsx": sov["house"]}[content.decode()])
         base = "https://elections.cdn.sos.ca.gov/statewide-elections/2026-general/sov/"
         page = "".join(f'<a href="{base}{name}">' for name in (
@@ -523,16 +543,15 @@ class TestFetchPaths:
             count = await ca.fetch_certified_general(c, date(2026, 11, 3), "CA", {})
         assert [(c.office, c.district) for c in count.contests] == [("H", 1), ("H", 2)]
         assert count.page_url.endswith("/general-election-november-3-2026/statement-vote")
+        assert count.certified_on is None
 
-        # The 2026 certificate's text layer, which stops short of the signed
-        # date: the count is still the certified one, undated.
-        _fake_pdf(monkeypatch, ca, [_Page("Certificate of the Secretary of State I, Shirley N. Weber, Ph.D., Secretary "
-                                          "of State of the State of California, hereby certify: That the following is "
-                                          "a full, true, and correct statement of the result of the official canvass "
-                                          "of the returns of the November 3, 2026, General Election.")])
-        async with _client(routes) as c:
-            count = await ca.fetch_certified_general(c, date(2026, 11, 3), "CA", {})
-        assert count.certified_on is None and len(count.contests) == 2
+        # A certificate with no text, or one dated before this election (the
+        # 2024 general's), is not this election's certificate.
+        for text in ("", sov["certificate"]):
+            _fake_pdf(monkeypatch, ca, [_Page(text)])
+            async with _client(routes) as c:
+                with pytest.raises(FeedUnreadable):
+                    await ca.fetch_certified_general(c, date(2026, 11, 3), "CA", {})
 
     async def test_vermont(self):
         from app.pipeline.fetch import state_candidates_vt as vt
