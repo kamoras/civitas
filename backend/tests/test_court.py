@@ -117,7 +117,7 @@ def test_lineups_count_each_split_by_term_lopsided_first(db_session):
                                  "context": "33% of the term's 3", "href": None}
     assert [m["id"] for m in c["lineups"]["terms"][0]["marks"]] == ["2023-5-0"]
     assert c["record"] == {"cases": 4, "unanimous": 2, "oneVote": 1, "unanimousPct": 50, "oneVotePct": 25, "terms": [2023, 2024],
-                           "awaitingVotes": 0}
+                           "awaitingVotes": 0, "partialTerms": []}
 
 
 def test_a_new_term_with_no_decisions_says_so(db_session, freeze_utcnow):
@@ -133,7 +133,7 @@ def test_nothing_stored_is_empty_never_a_made_up_figure(db_session):
     c = court_service.court(db_session)
     assert c["justices"] == [] and c["median"] == [] and c["mqTerm"] is None
     assert c["record"] == {"cases": 0, "unanimous": 0, "oneVote": 0, "unanimousPct": None, "oneVotePct": None, "terms": [],
-                           "awaitingVotes": 0}
+                           "awaitingVotes": 0, "partialTerms": []}
     assert c["decisions"]["decisions"] == [] and c["agreement"] == []
 
 
@@ -185,6 +185,25 @@ def test_a_decision_with_no_votes_entered_is_listed_but_in_no_count(db_session):
     [term] = c["lineups"]["terms"]
     assert term["cases"] == 1 and term["awaitingVotes"] == 1
     assert court_service.decisions(db_session, term="2024")["total"] == 0
+
+
+def test_a_term_with_more_cases_awaiting_votes_than_recorded_is_in_no_share(db_session):
+    """Oyez had votes for 13 of the 2024 term's cases on 2026-12-28, and the
+    unanimous share counted them as if they were the term."""
+    _seat(db_session)
+    _case(db_session, "scotus-2023-1", 2023, "2024-06-01", ALL[2:], ALL[:2])
+    before = court_service.court(db_session)
+    _case(db_session, "scotus-2024-1", 2024, "2025-06-01", ALL)
+    _opinion(db_session, "scotus-2024-2", "2025-06-02")
+    # As many recorded as not: still counted, and the page says one is missing.
+    c = court_service.court(db_session)
+    assert c["record"]["terms"] == [2023, 2024] and c["record"]["awaitingVotes"] == 1
+    assert c["record"]["partialTerms"] == []
+    _opinion(db_session, "scotus-2024-3", "2025-06-03")
+    c = court_service.court(db_session)
+    assert c["record"] == {**before["record"], "partialTerms": [{"term": 2024, "cases": 1, "awaitingVotes": 2}]}
+    assert c["agreement"] == before["agreement"] and c["lineups"] == before["lineups"]
+    assert c["decisions"]["total"] == 4  # every case is still listed
 
 
 def test_a_term_the_database_covers_has_nothing_awaiting_votes(db_session):

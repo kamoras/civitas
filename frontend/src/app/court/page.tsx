@@ -10,7 +10,13 @@ import AgreementHeatmap from "@/components/court/AgreementHeatmap";
 import CourtLine from "@/components/court/CourtLine";
 import DecisionLineups from "@/components/court/DecisionLineups";
 import RecentDecisions from "@/components/court/RecentDecisions";
-import { courtLead, currentTermLine, COURT_HREF, COURT_SOURCES } from "@/lib/court";
+import {
+  courtLead,
+  currentTermLine,
+  partialTermsLine,
+  COURT_HREF,
+  COURT_SOURCES,
+} from "@/lib/court";
 import { SHARE_SECTION_ATTR } from "@/lib/shareImage";
 import { absoluteUrl, pageMetadata } from "@/lib/site";
 import { fetchRecord } from "@/lib/ssrPayload";
@@ -69,6 +75,7 @@ export default async function CourtPage({ searchParams }: { searchParams: Promis
       : court.decisions;
   if (!decisions) throw new Error("Court: the decisions could not be read");
   const lead = courtLead(court);
+  const leftOut = partialTermsLine(court);
 
   return (
     <ShareSubjectProvider
@@ -113,6 +120,7 @@ export default async function CourtPage({ searchParams }: { searchParams: Promis
                   <div className="flex flex-col gap-1">
                     <p className={`${TYPE.boxTitle} max-w-prose`}>{lead.headline}</p>
                     <p className="max-w-prose text-body leading-relaxed text-ink">{lead.detail}</p>
+                    {leftOut && <p className="max-w-prose text-small text-ink-lo">{leftOut}</p>}
                   </div>
                 </div>
               ) : (
@@ -176,7 +184,8 @@ export default async function CourtPage({ searchParams }: { searchParams: Promis
                         no justice dissented; a case a justice sat out counts the justices who voted
                         (8&ndash;0). Oyez can enter a case&apos;s votes months after the decision:
                         until then the case is listed here without them, and no count or share
-                        includes it.
+                        includes it. A term with more cases waiting than entered is left out of
+                        every count and share.
                       </p>
                     ),
                   }}

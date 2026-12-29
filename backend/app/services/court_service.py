@@ -222,6 +222,17 @@ def justice_cases(db: Session, justice_id: str, page: int = 1, per_page: int = 2
     return {"total": len(rows), "page": page, "perPage": per_page, "terms": terms, "cases": out}
 
 
+def _partial_terms(cases: dict[str, dict], awaiting: Counter) -> list[dict]:
+    """The terms with more decided cases awaiting votes than recorded. The
+    cases a source enters first are no sample of a term, so a share of so
+    few describes the source, not the Court: on 2026-12-28 Oyez had votes for
+    13 of the 2024 term's cases. Such a term is in no count, share or
+    agreement rate, and the page says so; its cases are still listed."""
+    recorded = Counter(c["term"] for c in cases.values())
+    return [{"term": int(t), "cases": recorded[t], "awaitingVotes": n}
+            for t, n in sorted(awaiting.items()) if n > recorded[t] > 0]
+
+
 def _agreement(sitting: list[str], cases: dict[str, dict]) -> list[dict]:
     """Every pair of sitting justices: the cases both decided, and how many
     of them they decided the same way (justice_analyzer's measure)."""
@@ -297,10 +308,15 @@ def court(db: Session, recent: int = 10) -> dict:
     all_votes = db.query(JusticeVote).all()
     cases = _cases(all_votes)
     awaiting = Counter(c["term"] for c in _awaiting_votes(db, set(cases)))
+    now = current_term()
+    decided_now = sum(1 for c in cases.values() if c["term"] == str(now)) + awaiting[str(now)]
+    partial = _partial_terms(cases, awaiting)
+    left_out = {str(p["term"]) for p in partial}
+    cases = {k: c for k, c in cases.items() if c["term"] not in left_out}
+    awaiting = Counter({t: n for t, n in awaiting.items() if t not in left_out})
     terms = sorted({int(c["term"]) for c in cases.values() if c["term"].isdigit()})
     unanimous = sum(1 for c in cases.values() if c["unanimous"])
     one_vote = sum(1 for c in cases.values() if c["majorityVotes"] - c["minorityVotes"] == 1)
-    now = current_term()
     return {
         "justices": rows,
         "mqTerm": mq_term,
@@ -312,9 +328,10 @@ def court(db: Session, recent: int = 10) -> dict:
             "terms": terms,
             # Decided, but in none of the counts here: no votes recorded yet.
             "awaitingVotes": awaiting.total(),
+            # Terms left out of everything counted here (_partial_terms).
+            "partialTerms": partial,
         },
-        "currentTerm": {"term": now,
-                        "decided": sum(1 for c in cases.values() if c["term"] == str(now)) + awaiting[str(now)]},
+        "currentTerm": {"term": now, "decided": decided_now},
         "agreement": _agreement(sitting, cases),
         "lineups": _lineups(cases, awaiting),
         "decisions": decisions(db, 1, recent),

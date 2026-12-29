@@ -18,6 +18,22 @@ export function awaitingVotesLine(court: Pick<Court, "lineups">): string | null 
   } counted: no source has entered ${n === 1 ? "its" : "their"} votes yet.`;
 }
 
+/** The terms every count leaves out, one sentence each: "The 2024 term is
+ *  left out: 13 of its decided cases have votes on record and 43 don't
+ *  yet." Null when none is. */
+export function partialTermsLine(court: Pick<Court, "record">): string | null {
+  const partial = court.record.partialTerms ?? [];
+  if (partial.length === 0) return null;
+  return partial
+    .map(
+      (p) =>
+        `The ${p.term} term is left out: ${p.cases} of its decided cases ${
+          p.cases === 1 ? "has" : "have"
+        } votes on record and ${p.awaitingVotes} don't yet.`
+    )
+    .join(" ");
+}
+
 /** The terms a record covers, in words: "the 2025 term", "the 2023 to 2025
  *  terms" (consecutive), "the 2022 and 2025 terms", "the 2021, 2023 and
  *  2025 terms". Never "the last four terms": a window can include a term

@@ -110,6 +110,9 @@ export interface Court {
     /** Cases decided but in none of these counts, their votes not entered
      *  by any source yet; absent from an older API. */
     awaitingVotes?: number;
+    /** Terms with more decided cases awaiting votes than recorded: in no
+     *  count, share or agreement rate, and not in `lineups`. */
+    partialTerms?: { term: number; cases: number; awaitingVotes: number }[];
   };
   /** The term in session by the calendar, and how many of its cases are
    *  decided, votes entered or not (0 early in a term). */
