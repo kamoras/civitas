@@ -17,15 +17,12 @@ When (post_year, hourly from the scheduler):
   - once a year, whatever posted it: any earlier post linking the page
     counts, so the announcement that carried the first one is not repeated.
 
-  - for 2026, not before HELD_UNTIL: the White House announced 65 signings an
-    hour before the post was due, and Congress.gov didn't list them yet.
-
 The busy-day rule of feature posts (app/whats_new.py) doesn't hold it: it is
 one post a year, and a day later it would be about last year.
 """
 
 import logging
-from datetime import date, datetime
+from datetime import date
 
 from sqlalchemy.orm import Session
 
@@ -41,10 +38,6 @@ logger = logging.getLogger(__name__)
 
 KIND = "year"
 
-# The first moment (UTC) a year's post may go out, where the usual evening is
-# too early for its figures to be complete (module docstring).
-HELD_UNTIL = {2026: datetime(2026, 12, 31, 22)}  # 5 PM Eastern
-
 
 def post_text(review: dict) -> str:
     return f"{review['title']}. {review['status']} {review['sentence']}"
@@ -57,8 +50,6 @@ def post_year(db: Session) -> str:
     year = today.year
     if now.date() < date(year, 12, 31):
         return "not due"
-    if now < HELD_UNTIL.get(year, now):
-        return f"held until {HELD_UNTIL[year]:%Y-%m-%d %H:%M} UTC"
     if not broadcast.in_window(now):
         return "outside the posting window"
     url = f"{broadcast.SITE_URL}/year/{year}"
