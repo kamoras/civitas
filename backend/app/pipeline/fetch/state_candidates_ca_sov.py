@@ -72,6 +72,13 @@ def page_slugs(election_day: date) -> tuple[str, ...]:
     return tuple(f"general-election-{month}-{tail}" for month in months)
 
 
+def read_certificate(pdf) -> str:
+    """The certificate's text. A scanned certificate's text layer can stack
+    several copies of each letter, each a little apart and in another size,
+    which pdfplumber reads as "CCCeeerrr..."; one copy of each is kept."""
+    return " ".join(p.dedupe_chars(extra_attrs=()).extract_text() or "" for p in pdf.pages)
+
+
 def certifies(certificate_text: str, election_day: date) -> bool:
     """Whether the certificate's text certifies `election_day`'s election:
     "hereby certify" and the election's date, "November 3, 2026"."""
@@ -159,7 +166,7 @@ async def fetch_certified_general(client: httpx.AsyncClient, election_day: date,
         cert = await _get(client, urljoin(page_url, certificate.group(1)))
         cert.raise_for_status()
         with pdfplumber.open(io.BytesIO(cert.content)) as pdf:
-            text = " ".join(p.extract_text() or "" for p in pdf.pages)
+            text = read_certificate(pdf)
     except (httpx.HTTPError, ValueError) as exc:
         raise FeedUnreadable(f"{state} Statement of Vote certificate could not be read") from exc
     on = certified_on(text)

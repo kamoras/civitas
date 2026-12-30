@@ -3,7 +3,9 @@ certified count's storage and announcement, and the sworn-in floor
 (live_results/certified.py)."""
 
 import asyncio
+import io
 import json
+import re
 from datetime import date, datetime
 
 import pytest
@@ -307,6 +309,34 @@ CA_2026_CERTIFICATE_TEXT = (
     "the official canvass of the returns of the November 3, 2026, General Election.")
 
 
+
+def _stacked_pdf(text: str, width: int = 60) -> bytes:
+    """A one-page PDF that writes `text` three times over itself, each copy
+    nudged a little and one in another size, as the 2026 certificate's
+    scanned text layer does."""
+    assert not set("()\\") & set(text)
+    lines = re.findall(rf".{{1,{width}}}(?:\s|$)", text)
+    ops = "".join(f"BT /F1 {size} Tf {72 + dx} {700 - 16 * i} Td ({line.strip()}) Tj ET\n"
+                  for i, line in enumerate(lines) for size, dx in ((12, 0), (12.01, 0.5), (12, 1)))
+    stream = ops.encode()
+    objects = [b"<< /Type /Catalog /Pages 2 0 R >>",
+               b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+               b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+               b"/Resources << /Font << /F1 5 0 R >> >> >>",
+               b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"endstream",
+               b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    out, offsets = io.BytesIO(), []
+    out.write(b"%PDF-1.4\n")
+    for n, body in enumerate(objects, 1):
+        offsets.append(out.tell())
+        out.write(b"%d 0 obj\n" % n + body + b"\nendobj\n")
+    xref = out.tell()
+    out.write(b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1))
+    out.write(b"".join(b"%010d 00000 n \n" % o for o in offsets))
+    out.write(b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, xref))
+    return out.getvalue()
+
+
 class TestCaliforniaReader:
     def test_reads_the_2024_statement_of_vote_and_its_certificate(self):
         from app.pipeline.fetch.state_candidates_ca_sov import certified_on, workbook_contests
@@ -318,6 +348,18 @@ class TestCaliforniaReader:
         senate = workbook_contests(sov["senate_full_term"], "S", False)
         assert senate[0].candidates[0] == ("Adam B. Schiff", "D", 9_036_252) and not senate[0].is_special
         assert certified_on(sov["certificate"]) == date(2024, 12, 13)
+
+    def test_reads_one_copy_of_each_letter_from_a_stacked_text_layer(self):
+        import pdfplumber
+
+        from app.pipeline.fetch.state_candidates_ca_sov import certifies, read_certificate
+
+        with pdfplumber.open(io.BytesIO(_stacked_pdf(CA_2026_CERTIFICATE_TEXT))) as pdf:
+            raw = " ".join(p.extract_text() or "" for p in pdf.pages)
+            text = read_certificate(pdf)
+        assert "CCCeeerrr" in raw and not certifies(raw, date(2026, 11, 3))
+        assert " ".join(text.split()) == CA_2026_CERTIFICATE_TEXT
+        assert certifies(text, date(2026, 11, 3))
 
     def test_an_undated_certificate_counts_only_when_it_certifies_this_election(self):
         from app.pipeline.fetch.state_candidates_ca_sov import certifies
@@ -408,6 +450,9 @@ def _client(routes: dict):
 class _Page:
     def __init__(self, text="", words=None):
         self._text, self._words = text, words or []
+
+    def dedupe_chars(self, **_kw):
+        return self
 
     def extract_text(self):
         return self._text
@@ -528,15 +573,16 @@ class TestFetchPaths:
         from app.pipeline.fetch.election_results import FeedUnreadable
 
         sov = _fixture("ca_2024_general_sov.json")
-        # The 2026 certificate's text layer, which stops short of the signed
-        # date: the count is still the certified one, undated.
-        _fake_pdf(monkeypatch, ca, [_Page(CA_2026_CERTIFICATE_TEXT)])
+        # The 2026 certificate's text layer, stacked like the scan's, which
+        # stops short of the signed date: the count is still the certified
+        # one, undated.
         monkeypatch.setattr(ca, "xlsx_sheet_rows", lambda content: {"43-us-rep.xlsx": sov["house"]}[content.decode()])
         base = "https://elections.cdn.sos.ca.gov/statewide-elections/2026-general/sov/"
         page = "".join(f'<a href="{base}{name}">' for name in (
             "csv-voter-nominated.xlsx", "06-sov-summary.xlsx", "19-sov-certificate.pdf", "20-gov.xlsx",
             "43-us-rep.xlsx", "55-state-senator.xlsx"))
-        routes = {"general-election-november-3-2026": (200, page), "certificate.pdf": (200, b"%PDF"),
+        routes = {"general-election-november-3-2026": (200, page),
+                  "certificate.pdf": (200, _stacked_pdf(CA_2026_CERTIFICATE_TEXT)),
                   "43-us-rep.xlsx": (200, b"43-us-rep.xlsx")}
         freeze_utcnow(datetime(2026, 12, 28, 17))
         async with _client(routes) as c:
