@@ -13,7 +13,7 @@ _URL = "https://civitas-research.org/year/{}"
 
 
 def _review(year):
-    return {"title": f"US politics in {year}", "status": f"The year so far, through December 30, {year}.",
+    return {"title": f"US politics in {year}", "status": f"The year so far, through December 15, {year}.",
             "sentence": "Congress took 1,723 record votes and 1,100 bills became law. The president signed 173 "
                         "executive orders. The Supreme Court issued 174 opinions."}
 
@@ -40,11 +40,11 @@ def at(monkeypatch, freeze_utcnow):
 
 
 @pytest.mark.parametrize("year", [2026, 2031])
-def test_posts_once_a_year_on_the_evening_of_december_30(db_session, setup, at, year):
+def test_posts_once_a_year_on_the_evening_of_december_15(db_session, setup, at, year):
     _, _, sent = setup
-    at(year, 12, 30, 23, 30)
+    at(year, 12, 15, 23, 30)
     assert year_post.post_year(db_session) == "not due"
-    at(year, 12, 31, 0, 12)
+    at(year, 12, 16, 0, 12)
     assert year_post.post_year(db_session) == f"posted {year}"
     assert year_post.post_year(db_session) == "already posted"
     text = year_post.post_text(_review(year))
@@ -63,13 +63,13 @@ def test_waits_for_the_window_and_stops_with_the_year(db_session, setup, at):
     assert year_post.post_year(db_session) == "not due"
 
 
-def test_waits_for_the_page_and_says_so_on_the_last_day(db_session, setup, at):
+def test_waits_for_the_page_and_says_so_from_the_next_day(db_session, setup, at):
     shown, alerts, sent = setup
     shown["page"] = False
-    at(2026, 12, 31, 0, 12)
+    at(2026, 12, 16, 0, 12)
     assert year_post.post_year(db_session).startswith("held:")
     assert alerts == []
-    at(2026, 12, 31, 16)
+    at(2026, 12, 16, 16)
     assert year_post.post_year(db_session).startswith("held:")
     assert (alerts, sent) == (["year-post:2026"], [])
     shown["page"] = True

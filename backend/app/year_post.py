@@ -6,13 +6,14 @@ records), the link is that page, and its card is the page's own picture. No
 model writes any of it.
 
 When (post_year, hourly from the scheduler):
-  - from December 31 in UTC, which is the evening of December 30 Eastern,
-    until the year is out Eastern: before the year ends, as a year's
-    look back is read, and after the nightly run of December 30;
+  - from December 16 in UTC, which is the evening of December 15 Eastern,
+    until the year is out Eastern: mid-December is when a year's look back is
+    read, and any day leaves out what comes after it, so the post says through
+    which day it counts and the page goes on counting;
   - inside a posting window (app/data/bluesky_post_windows.json);
   - once the page shows the very figures the post gives
     (congress_bluesky.page_shows), and never when it can't be read: the next
-    hour tries again, and through the last day an ops alert says it is
+    hour tries again, and from the next day an ops alert says it is
     waiting;
   - once a year, whatever posted it: any earlier post linking the page
     counts, so the announcement that carried the first one is not repeated.
@@ -37,6 +38,8 @@ from app.time_utils import utcnow
 logger = logging.getLogger(__name__)
 
 KIND = "year"
+# The day of December whose evening, Eastern, the post is due.
+POST_DAY = 15
 
 
 def post_text(review: dict) -> str:
@@ -48,7 +51,7 @@ def post_year(db: Session) -> str:
     it did, for the log."""
     now, today = utcnow(), eastern_today()
     year = today.year
-    if now.date() < date(year, 12, 31):
+    if now.date() <= date(year, 12, POST_DAY):
         return "not due"
     if not broadcast.in_window(now):
         return "outside the posting window"
@@ -59,11 +62,11 @@ def post_year(db: Session) -> str:
     if review is None:
         return f"no record of {year}"
     if not page_shows(url, f"{review['status']} {review['sentence']}"):
-        if today == date(year, 12, 31):
+        if today > date(year, 12, POST_DAY):
             send_ops_alert(
                 f"The post for {year} is waiting for its page",
                 f"{url} can't be read, or doesn't show the stored figures yet. The post is tried again every hour "
-                "until midnight Eastern, when the year is over and it is dropped.",
+                "until the year is over Eastern, when it is dropped.",
                 dedupe_key=f"year-post:{year}",
             )
         return f"held: {url} doesn't show the year's figures yet"
