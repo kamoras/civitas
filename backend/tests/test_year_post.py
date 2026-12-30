@@ -29,6 +29,14 @@ def setup(monkeypatch, bluesky_configured, link_cards):
     return shown, alerts, bluesky_configured
 
 
+@pytest.fixture(autouse=True)
+def no_hold(monkeypatch):
+    """The usual schedule; one year's hold has its own test."""
+    held = dict(year_post.HELD_UNTIL)
+    monkeypatch.setattr(year_post, "HELD_UNTIL", {})
+    return held
+
+
 @pytest.fixture
 def at(monkeypatch, freeze_utcnow):
     """Sets the clock, in UTC (Eastern is five hours behind in December)."""
@@ -82,3 +90,16 @@ def test_an_earlier_post_of_the_page_counts(db_session, setup, at):
     db_session.commit()
     at(2026, 12, 31, 1)
     assert year_post.post_year(db_session) == "already posted"
+
+
+def test_2026_waits_for_its_last_signings(db_session, setup, at, no_hold, monkeypatch):
+    monkeypatch.setattr(year_post, "HELD_UNTIL", no_hold)
+    at(2026, 12, 31, 0, 35)
+    assert year_post.post_year(db_session) == "held until 2026-12-31 22:00 UTC"
+    at(2026, 12, 31, 21, 35)
+    assert year_post.post_year(db_session).startswith("held until")
+    assert setup[2] == []
+    at(2026, 12, 31, 22, 35)
+    assert year_post.post_year(db_session) == "posted 2026"
+    at(2027, 12, 31, 0, 35)
+    assert year_post.post_year(db_session) == "posted 2027"
