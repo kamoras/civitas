@@ -1,7 +1,7 @@
 """Bill milestone posts: which floor-log lines are milestones, which are
 posted, their words, when they may post, and the White House statements."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -197,7 +197,7 @@ def test_a_statement_gives_its_date():
     signed = white_house_bills.parse_statement(_statement(
         "2026-11-23T23:39:52+00:00", "On Monday, November 23, 2026, the President signed into law: H.R. 1550"))
     assert signed == {"published": datetime(2026, 11, 23, 23, 39, 52, tzinfo=signed["published"].tzinfo),
-                      "date": date(2026, 11, 23)}
+                      "date": date(2026, 11, 23), "signed": [], "vetoed": [], "veto_messages": {}}
     # A veto message states no date up front: the day it was published, Eastern.
     veto = white_house_bills.parse_statement(_statement(
         "2026-12-17T04:58:36+00:00", "TO THE HOUSE OF REPRESENTATIVES: I am returning herewith without my "
@@ -214,19 +214,22 @@ def test_a_statement_gives_its_date():
 
 
 def _signed(**kw):
-    return {"url": "https://www.whitehouse.gov/briefings-statements/2026/11/x/", "action": "signed",
-            "bills": ["HR.1550", "HR.4930", "HR.8552"], "published": datetime(2026, 11, 23, 23, 39),
-            "date": date(2026, 11, 23), **kw}
+    bills = kw.pop("bills", ["HR.1550", "HR.4930", "HR.8552"])
+    action = kw.pop("action", "signed")
+    return {"url": "https://www.whitehouse.gov/briefings-statements/2026/11/x/", "action": action,
+            "bills": bills, "signed": bills if action == "signed" else [],
+            "vetoed": bills if action == "vetoed" else [], "veto_messages": {},
+            "published": datetime(2026, 11, 23, 23, 39), "date": date(2026, 11, 23), **kw}
 
 
 def test_a_signing_is_posted_once(db_session, freeze_utcnow, link_cards):
     freeze_utcnow(datetime(2026, 11, 24, 0, 0))
-    assert bm.post_statement(db_session, _signed()) == "bill-signed:119:HR.1550,HR.4930,HR.8552"
+    assert bm.post_statement(db_session, _signed()) == ["bill-signed:119:HR.1550,HR.4930,HR.8552"]
     [post] = _posts(db_session)
     assert post.text == "The President signed H.R. 1550, H.R. 4930 and H.R. 8552 into law on November 23."
     assert post.url.endswith("/congress")
     assert post.source_url == _signed()["url"]
-    assert bm.post_statement(db_session, _signed()) is None
+    assert bm.post_statement(db_session, _signed()) == []
 
 
 def test_a_veto_names_the_chamber_it_goes_back_to(db_session, freeze_utcnow, link_cards):
@@ -237,13 +240,120 @@ def test_a_veto_names_the_chamber_it_goes_back_to(db_session, freeze_utcnow, lin
     [post] = _posts(db_session)
     assert post.text == "The President vetoed H.R. 185 on December 16. It goes back to the House."
     assert post.url.endswith("/congress/bills/HR.185")
+    assert post.source_url == "https://www.whitehouse.gov/briefings-statements/2026/12/v/"
 
 
 def test_an_old_statement_is_never_posted(db_session, freeze_utcnow, link_cards):
     # The first read of the listing holds weeks of statements: none is news.
     freeze_utcnow(datetime(2026, 11, 26, 0, 0))
-    assert bm.post_statement(db_session, _signed()) is None
+    assert bm.post_statement(db_session, _signed()) == []
     assert _posts(db_session) == []
+
+
+# The two batch statements of 2026-12-30, saved that day and trimmed to the
+# publication time, the article and its Related links.
+WH = Path(__file__).parent / "fixtures" / "white_house"
+_BATCH_103 = "president-trump-signed-103-congressional-bills-into-law-and-issued-3-vetoes"
+_BATCH_65 = "president-trump-signed-65-congressional-bills-into-law"
+
+
+def _listed() -> dict:
+    """Each statement's listing entry, from the Related links: a statement
+    page's Related list is the listing's shape, each page linking the other."""
+    entries = [e for slug in (_BATCH_103, _BATCH_65)
+               for e in white_house_bills.parse_listing((WH / f"{slug}.html").read_text())]
+    return {e["url"].rsplit("/", 2)[-2]: e for e in entries}
+
+
+def _batch(slug: str) -> dict:
+    page = (WH / f"{slug}.html").read_text()
+    entry = _listed()[slug]
+    return white_house_bills.statement_from(entry, white_house_bills.parse_statement(page, entry["action"]))
+
+
+def test_a_batch_title_counts_its_bills():
+    # The batch titles by their counts, the older ones by their citations.
+    by_url = _listed()
+    assert by_url[_BATCH_103]["action"] == "batch"
+    assert by_url[_BATCH_103]["counts"] == {"signed": 103, "vetoed": 3}
+    assert by_url[_BATCH_65]["counts"] == {"signed": 65, "vetoed": 0}
+    old = by_url["congressional-bills-h-r-2302-h-r-2400-h-r-5254-h-r-7834-and-h-r-8454-signed-into-law"]
+    assert (old["action"], old["bills"]) == ("signed", ["HR.2302", "HR.2400", "HR.5254", "HR.7834", "HR.8454"])
+
+
+def test_a_batch_statement_lists_its_bills():
+    big, small = _batch(_BATCH_103), _batch(_BATCH_65)
+    assert len(big["signed"]) == 103 and len(small["signed"]) == 65
+    assert big["signed"][:3] == ["HJRES.210", "HJRES.213", "HR.152"] and big["signed"][-1] == "S.6019"
+    assert big["vetoed"] == ["HR.5682", "S.296", "S.5848"] and small["vetoed"] == []
+    assert big["veto_messages"]["S.296"] == "https://whitehouse.gov/wp-content/uploads/2026/12/2026_S.296Veto.pdf"
+    # "The President signed into law:" states no date: the day it was
+    # published, Eastern (20:26 UTC is 15:26 on December 30).
+    assert big["published"] == datetime(2026, 12, 30, 20, 26, 20) and big["date"] == date(2026, 12, 30)
+    assert not set(big["signed"]) & set(small["signed"])
+
+
+def test_a_batch_that_lists_other_than_its_title_counts_is_skipped():
+    page = (WH / f"{_BATCH_65}.html").read_text()
+    entry = {"url": "u", "title": "t", "bills": [], "action": "batch", "counts": {"signed": 66, "vetoed": 0}}
+    assert white_house_bills.statement_from(entry, white_house_bills.parse_statement(page, "batch")) is None
+
+
+def test_a_batch_is_one_post_and_each_veto_its_own(db_session, freeze_utcnow, link_cards):
+    freeze_utcnow(datetime(2026, 12, 30, 23, 0))
+    keys = bm.post_statement(db_session, _batch(_BATCH_103)) + bm.post_statement(db_session, _batch(_BATCH_65))
+    assert len(keys) == 5
+    assert [(p.title, p.text) for p in _posts(db_session)] == [
+        ("103 bills signed into law", "The President signed 103 bills into law on December 30."),
+        ("H.R. 5682 vetoed", "The President vetoed H.R. 5682 on December 30. It goes back to the House."),
+        ("S. 296 vetoed", "The President vetoed S. 296 on December 30. It goes back to the Senate."),
+        ("S. 5848 vetoed", "The President vetoed S. 5848 on December 30. It goes back to the Senate."),
+        ("65 bills signed into law", "The President signed 65 bills into law on December 30."),
+    ]
+    posts = _posts(db_session)
+    assert all(len(p.subject) <= 80 and len(p.text) <= 300 for p in posts)
+    assert posts[0].url.endswith("/congress") and posts[1].url.endswith("/congress/bills/HR.5682")
+    assert posts[2].source_url.endswith("2026_S.296Veto.pdf")
+    # Read again (a reset read list, a second run): nothing more.
+    assert bm.post_statement(db_session, _batch(_BATCH_103)) == []
+    # Posted until 48 hours after publication, not after.
+    db_session.query(BroadcastPost).delete()
+    freeze_utcnow(datetime(2027, 1, 1, 20, 27))
+    assert bm.post_statement(db_session, _batch(_BATCH_103)) == []
+
+
+def test_many_vetoes_are_one_post(db_session, freeze_utcnow, link_cards):
+    freeze_utcnow(datetime(2026, 11, 24, 0, 0))
+    vetoes = [f"HR.{n}" for n in range(1, 8)]
+    keys = bm.post_statement(db_session, _signed(signed=["S.1"], vetoed=vetoes))
+    assert [p.text for p in _posts(db_session)] == [
+        "The President signed S. 1 into law on November 23.",
+        "The President vetoed 7 bills on November 23.",
+    ]
+    assert len(keys) == 2
+
+
+async def test_one_run_posts_at_most_its_cap(db_session, freeze_utcnow, link_cards, monkeypatch):
+    # Ten statements of five vetoes each, all new: the run stops at the cap,
+    # and the next run finishes, never posting one twice.
+    freeze_utcnow(datetime(2026, 11, 24, 0, 0))
+    entries = [{"url": f"https://www.whitehouse.gov/briefings-statements/2026/11/v{i}/", "title": "t",
+                "bills": [], "action": "batch", "counts": {"signed": 0, "vetoed": 5}} for i in range(10)]
+
+    async def listing(client):
+        return entries
+
+    async def statement(client, entry):
+        i = int(entry["url"].rstrip("/")[-1])
+        return {**entry, "signed": [], "vetoed": [f"HR.{i * 10 + n}" for n in range(5)], "veto_messages": {},
+                "published": datetime(2026, 11, 23, 23, 39), "date": date(2026, 11, 23)}
+
+    monkeypatch.setattr(white_house_bills, "fetch_listing", listing)
+    monkeypatch.setattr(white_house_bills, "fetch_statement", statement)
+    first = await bm.post_white_house_statements(db_session, None)
+    assert len(first) == bm._RUN_POSTS_MAX
+    second = await bm.post_white_house_statements(db_session, None)
+    assert len(second) == bm._RUN_POSTS_MAX and not set(first) & set(second)
 
 
 async def test_a_listed_statement_is_read_once(db_session, freeze_utcnow, link_cards, monkeypatch):
@@ -256,7 +366,9 @@ async def test_a_listed_statement_is_read_once(db_session, freeze_utcnow, link_c
 
     async def statement(client, entry):
         read.append(entry["url"])
-        return {**entry, "published": datetime(2026, 11, 23, 23, 39), "date": date(2026, 11, 23)}
+        return white_house_bills.statement_from(
+            entry, {"published": datetime(2026, 11, 23, 23, 39, tzinfo=timezone.utc), "date": date(2026, 11, 23),
+                    "signed": [], "vetoed": [], "veto_messages": {}})
 
     monkeypatch.setattr(white_house_bills, "fetch_listing", listing)
     monkeypatch.setattr(white_house_bills, "fetch_statement", statement)
