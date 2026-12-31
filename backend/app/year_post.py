@@ -22,6 +22,7 @@ one post a year, and a day later it would be about last year.
 """
 
 import logging
+import time
 from datetime import date
 
 from sqlalchemy.orm import Session
@@ -29,7 +30,7 @@ from sqlalchemy.orm import Session
 from app import broadcast
 from app.models import BroadcastPost
 from app.ops_alerts import send_ops_alert
-from app.pipeline.analyze.congress_bluesky import page_shows
+from app.pipeline.analyze import congress_bluesky
 from app.pipeline.congress_activity import eastern_today
 from app.services.year_review import year_review
 from app.time_utils import utcnow
@@ -41,6 +42,24 @@ KIND = "year"
 
 def post_text(review: dict) -> str:
     return f"{review['title']}. {review['status']} {review['sentence']}"
+
+
+# Seconds before each further read of a page that is behind the record.
+_READ_AGAIN_AFTER = (5, 20)
+
+
+def page_shows(url: str, words: str) -> bool:
+    """congress_bluesky.page_shows, read again while the page renders. The
+    site answers a read with its last copy and renders a new one behind it.
+    On 2026-12-30 the page was read once an hour while new laws came in every
+    hour, so a single read could keep seeing the hour before."""
+    if congress_bluesky.page_shows(url, words):
+        return True
+    for pause in _READ_AGAIN_AFTER:
+        time.sleep(pause)
+        if congress_bluesky.page_shows(url, words):
+            return True
+    return False
 
 
 def post_year(db: Session) -> str:

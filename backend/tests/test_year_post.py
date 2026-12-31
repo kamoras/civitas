@@ -82,3 +82,17 @@ def test_an_earlier_post_of_the_page_counts(db_session, setup, at):
     db_session.commit()
     at(2026, 12, 31, 1)
     assert year_post.post_year(db_session) == "already posted"
+
+
+@pytest.mark.parametrize("right_from, shown, slept", [(1, True, []), (2, True, [5]), (3, True, [5, 20]), (4, False, [5, 20])])
+def test_a_page_that_is_behind_is_read_again_in_the_same_run(monkeypatch, right_from, shown, slept):
+    """The first read gets the site's last copy and starts the new one."""
+    reads, pauses = [], []
+
+    def page_shows(url, words):
+        reads.append(url)
+        return len(reads) >= right_from
+    monkeypatch.setattr(year_post.congress_bluesky, "page_shows", page_shows)
+    monkeypatch.setattr(year_post.time, "sleep", pauses.append)
+    assert year_post.page_shows(_URL.format(2026), "words") is shown
+    assert pauses == slept
