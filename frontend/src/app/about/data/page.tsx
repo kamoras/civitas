@@ -397,8 +397,8 @@ export default function DataChapter() {
                 the article and checked word for word: see <A href="/about/news#quoted">how</A>.
               </Item>
               <Item label="Monitors and the timeline">
-                Deciding whether a story is significant enough to track and whether two monitors are
-                the same, and short summaries of each period on the year-in-review timeline.
+                Writing each monitor&apos;s name and description, which decide nothing, and short
+                summaries of each period on the year-in-review timeline.
               </Item>
               <Item label="Explore">A summary of a document, only when you ask for one.</Item>
               <Item label="Race posts">
