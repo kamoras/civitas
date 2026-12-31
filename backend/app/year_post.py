@@ -6,22 +6,27 @@ records), the link is that page, and its card is the page's own picture. No
 model writes any of it.
 
 When (post_year, hourly from the scheduler):
-  - from December 31 in UTC, which is the evening of December 30 Eastern,
-    until the year is out Eastern: before the year ends, as a year's
-    look back is read, and after the nightly run of December 30;
+  - from December 15 (POST_FROM), when a year's look back is usually read,
+    until the year is out. The words say through which day they count, and the
+    page goes on counting after it, so nothing is waited for: a later day
+    would only miss a different last bill;
   - inside a posting window (app/data/bluesky_post_windows.json);
   - once the page shows the very figures the post gives
-    (congress_bluesky.page_shows), and never when it can't be read: the next
-    hour tries again, and through the last day an ops alert says it is
-    waiting;
+    (congress_bluesky.page_shows), so the card agrees with the words. The
+    site answers a first read with its last copy and renders a new one
+    behind it, so a page that is behind is read again a few seconds later
+    (_page_ready). On 2026-12-30 it was read once an hour while new laws came
+    in every hour, and each read saw the hour before. A page that can't be
+    read waits for the next hour, with an ops alert from the second day;
   - once a year, whatever posted it: any earlier post linking the page
     counts, so the announcement that carried the first one is not repeated.
 
 The busy-day rule of feature posts (app/whats_new.py) doesn't hold it: it is
-one post a year, and a day later it would be about last year.
+one post a year.
 """
 
 import logging
+import time
 from datetime import date
 
 from sqlalchemy.orm import Session
@@ -37,20 +42,35 @@ from app.time_utils import utcnow
 logger = logging.getLogger(__name__)
 
 KIND = "year"
+# The month and day of each year's post, Eastern.
+POST_FROM = (12, 15)
+# Seconds before each further read of a page that is behind the record.
+_READ_AGAIN_AFTER = (5, 20)
 
 
 def post_text(review: dict) -> str:
     return f"{review['title']}. {review['status']} {review['sentence']}"
 
 
+def _page_ready(url: str, words: str) -> bool:
+    """Whether the page shows `words`, read again while it renders."""
+    if page_shows(url, words):
+        return True
+    for pause in _READ_AGAIN_AFTER:
+        time.sleep(pause)
+        if page_shows(url, words):
+            return True
+    return False
+
+
 def post_year(db: Session) -> str:
     """Publish the year's post if it is due (module docstring). Returns what
     it did, for the log."""
-    now, today = utcnow(), eastern_today()
-    year = today.year
-    if now.date() < date(year, 12, 31):
+    today = eastern_today()
+    year, first = today.year, date(today.year, *POST_FROM)
+    if today < first:
         return "not due"
-    if not broadcast.in_window(now):
+    if not broadcast.in_window(utcnow()):
         return "outside the posting window"
     url = f"{broadcast.SITE_URL}/year/{year}"
     if db.query(BroadcastPost.id).filter(BroadcastPost.url == url).first():
@@ -58,12 +78,12 @@ def post_year(db: Session) -> str:
     review = year_review(db, year)
     if review is None:
         return f"no record of {year}"
-    if not page_shows(url, f"{review['status']} {review['sentence']}"):
-        if today == date(year, 12, 31):
+    if not _page_ready(url, f"{review['status']} {review['sentence']}"):
+        if today > first:
             send_ops_alert(
                 f"The post for {year} is waiting for its page",
                 f"{url} can't be read, or doesn't show the stored figures yet. The post is tried again every hour "
-                "until midnight Eastern, when the year is over and it is dropped.",
+                "until the year is over Eastern, when it is dropped.",
                 dedupe_key=f"year-post:{year}",
             )
         return f"held: {url} doesn't show the year's figures yet"
