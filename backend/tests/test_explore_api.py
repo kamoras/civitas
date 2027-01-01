@@ -157,6 +157,37 @@ class TestStreaming:
         assert list(written.values()) == [{"summary": "A test summary.", "keyPoints": ["Point one"],
                                            "impact": "Matters."}]
 
+    async def test_a_summary_stating_what_the_text_does_not_is_replaced_and_not_cached(self, db_session):
+        # The body says nothing of 40 days or of Sen. Doe; the readers saw
+        # it stream in, and the last event takes it back.
+        doc = _make_doc(db_session)
+
+        async def ungrounded(*_args, **_kwargs):
+            yield "SUMMARY: The order takes effect in 40 days.\n"
+            yield "KEY POINTS:\n- Sen. Doe wrote it.\n"
+
+        patches, written = _llm(ungrounded)
+        with patches[0], patches[1], patches[2]:
+            events = await _events(doc, db_session)
+            await _settled()
+            assert events[-1] == _NONE
+            # Held off as unusable: the same text would come out the same way.
+            assert await _events(doc, db_session) == [_NONE]
+        assert written == {}
+
+    async def test_a_summary_grounded_in_the_text_is_kept(self, db_session):
+        doc = _make_doc(db_session, body="The order takes effect in 40 days. Sen. Doe wrote it.")
+
+        async def grounded(*_args, **_kwargs):
+            yield "SUMMARY: The order takes effect in 40 days.\nKEY POINTS:\n- Sen. Doe wrote it.\n"
+
+        patches, written = _llm(grounded)
+        with patches[0], patches[1], patches[2]:
+            events = await _events(doc, db_session)
+            await _settled()
+        assert events[-1]["summary"] == "The order takes effect in 40 days."
+        assert len(written) == 1
+
     async def test_a_failure_before_any_text_is_no_summary_and_may_be_tried_again_at_once(self, db_session):
         doc = _make_doc(db_session)
 

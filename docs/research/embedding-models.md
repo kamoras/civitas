@@ -81,7 +81,11 @@ tier 3, which would be a different change.
 ## To decide
 
 Run the harness once inside the backend container on the Pi, where Hugging
-Face and the bill cache are both available:
+Face and the bill cache are both available. It is CPU-bound: run on
+2026-12-31, it starved the API long enough for Swarm's health checks to
+fail, and the backend was restarted (about 45 seconds down; memory stayed
+near 2.4 GB of the 5 GB limit). Run it away from the nightly pipeline,
+which starts near 05:00 UTC, and expect the site to stall while it runs.
 
     docker exec "$(docker ps -q -f name=civitas_backend)" python3 scripts/evaluate_embedding_models.py
 
@@ -95,3 +99,50 @@ rule, fixed before seeing the numbers:
   cannot carry a threshold under any model.
 - Either change bumps `ALGORITHM_VERSION`. The learning store and sqlite-vec
   corpus reset through the analysis-code hash as usual.
+
+## Results on the Pi, 2026-12-31
+
+Run once with `--models` for the four ungated candidates (embeddinggemma
+needs its licence accepted on Hugging Face first, so it was left out).
+`donor_type` is 900 active committees from `cm26`; `bill_policy` is 9,797
+bill titles over 34 CRS policy areas from the deployment's `api_cache`.
+gte-small's bill run was stopped when the backend restarted (above); its
+donor row comes from a desktop run, where the three models run in both
+places scored identically.
+
+`donor_type`:
+
+| Model | Zero-shot | kNN | AUROC, prototype sim | AUROC, kNN share |
+|---|---|---|---|---|
+| snowflake-arctic-embed-xs (production) | 0.477 | **0.937** | **0.610** | **0.820** |
+| all-MiniLM-L6-v2 | 0.649 | 0.927 | 0.601 | 0.770 |
+| bge-small-en-v1.5 | 0.493 | 0.922 | 0.511 | 0.792 |
+| gte-small | 0.547 | 0.918 | 0.514 | 0.791 |
+
+`bill_policy` (zero-shot is AMI against CRS):
+
+| Model | Zero-shot (AMI) | kNN | AUROC, prototype sim | AUROC, kNN share |
+|---|---|---|---|---|
+| snowflake-arctic-embed-xs (production) | 0.195 | 0.574 | 0.490 | **0.812** |
+| all-MiniLM-L6-v2 | 0.195 | **0.597** | **0.521** | 0.809 |
+| bge-small-en-v1.5 | **0.204** | 0.587 | 0.496 | 0.809 |
+| gte-small | not run | | | |
+
+The sentence-transformers numbers for MiniLM and bge-small differ a little
+from the ONNX exports measured above (different pooling and runtime), but
+the pattern is the same.
+
+On the similarity gates, every model's gap is negative on politician-name
+disambiguation, and only gte-small separates the fact cases, by +0.009.
+
+### Against the rule
+
+- **No switch.** Every candidate trails arctic on `donor_type` kNN recall
+  and prototype AUROC, so none can beat it on both in both tasks. gte-small's
+  missing bill row cannot change that.
+- **The change is structural.** Every prototype AUROC is between 0.49 and
+  0.61, below 0.65, in both tasks and under every model: top-1 prototype
+  similarity cannot carry a threshold. The kNN vote share can (0.77–0.82
+  everywhere). The next change is to gate donor type and bill policy on tier 3's vote share
+  rather than on prototype similarity, with its own measurement; it is not
+  made here, so `ALGORITHM_VERSION` is unchanged.

@@ -3208,8 +3208,7 @@ Top stories from this period:
 
 Produce a JSON object:
 {{
-  "summary": "2-3 sentences summarizing the dominant civic themes and why they mattered.",
-  "topAreas": ["area1", "area2", "area3"]
+  "summary": "2-3 sentences summarizing the dominant civic themes and why they mattered."
 }}
 Use only information from the stories above. Be factual and neutral."""
 
@@ -3229,7 +3228,11 @@ def _spread_over_period(entries: list, limit: int = _PERIOD_REVIEW_MAX_ENTRIES) 
 
 
 def _generate_period_summary(label: str, entries: list, cache_key: dict, db: "Session") -> dict:
-    """LLM-generate a summary for a week/month/year period."""
+    """LLM-generate a summary for a week/month/year period. Only the prose:
+    a period's top policy areas are counted from its entries' classified
+    areas by the caller. The model was asked for them too until 2027-01,
+    and its list, free text that no check read, took precedence over the
+    count for weeks and months."""
 
     entries_text = "\n".join(
         f"- [{e.date}] {e.title}: {e.summary[:120]}"
@@ -3238,7 +3241,7 @@ def _generate_period_summary(label: str, entries: list, cache_key: dict, db: "Se
     user_prompt = _PERIOD_REVIEW_PROMPT.format(label=label, entries_text=entries_text)
 
     result = call_llm(
-        prompt_version="period-review-v1",
+        prompt_version="period-review-v2",
         system_prompt=_PERIOD_REVIEW_SYSTEM,
         user_prompt=user_prompt,
         cache_key=cache_key,
@@ -3249,7 +3252,7 @@ def _generate_period_summary(label: str, entries: list, cache_key: dict, db: "Se
     if isinstance(result, str):
         result = extract_json(result)
     if not isinstance(result, dict):
-        return {"summary": "", "topAreas": []}
+        return {"summary": ""}
 
     summary = str(result.get("summary", ""))
     # This is published as a WeekSummary/MonthSummary and ran NO
@@ -3269,10 +3272,7 @@ def _generate_period_summary(label: str, entries: list, cache_key: dict, db: "Se
             action_metrics.increment("period_summary_ungrounded")
             summary = ""
 
-    return {
-        "summary": summary,
-        "topAreas": [str(a) for a in result.get("topAreas", [])[:5]],
-    }
+    return {"summary": summary}
 
 
 def week_span_label(start: date, end: date) -> str:
@@ -3370,7 +3370,7 @@ def generate_period_summaries(today_str: str, db: "Session") -> None:
             start_date=monday.strftime("%Y-%m-%d"),
             end_date=sunday.strftime("%Y-%m-%d"),
             summary=llm["summary"],
-            top_policy_areas=_json.dumps(llm["topAreas"] or computed_areas),
+            top_policy_areas=_json.dumps(computed_areas),
             entry_count=len(week_entries),
         ))
         db.commit()
@@ -3410,7 +3410,7 @@ def generate_period_summaries(today_str: str, db: "Session") -> None:
             year=myear,
             month=mnum,
             summary=llm["summary"],
-            top_policy_areas=_json.dumps(llm["topAreas"] or computed_areas),
+            top_policy_areas=_json.dumps(computed_areas),
             entry_count=len(month_entries),
         ))
         db.commit()
@@ -3449,7 +3449,7 @@ def generate_period_summaries(today_str: str, db: "Session") -> None:
             year=yr,
             summary=llm["summary"],
             # Counted over every day, where the model read a sample.
-            top_policy_areas=_json.dumps(computed_areas or llm["topAreas"]),
+            top_policy_areas=_json.dumps(computed_areas),
             entry_count=len(year_entries),
         ))
         db.commit()
