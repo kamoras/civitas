@@ -127,3 +127,13 @@ class TestCutOff:
         assert parse_explore_document_summary("SUMMARY: Done.\nK", cut_off=True)["summary"] == "Done."
         text = "SUMMARY: s.\nKEY POINTS:\n- a\n- b\nIM"
         assert parse_explore_document_summary(text, cut_off=True)["keyPoints"] == ["a", "b"]
+
+
+def test_the_explore_prompt_asks_for_no_impact_line():
+    """An IMPACT line was the model's reading of what a document means for
+    people, beyond what the document says; it is no longer asked for."""
+    from app.pipeline.analyze.prompts import SUMMARY_IMPACT_MARKER, explore_document_summary_prompt
+
+    prompt = explore_document_summary_prompt({"title": "T", "body": "B"})
+    assert SUMMARY_IMPACT_MARKER not in prompt["userPrompt"]
+    assert "why it matters" not in prompt["systemPrompt"]

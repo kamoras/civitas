@@ -68,3 +68,24 @@ def test_a_years_summary_reads_the_whole_year(db_session, monkeypatch):
 
     # The areas are counted over every entry, not taken from the sample.
     assert json.loads(db_session.query(YearSummary).one().top_policy_areas) == ["Economy"]
+
+
+def test_a_weeks_and_a_months_areas_are_counted_not_asked_for(db_session, monkeypatch):
+    """The model's own list of top areas took precedence over the count for
+    weeks and months; it is no longer asked for, and one it sends anyway is
+    not used."""
+    prompts = []
+
+    def fake_llm(*, user_prompt, **_):
+        prompts.append(user_prompt)
+        return {"summary": "", "topAreas": ["Sampled"]}
+
+    monkeypatch.setattr(ac, "call_llm", fake_llm)
+    _entries(db_session, ["2026-11-02", "2026-11-03"])
+    ac.generate_period_summaries("2026-12-15", db_session)
+
+    week = db_session.query(WeekSummary).filter_by(year=2026, week_num=45).one()
+    month = db_session.query(MonthSummary).filter_by(year=2026, month=11).one()
+    assert json.loads(week.top_policy_areas) == ["Economy"]
+    assert json.loads(month.top_policy_areas) == ["Economy"]
+    assert prompts and not any("topAreas" in p for p in prompts)

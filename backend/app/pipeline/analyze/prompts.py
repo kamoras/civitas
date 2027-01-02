@@ -26,7 +26,7 @@ def explore_document_summary_prompt(doc: dict) -> dict:
     date = doc.get("date", "")
 
     return {
-        "promptVersion": "explore-doc-summary-v4",
+        "promptVersion": "explore-doc-summary-v5",
         "systemPrompt": (
             "You are a nonpartisan civic analyst summarizing government documents "
             "for a public transparency platform. Rules:\n"
@@ -34,7 +34,7 @@ def explore_document_summary_prompt(doc: dict) -> dict:
             "2. Every sentence must add information not already visible in the title.\n"
             "3. Never restate the document title or type.\n"
             "4. Be factual — no editorializing, no filler.\n"
-            "5. Focus on substance: what changes, who is affected, and why it matters.\n"
+            "5. Focus on substance: what changes and who is affected, as the document says.\n"
             "6. Output PLAIN TEXT in exactly the format below — no JSON, no markdown."
         ),
         "userPrompt": f"""Summarize this government document for a citizen.
@@ -48,12 +48,11 @@ Title: {title}
 Content:
 {body}
 
-Respond in EXACTLY this plain-text format (omit the IMPACT line entirely if there is no concrete consequence for ordinary people):
+Respond in EXACTLY this plain-text format:
 SUMMARY: <2-3 sentences: what does this document do? What is its purpose and substance?>
 {SUMMARY_KEY_POINTS_MARKER}
 - <specific factual point from the content>
-- <another specific point>
-{SUMMARY_IMPACT_MARKER} <1 sentence: concrete consequence for ordinary people>""",
+- <another specific point>""",
     }
 
 

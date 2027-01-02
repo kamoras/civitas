@@ -48,8 +48,8 @@ BUSY_RETRY_AFTER_S = 30
 # LLM's prompt processing can exceed before the first token.
 KEEPALIVE_S = 15.0
 # Bump alongside explore_document_summary_prompt's promptVersion. 5: keyed on
-# the prompt's hash too.
-CACHE_KEY_VERSION = 5
+# the prompt's hash too. 6: no IMPACT line, and grounded against the text.
+CACHE_KEY_VERSION = 6
 # Marks a refusal that is only a wait: the page asks again after
 # Retry-After. nginx marks its own refusals on this route the same way (its
 # rate and connection limits, the pipeline down: @summary_wait); anything
@@ -350,6 +350,7 @@ async def _finish(run: _Run, text: str, *, finished: bool, at_limit: bool, timed
     # Anything but a natural end stopped mid-sentence: the section it was
     # writing is dropped, for its readers as for the cache.
     parsed = parse_explore_document_summary(text, cut_off=not finished) if text else dict(_NOTHING)
+    parsed = _grounded(run, parsed)
     if at_limit:  # kept, less the section it stopped in: said so
         parsed["truncated"] = True
     ended = finished or at_limit
@@ -388,6 +389,27 @@ async def _finish(run: _Run, text: str, *, finished: bool, at_limit: bool, timed
                                         run.cache_key, parsed)
         except WritesHeld:
             logger.info("Explore summary for doc_id=%s not cached: a data reset holds writes", run.doc_id)
+
+
+def _grounded(run: _Run, parsed: dict) -> dict:
+    """`parsed`, or none when it states what the text it was written from
+    doesn't: a number, an official, a party, a contest or the like
+    (grounding_violations, the check every other published generation
+    runs). This summary ran none until 2027-01. Its readers have seen it
+    stream in, and the last event replaces it, as any summary that can't
+    be used is replaced; it is not cached, and the text is held off as
+    unusable."""
+    from app.pipeline.analyze.grounding import grounding_violations
+
+    written = "\n".join([parsed["summary"], *parsed["keyPoints"], parsed["impact"]]).strip()
+    if not written:
+        return parsed
+    reasons = grounding_violations(written, run.prompt["userPrompt"])
+    if not reasons:
+        return parsed
+    logger.warning("Explore doc summary for doc_id=%s failed grounding (%s) — not shown",
+                   run.doc_id, "; ".join(reasons)[:200])
+    return dict(_NOTHING)
 
 
 async def stop() -> None:
