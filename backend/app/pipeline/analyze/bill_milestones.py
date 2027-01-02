@@ -39,6 +39,7 @@ House statement is posted only within _STATEMENT_MAX_AGE of its publication,
 for the same reason.
 """
 
+import hashlib
 import logging
 import re
 import threading
@@ -320,39 +321,110 @@ def compose_statement(action: str, bill_ids: list[str], day: date) -> str:
     return f"The President vetoed {_labels(bill_ids)} on {_day_words(day)}.{back}"
 
 
-def post_statement(db: Session, statement: dict) -> str | None:
-    """Publish one White House statement ({"url", "action", "bills",
-    "published", "date"}, fetch/white_house_bills.py) unless it was posted
-    already or is too old. Returns its subject when published."""
+# A statement is at most one signing post and _VETOS_NAMED_UP_TO veto
+# posts, however many measures it lists: a batch of 103 signings is one
+# post with its count, never 103 posts (2026-12-30's two statements listed
+# 168 signings and 3 vetoes). A signing post names the measures when there
+# are a few, as a sentence reads them.
+_SIGNINGS_NAMED_UP_TO = 3
+_VETOS_NAMED_UP_TO = 5
+# And at most this many posts from one run of the White House job, so no
+# listing, however it reads, can set off a flood. A statement past the cap
+# is left unread, for the next run.
+_RUN_POSTS_MAX = 8
+
+
+def compose_count(action: str, count: int, day: date) -> str:
+    """"The President signed 103 bills into law on December 30.", "The
+    President vetoed 6 bills on December 30." A joint resolution is a bill
+    as the reader counts them."""
+    if action == "signed":
+        return f"The President signed {count} bills into law on {_day_words(day)}."
+    return f"The President vetoed {count} bills on {_day_words(day)}."
+
+
+def _batch_key(action: str, congress: int, bills: list[str]) -> str:
+    digest = hashlib.sha1(",".join(sorted(bills)).encode()).hexdigest()[:12]
+    return f"bill-{action}:{congress}:{len(bills)}-bills:{digest}"
+
+
+def _statement_posts(statement: dict, congress: int) -> list[dict]:
+    """The posts one statement makes, before any was published: each
+    {"subject", "title", "text", "url", "source_url"}."""
+    url, day = statement["url"], statement["date"]
+    signed = [b for b in statement.get("signed", []) if b.split(".", 1)[0] in POSTED_TYPES]
+    vetoed = [b for b in statement.get("vetoed", []) if b.split(".", 1)[0] in POSTED_TYPES]
+    posts = []
+    if 0 < len(signed) <= _SIGNINGS_NAMED_UP_TO:
+        posts.append({
+            "subject": f"bill-signed:{congress}:{','.join(signed)}"[:80],
+            "title": f"{_labels(signed)} signed into law",
+            "text": compose_statement("signed", signed, day),
+            "url": (f"{broadcast.SITE_URL}{bill_path(signed[0], congress)}" if len(signed) == 1
+                    else f"{broadcast.SITE_URL}/congress"),
+            "source_url": url,
+        })
+    elif signed:
+        posts.append({
+            "subject": _batch_key("signed", congress, signed),
+            "title": f"{len(signed)} bills signed into law",
+            "text": compose_count("signed", len(signed), day),
+            "url": f"{broadcast.SITE_URL}/congress",
+            "source_url": url,
+        })
+    if len(vetoed) <= _VETOS_NAMED_UP_TO:
+        messages = statement.get("veto_messages", {})
+        for bill in vetoed:
+            posts.append({
+                "subject": f"bill-vetoed:{congress}:{bill}",
+                "title": f"{bill_label(bill)} vetoed",
+                "text": compose_statement("vetoed", [bill], day),
+                "url": f"{broadcast.SITE_URL}{bill_path(bill, congress)}",
+                # One statement, several vetoes: each post its own source,
+                # its veto message where the statement links one.
+                "source_url": messages.get(bill) or (url if not signed and len(vetoed) == 1 else f"{url}#{bill}"),
+            })
+    else:
+        posts.append({
+            "subject": _batch_key("vetoed", congress, vetoed),
+            "title": f"{len(vetoed)} bills vetoed",
+            "text": compose_count("vetoed", len(vetoed), day),
+            "url": f"{broadcast.SITE_URL}/congress",
+            "source_url": f"{url}#vetoes" if signed else url,
+        })
+    return posts
+
+
+def post_statement(db: Session, statement: dict, *, limit: int = _RUN_POSTS_MAX) -> list[str]:
+    """Publish one White House statement ({"url", "published", "date",
+    "signed", "vetoed", "veto_messages"}, fetch/white_house_bills.py)
+    unless it was posted already or is too old: one post for its signings,
+    and one for each veto (one for all of them past _VETOS_NAMED_UP_TO). At
+    most `limit` posts. Returns the subjects published."""
     with _POSTING:
-        return _post_statement(db, statement)
+        return _post_statement(db, statement, limit)
 
 
-def _post_statement(db: Session, statement: dict) -> str | None:
-    bills = [b for b in statement["bills"] if b.split(".", 1)[0] in POSTED_TYPES]
-    if not bills or broadcast.source_was_published(db, statement["url"]):
-        return None
+def _post_statement(db: Session, statement: dict, limit: int) -> list[str]:
     published = statement.get("published")
     if published is None or utcnow() - published > _STATEMENT_MAX_AGE:
-        return None
+        return []
     day = statement["date"]
     congress = congress_of_date(day.isoformat())
     if congress is None:
-        return None
-    action = statement["action"]
-    key = f"bill-{action}:{congress}:{','.join(bills)}"[:80]
-    if broadcast.was_published(db, key):
-        return None
-    url = (f"{broadcast.SITE_URL}{bill_path(bills[0], congress)}" if len(bills) == 1
-           else f"{broadcast.SITE_URL}/congress")
-    title = (f"{_labels(bills)} signed into law" if action == "signed" else f"{_labels(bills)} vetoed")
-    broadcast.publish(
-        db, kind="bill", subject=key, title=title, text=compose_statement(action, bills, day), url=url,
-        source_url=statement["url"],
-    )
-    logger.info("Published White House %s statement %s (published %s UTC)",
-                action, statement["url"], published.isoformat(timespec="minutes"))
-    return key
+        return []
+    out = []
+    for post in _statement_posts(statement, congress):
+        if len(out) >= limit:
+            break
+        if broadcast.was_published(db, post["subject"]) or broadcast.source_was_published(db, post["source_url"]):
+            continue
+        broadcast.publish(db, kind="bill", **post)
+        out.append(post["subject"])
+    if out:
+        logger.info("Published White House statement %s: %s (published %s UTC)",
+                    statement["url"], ", ".join(out), published.isoformat(timespec="minutes"))
+    return out
 
 
 # Statement pages already read, so a run reads only the new ones on the
@@ -376,14 +448,19 @@ async def post_white_house_statements(db: Session, client) -> list[str]:
     read = list((api_cache_get(db, _READ_TIER, _READ_KEY, max_age_hours=_READ_TTL_HOURS) or {}).get("urls", []))
     published = []
     for entry in entries:
-        if entry["url"] in read or broadcast.source_was_published(db, entry["url"]):
+        if len(published) >= _RUN_POSTS_MAX:
+            break
+        # Each post is checked by its own subject and source as it goes out
+        # (_post_statement), so a statement the cap cut short is read again.
+        if entry["url"] in read:
             continue
         statement = await white_house_bills.fetch_statement(client, entry)
         if statement is None:
             continue
-        key = post_statement(db, statement)
-        if key:
-            published.append(key)
+        published += post_statement(db, statement, limit=_RUN_POSTS_MAX - len(published))
+        if len(published) >= _RUN_POSTS_MAX:
+            # Maybe cut short: left unread, for the next run to finish.
+            break
         read.append(entry["url"])
     api_cache_set(db, _READ_TIER, _READ_KEY, {"urls": read[-_READ_KEPT:]}, normal_ttl_hours=_READ_TTL_HOURS)
     return published
