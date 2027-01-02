@@ -16,9 +16,10 @@ justice.
 Members of Congress are compared with their peers measure by measure, with no
 composite grade on the site. Justices' votes are recorded but not scored.
 Classification uses sentence-transformer embeddings and nearest-neighbour
-votes, scoring is deterministic arithmetic, and a small local LLM is used
-only to locate and quote text. Everything runs on one Raspberry Pi 5 with no
-calls to cloud AI services, and the site asks visitors for no account,
+votes, scoring is deterministic arithmetic, and a small local LLM finds the
+text to quote and writes a few short pieces: monitor names, period summaries
+and Explore's document summaries. Everything runs on one Raspberry Pi 5 with
+no calls to cloud AI services, and the site asks visitors for no account,
 address or personal data.
 
 ## Main features
