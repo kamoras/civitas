@@ -395,30 +395,35 @@ def _statement_posts(statement: dict, congress: int) -> list[dict]:
     return posts
 
 
-def post_statement(db: Session, statement: dict, *, limit: int = _RUN_POSTS_MAX) -> list[str]:
+def post_statement(db: Session, statement: dict, *, limit: int = _RUN_POSTS_MAX, late: bool = False) -> list[str]:
     """Publish one White House statement ({"url", "published", "date",
     "signed", "vetoed", "veto_messages"}, fetch/white_house_bills.py)
     unless it was posted already or is too old: one post for its signings,
     and one for each veto (one for all of them past _VETOS_NAMED_UP_TO). At
-    most `limit` posts. Returns the subjects published."""
+    most `limit` posts. `late` posts it past _STATEMENT_MAX_AGE, for the
+    owner's one-off catch-up (scripts/post_missed_white_house_statements.py),
+    never the job's. Returns the subjects published."""
     with _POSTING:
-        return _post_statement(db, statement, limit)
+        return _post_statement(db, statement, limit, late)
 
 
-def _post_statement(db: Session, statement: dict, limit: int) -> list[str]:
+def unposted(db: Session, statement: dict, *, late: bool = False) -> list[dict]:
+    """The posts post_statement would publish now, before its cap: those
+    of _statement_posts not published already by subject or source."""
     published = statement.get("published")
-    if published is None or utcnow() - published > _STATEMENT_MAX_AGE:
+    if published is None or (not late and utcnow() - published > _STATEMENT_MAX_AGE):
         return []
-    day = statement["date"]
-    congress = congress_of_date(day.isoformat())
+    congress = congress_of_date(statement["date"].isoformat())
     if congress is None:
         return []
+    return [p for p in _statement_posts(statement, congress)
+            if not broadcast.was_published(db, p["subject"]) and not broadcast.source_was_published(db, p["source_url"])]
+
+
+def _post_statement(db: Session, statement: dict, limit: int, late: bool) -> list[str]:
+    published = statement.get("published")
     out = []
-    for post in _statement_posts(statement, congress):
-        if len(out) >= limit:
-            break
-        if broadcast.was_published(db, post["subject"]) or broadcast.source_was_published(db, post["source_url"]):
-            continue
+    for post in unposted(db, statement, late=late)[:limit]:
         broadcast.publish(db, kind="bill", **post)
         out.append(post["subject"])
     if out:

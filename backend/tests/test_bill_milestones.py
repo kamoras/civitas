@@ -322,6 +322,36 @@ def test_a_batch_is_one_post_and_each_veto_its_own(db_session, freeze_utcnow, li
     assert bm.post_statement(db_session, _batch(_BATCH_103)) == []
 
 
+async def test_a_statement_is_read_from_its_own_page(monkeypatch):
+    # Past the listing's first page, a statement is read by its address:
+    # its headline is the title the listing links it by.
+    pages = {f"https://www.whitehouse.gov/briefings-statements/2026/12/{slug}/": (WH / f"{slug}.html").read_text()
+             for slug in (_BATCH_103, _BATCH_65)}
+
+    async def fetch(client, limiter, url, label, **kwargs):
+        return pages.get(url)
+
+    monkeypatch.setattr(white_house_bills, "fetch_text_with_retry", fetch)
+    for url, page in pages.items():
+        slug = url.rsplit("/", 2)[-2]
+        assert white_house_bills.headline(page) == _listed()[slug]["title"]
+        assert await white_house_bills.fetch_statement_at(None, url) == {**_batch(slug), "url": url}
+    assert await white_house_bills.fetch_statement_at(None, "https://www.whitehouse.gov/missing/") is None
+
+
+def test_a_missed_statement_is_posted_late_once(db_session, freeze_utcnow, link_cards):
+    # Past 48 hours the job posts nothing; the owner's catch-up posts what
+    # the job would have, and a second catch-up nothing more.
+    freeze_utcnow(datetime(2027, 1, 2, 5, 0))
+    big, small = _batch(_BATCH_103), _batch(_BATCH_65)
+    assert bm.post_statement(db_session, big) == [] and bm.unposted(db_session, big) == []
+    assert [p["title"] for p in bm.unposted(db_session, big, late=True)] == [
+        "103 bills signed into law", "H.R. 5682 vetoed", "S. 296 vetoed", "S. 5848 vetoed"]
+    assert len(bm.post_statement(db_session, big, late=True) + bm.post_statement(db_session, small, late=True)) == 5
+    assert [p.text for p in _posts(db_session)][-1] == "The President signed 65 bills into law on December 30."
+    assert bm.unposted(db_session, big, late=True) == [] and bm.post_statement(db_session, small, late=True) == []
+
+
 def test_many_vetoes_are_one_post(db_session, freeze_utcnow, link_cards):
     freeze_utcnow(datetime(2026, 11, 24, 0, 0))
     vetoes = [f"HR.{n}" for n in range(1, 8)]

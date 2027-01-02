@@ -99,23 +99,29 @@ def parse_listing(page_html: str, base_url: str = LISTING_URL) -> list[dict] | N
         title = " ".join(a.text_content().split())
         if url in seen:
             continue
-        batch = _BATCH_RE.search(title)
-        if batch and (batch.group("signed") or batch.group("vetoed")):
-            seen.add(url)
-            out.append({"url": url, "title": title, "bills": [], "action": "batch",
-                        "counts": {"signed": int(batch.group("signed") or 0),
-                                   "vetoed": int(batch.group("vetoed") or 0)}})
-            continue
-        action = _ACTION_RE.search(title)
-        if not action:
-            continue
-        bills = _bills(title)
-        if not bills:
+        entry = entry_for(url, title)
+        if entry is None:
             continue
         seen.add(url)
-        out.append({"url": url, "title": title, "bills": bills,
-                    "action": "signed" if action.group(1).lower().startswith("signed") else "vetoed"})
+        out.append(entry)
     return out if statements else None
+
+
+def entry_for(url: str, title: str) -> dict | None:
+    """A statement's listing entry from its address and title: {"url",
+    "title", "action": "signed" | "vetoed" | "batch", "bills"}, with
+    "counts" for a batch; None for a title that is no signing or veto."""
+    batch = _BATCH_RE.search(title)
+    if batch and (batch.group("signed") or batch.group("vetoed")):
+        return {"url": url, "title": title, "bills": [], "action": "batch",
+                "counts": {"signed": int(batch.group("signed") or 0),
+                           "vetoed": int(batch.group("vetoed") or 0)}}
+    action = _ACTION_RE.search(title)
+    bills = _bills(title) if action else []
+    if not bills:
+        return None
+    return {"url": url, "title": title, "bills": bills,
+            "action": "signed" if action.group(1).lower().startswith("signed") else "vetoed"}
 
 
 def _lists(root) -> dict:
@@ -207,6 +213,38 @@ async def fetch_statement(client: httpx.AsyncClient, entry: dict) -> dict | None
         logger.warning("White House statement %s has no publication time: skipped", entry["url"])
         return None
     return statement_from(entry, parsed)
+
+
+async def fetch_statement_at(client: httpx.AsyncClient, url: str) -> dict | None:
+    """fetch_statement for a statement named by its address alone, the
+    listing entry read from the page's own headline: for posting one the
+    listing no longer holds (scripts/post_missed_white_house_statements.py).
+    None when the page can't be read or its headline is no signing or veto."""
+    page = await fetch_text_with_retry(
+        client, _rate_limiter, url, "White House statement", timeout=_TIMEOUT_S, retries=_RETRIES,
+    )
+    if page is None:
+        return None
+    entry = entry_for(url, headline(page) or "")
+    if entry is None:
+        logger.warning("White House page %s is no signing or veto statement: skipped", url)
+        return None
+    parsed = parse_statement(page, entry["action"])
+    if parsed is None:
+        logger.warning("White House statement %s has no publication time: skipped", url)
+        return None
+    return statement_from(entry, parsed)
+
+
+def headline(page_html: str) -> str | None:
+    """A statement page's headline, its first <h1>, the title the listing
+    links it by."""
+    try:
+        root = lxml_html.fromstring(page_html)
+    except (ValueError, lxml_html.etree.ParserError):
+        return None
+    h1 = root.xpath("//h1")
+    return " ".join(h1[0].text_content().split()) if h1 else None
 
 
 def statement_from(entry: dict, parsed: dict) -> dict | None:
